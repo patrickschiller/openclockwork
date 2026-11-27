@@ -21,6 +21,7 @@ import {
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
 import { useI18n } from '../app/i18n';
+import { TerminalCaptureDetails } from '../components/timeentries/TerminalCaptureDetails';
 
 interface CsvLabels {
   date: string;
@@ -713,7 +714,21 @@ export function AdminWorkingTimesPage() {
                       <td className="py-2 pr-3 text-right">
                         {formatMinutes(row.netMinutes)}
                       </td>
-                      <td className="py-2">{enumLabel(row.status)}</td>
+                      <td className="py-2">
+                        {enumLabel(row.status)}
+                        {row.terminalCapture && (
+                          <TerminalCaptureDetails
+                            capture={row.terminalCapture}
+                            timeZone={report.data?.timeZone}
+                            review={
+                              typeof row.terminalRevision === 'number' &&
+                              user.id !== row.employeeId
+                                ? { id: row.id, revision: row.terminalRevision }
+                                : undefined
+                            }
+                          />
+                        )}
+                      </td>
                     </tr>
                   ))}
                   <tr className="font-medium">

@@ -11,6 +11,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type Terminal, type TimeEntry } from '@prisma/client';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
+import type { TerminalBookingAction } from 'shared';
 import { bookTerminalTime } from './terminal-booking.service';
 import { TerminalAuditService } from './terminal-audit.service';
 import { TerminalPinService } from './terminal-pin.service';
@@ -43,7 +44,6 @@ const TERMINAL_INCLUDE = {
   devices: { orderBy: { createdAt: 'desc' as const } },
 } as const;
 
-type BookingAction = 'clock-in' | 'clock-out';
 type AcceptedTerminalPosition = {
   latitude: number;
   longitude: number;
@@ -657,8 +657,7 @@ export class TerminalsService {
       now,
     );
 
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
-    let action: BookingAction = 'clock-in';
+    let action: TerminalBookingAction = 'clock-in';
     let acceptedPosition = position;
     let entry: TimeEntry & {
       project: { code: string; name: string } | null;
@@ -717,6 +716,10 @@ export class TerminalsService {
             });
           }
 
+          const schedule = await this.schedules.resolveForEmployee(
+            employeeId,
+            tx,
+          );
           const booked = await bookTerminalTime(
             tx,
             employeeId,
@@ -725,6 +728,10 @@ export class TerminalsService {
             schedule,
             freshPosition,
             dto.action,
+            {
+              id: dto.pauseEntryId ?? null,
+              revision: dto.pauseRevision ?? null,
+            },
           );
           action = booked.action;
           await this.audit.append(

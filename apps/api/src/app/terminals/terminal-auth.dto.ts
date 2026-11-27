@@ -1,6 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  TERMINAL_BOOKING_ACTIONS,
+  type TerminalBookingAction,
+  type TerminalPauseAction,
+} from 'shared';
+import {
   IsDateString,
   IsIn,
   IsInt,
@@ -53,6 +58,8 @@ export class IdentifyTerminalResultDto {
   @ApiProperty({ enum: ['clock-in', 'clock-out'] }) action!:
     | 'clock-in'
     | 'clock-out';
+  @ApiPropertyOptional({ enum: ['pause-start', 'pause-end'] })
+  pauseAction?: TerminalPauseAction;
   @ApiProperty() requiresLocation!: boolean;
 }
 export class BookTerminalDto {
@@ -62,9 +69,9 @@ export class BookTerminalDto {
   @MinLength(32)
   @MaxLength(256)
   grant!: string;
-  @ApiProperty({ enum: ['clock-in', 'clock-out'] })
-  @IsIn(['clock-in', 'clock-out'])
-  action!: 'clock-in' | 'clock-out';
+  @ApiProperty({ enum: TERMINAL_BOOKING_ACTIONS })
+  @IsIn(TERMINAL_BOOKING_ACTIONS)
+  action!: TerminalBookingAction;
   @ApiPropertyOptional({ minimum: -90, maximum: 90 })
   @IsOptional()
   @IsNumber()
@@ -89,9 +96,8 @@ export class BookTerminalDto {
 }
 export class BookTerminalResultDto {
   @ApiProperty({ enum: ['TERMINAL_BOOKED'] }) code!: 'TERMINAL_BOOKED';
-  @ApiProperty({ enum: ['clock-in', 'clock-out'] }) action!:
-    | 'clock-in'
-    | 'clock-out';
+  @ApiProperty({ enum: TERMINAL_BOOKING_ACTIONS })
+  action!: TerminalBookingAction;
   @ApiProperty({ format: 'date-time' }) bookedAt!: string;
   @ApiProperty({ format: 'uuid' }) receiptId!: string;
 }

@@ -27,7 +27,7 @@ Siehe [Upgrade-Anleitung](../UPGRADING.md).
    einmalig und übergibt ihn persönlich. Das Webpasswort bleibt separat.
    Verlorene Ausgabe durch erneuten Reset ersetzen; der alte PIN wird ungültig.
 4. Am Kiosk Personalnummer exakt einschließlich führender Nullen und PIN
-   eingeben. Erst die anschließende ausdrückliche Ein-/Aus-Bestätigung bucht.
+   eingeben. Erst die anschließende ausdrückliche Bestätigung bucht.
    Bei aktiviertem Geofence muss der Kiosk eine frische gültige Position liefern.
 
 Nach fünf Fehlversuchen innerhalb 15 Minuten wird der PIN für 15 Minuten
@@ -42,6 +42,21 @@ zeigt der Kiosk einen unbestätigten Zustand: nur dieselbe Aktion mit derselben
 Freigabe wiederholen. Eine Wiederholung erzeugt keine zweite Buchung. Nach Abbruch
 zuerst den Buchungsstand prüfen; die fehlende Antwort beweist keine Nichtbuchung.
 Es gibt kein Offline-Stempeln.
+
+## Gestempelte Pausen und Zeitraster
+
+HR aktiviert **Pausen am Terminal stempeln** im Arbeitszeitplan und weist ihn
+den betreffenden Mitarbeiter:innen zu. Der Plan kann Sollstarts, feste
+Pausenfenster und eine Kurzpause mit Toleranzen enthalten. In der
+Mitarbeiterverwaltung lässt sich ein Sollstart auswählen oder der minutengenaue
+Beginn einstellen. Die Einstellungen gelten ab der nächsten begonnenen Schicht.
+
+Während einer offenen Schicht bietet die PIN-Anmeldung die passende
+Pausenaktion neben dem Feierabend an. Beim QR-Ablauf wird die Aktion vor dem
+Scannen gewählt. Unter **Buchen** zeigt **Terminalstempel** die erfassten und
+bewerteten Zeiten. Zugeordnete Führungskräfte und HR finden die Nachprüfung
+unter **Arbeitszeiten**. Dort können sie einen bewerteten Beginn bestätigen,
+frühere Zeit anrechnen oder ein fehlendes Pausenende begründet ergänzen.
 
 ## Datenbankrechte und Audit
 

@@ -11,7 +11,12 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -21,7 +26,7 @@ import {
   BulkAssignDto,
   UpsertWorkScheduleDto,
   type BulkAssignResult,
-  type WorkScheduleResponse,
+  WorkScheduleResponse,
 } from './work-schedules.dto';
 
 @ApiTags('work-schedules')
@@ -30,16 +35,21 @@ export class WorkSchedulesController {
   constructor(private readonly schedules: WorkSchedulesService) {}
 
   @Get()
+  @ApiOkResponse({ type: [WorkScheduleResponse] })
   list(): Promise<WorkScheduleResponse[]> {
     return this.schedules.list();
   }
 
   @Get(':id')
-  get(@Param('id', new ParseUUIDPipe()) id: string): Promise<WorkScheduleResponse> {
+  @ApiOkResponse({ type: WorkScheduleResponse })
+  get(
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<WorkScheduleResponse> {
     return this.schedules.getById(id);
   }
 
   @Post()
+  @ApiCreatedResponse({ type: WorkScheduleResponse })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('HRAdmin')
@@ -48,6 +58,7 @@ export class WorkSchedulesController {
   }
 
   @Put(':id')
+  @ApiOkResponse({ type: WorkScheduleResponse })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('HRAdmin')
@@ -86,6 +97,10 @@ export class WorkSchedulesController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: BulkAssignDto,
   ): Promise<BulkAssignResult> {
-    return this.schedules.bulkAssignByTimeModel(id, dto.timeModel, !!dto.overrideExisting);
+    return this.schedules.bulkAssignByTimeModel(
+      id,
+      dto.timeModel,
+      !!dto.overrideExisting,
+    );
   }
 }

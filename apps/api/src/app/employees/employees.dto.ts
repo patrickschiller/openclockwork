@@ -22,6 +22,7 @@ import type { Employee, WorkSchedule } from '@prisma/client';
 import { HOLIDAY_CALENDARS, type HolidayCalendar } from 'shared';
 
 const ROLES = ['Employee', 'Manager', 'HRAdmin'] as const;
+const WALL_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TIME_MODELS = [
   'Teilzeit',
   'Vollzeit',
@@ -79,6 +80,8 @@ export interface EmployeeDto {
   holidayCalendar: string;
   holidayDates: string[];
   allowDailyBlockBooking: boolean;
+  terminalExactStart: boolean;
+  terminalScheduledStart: string | null;
   managerId: string | null;
   workScheduleId: string | null;
   workScheduleName: string | null;
@@ -107,6 +110,8 @@ export function toEmployeeDto(e: EmployeeWithSchedule | Employee): EmployeeDto {
     holidayCalendar: e.holidayCalendar,
     holidayDates: e.holidayDates,
     allowDailyBlockBooking: e.allowDailyBlockBooking,
+    terminalExactStart: e.terminalExactStart,
+    terminalScheduledStart: e.terminalScheduledStart,
     managerId: e.managerId,
     workScheduleId: e.workScheduleId,
     workScheduleName: ws?.name ?? null,
@@ -222,6 +227,16 @@ export class CreateEmployeeDto {
   @IsBoolean()
   allowDailyBlockBooking?: boolean;
 
+  @ApiPropertyOptional({ default: false })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  terminalExactStart?: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: '09:30' })
+  @IsOptional()
+  @Matches(WALL_TIME)
+  terminalScheduledStart?: string | null;
+
   @ApiPropertyOptional({ nullable: true, format: 'uuid' })
   @IsOptional()
   @IsUUID()
@@ -326,6 +341,16 @@ export class UpdateEmployeeDto {
   @IsOptional()
   @IsBoolean()
   allowDailyBlockBooking?: boolean;
+
+  @ApiPropertyOptional()
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  terminalExactStart?: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: '09:30' })
+  @IsOptional()
+  @Matches(WALL_TIME)
+  terminalScheduledStart?: string | null;
 
   @ApiPropertyOptional({ nullable: true, format: 'uuid' })
   @IsOptional()

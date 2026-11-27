@@ -17,6 +17,8 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { TimeEntryApprovalsService } from './time-entry-approvals.service';
@@ -34,6 +36,7 @@ import {
   DailyBlockOptionDto,
   ManualTimeEntryDto,
   CorrectTimeEntryDto,
+  ReviewTerminalCaptureDto,
   VoidTimeEntryDto,
   SwitchProjectDto,
   TimeEntryAuditDto,
@@ -170,6 +173,19 @@ export class TimeEntriesController {
     @CurrentUser() user: JwtUser,
   ): Promise<TimeEntryDto> {
     return this.entries.createManual(dto, user);
+  }
+
+  @Patch(':id/terminal-review')
+  @ApiOkResponse({ type: TimeEntryDto })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Manager', 'HRAdmin')
+  reviewTerminalCapture(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ReviewTerminalCaptureDto,
+    @CurrentUser() user: JwtUser,
+  ): Promise<TimeEntryDto> {
+    return this.entries.reviewTerminalCapture(id, dto, user);
   }
 
   @Patch(':id/correct')

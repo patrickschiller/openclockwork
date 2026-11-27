@@ -1,3 +1,5 @@
+import type { components } from './generated';
+
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
 
 export type EmployeeRole = 'Employee' | 'Manager' | 'HRAdmin';
@@ -229,6 +231,8 @@ export interface EmployeeDto {
   holidayDates: string[];
   bundesland?: Bundesland | null;
   allowDailyBlockBooking: boolean;
+  terminalExactStart?: boolean;
+  terminalScheduledStart?: string | null;
   managerId: string | null;
   workScheduleId: string | null;
   workScheduleName: string | null;
@@ -290,6 +294,8 @@ export interface CreateEmployeePayload {
   holidayDates?: string[];
   bundesland?: Bundesland;
   allowDailyBlockBooking?: boolean;
+  terminalExactStart?: boolean;
+  terminalScheduledStart?: string | null;
   managerId: string | null;
   workScheduleId: string | null;
 }
@@ -309,6 +315,8 @@ export interface UpdateEmployeePayload {
   holidayDates?: string[];
   bundesland?: Bundesland;
   allowDailyBlockBooking?: boolean;
+  terminalExactStart?: boolean;
+  terminalScheduledStart?: string | null;
   managerId?: string | null;
   workScheduleId?: string | null;
   isActive?: boolean;
@@ -325,6 +333,8 @@ export interface TimeEntryDto {
   employeeId: string;
   clockIn: string;
   clockOut: string | null;
+  revision?: number;
+  voidedAt?: string | null;
   source: string;
   status: EntryStatus;
   requiresApproval: boolean;
@@ -354,6 +364,7 @@ export interface TimeEntryDto {
   serviceOrderTitle: string | null;
   activity: string | null;
   summary: TimeSummaryDto | null;
+  terminalCapture?: TerminalCaptureDto;
 }
 
 /** Eligibility and revision are server-authoritative; this endpoint is own-only. */
@@ -545,6 +556,8 @@ export interface WorkingTimeReportRowDto {
   netMinutes: number;
   clockInLocation?: WorkingTimeReportLocationDto | null;
   clockOutLocation?: WorkingTimeReportLocationDto | null;
+  terminalCapture?: TerminalCaptureDto;
+  terminalRevision?: number;
 }
 
 export interface WorkingTimeReportLocationDto {
@@ -762,6 +775,7 @@ export interface WorkScheduleDto {
   isDefault: boolean;
   workingDays: number;
   breakRules: BreakRuleDto[];
+  terminalRules?: TerminalRulesDto | null;
   coreTimes: CoreTimeWindowDto[];
   employeeCount: number;
   updatedAt: string;
@@ -775,6 +789,7 @@ export interface UpsertWorkSchedulePayload {
   isDefault: boolean;
   workingDays: number;
   breakRules: BreakRuleDto[];
+  terminalRules?: TerminalRulesDto | null;
   coreTimes: Array<{
     label: string | null;
     start: string;
@@ -885,7 +900,16 @@ export interface TerminalSupportPromptDto {
   shownAt: string | null;
 }
 
-export type TerminalBookingAction = 'clock-in' | 'clock-out';
+export type TerminalBookingAction =
+  components['schemas']['BookTerminalDto']['action'];
+export type TerminalPauseAction = Extract<
+  TerminalBookingAction,
+  'pause-start' | 'pause-end'
+>;
+export type TerminalRulesDto = components['schemas']['TerminalRulesDto'];
+export type TerminalCaptureDto = components['schemas']['TerminalCaptureDto'];
+export type ReviewTerminalCapturePayload =
+  components['schemas']['ReviewTerminalCaptureDto'];
 export type TerminalAuthMethod = 'QR' | 'PIN';
 
 export interface TerminalPinStatus {
@@ -921,6 +945,8 @@ export interface TerminalAuditPage {
 export interface TerminalBookingPayload {
   qrPayload: string;
   action: TerminalBookingAction;
+  pauseEntryId?: string;
+  pauseRevision?: number;
   latitude?: number;
   longitude?: number;
   accuracyMeters?: number;
@@ -1267,6 +1293,11 @@ export const api = {
     request<TimeEntryDto>('/api/timeentries/clock-out', {
       method: 'POST',
       body: JSON.stringify({ employeeId }),
+    }),
+  reviewTerminalCapture: (id: string, payload: ReviewTerminalCapturePayload) =>
+    request<TimeEntryDto>(`/api/timeentries/${id}/terminal-review`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     }),
   dailyBlockOption: () =>
     request<DailyBlockOptionDto>('/api/timeentries/daily-block/option'),

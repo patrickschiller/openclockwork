@@ -2,6 +2,7 @@ import {
   ApiError,
   type TerminalDto,
   type TerminalBookingAction,
+  type TerminalPauseAction,
 } from './client';
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
@@ -41,7 +42,8 @@ export interface TerminalIdentifyResult {
   grant: string;
   expiresAt: string;
   displayName: string;
-  action: TerminalBookingAction;
+  action: 'clock-in' | 'clock-out';
+  pauseAction?: TerminalPauseAction;
   requiresLocation: boolean;
 }
 

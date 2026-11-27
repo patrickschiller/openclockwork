@@ -30,6 +30,7 @@ import {
 import { useCurrentUser } from '../app/auth';
 import { useOnline } from '../app/use-online';
 import { useI18n } from '../app/i18n';
+import { TerminalCaptureDetails } from '../components/timeentries/TerminalCaptureDetails';
 import {
   refreshTimeEntryApprovals,
   TimeEntryApprovals,
@@ -573,6 +574,9 @@ export function BookingPage() {
                           })
                         : `— ${t('booking.open')}`}
                     </p>
+                    {e.terminalCapture && (
+                      <TerminalCaptureDetails capture={e.terminalCapture} />
+                    )}
                     {e.activity && (
                       <p className="text-xs italic text-muted-foreground">
                         {e.activity}

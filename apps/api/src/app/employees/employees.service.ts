@@ -130,6 +130,8 @@ export class EmployeesService {
             ...holidaySettings(dto),
             holidayDates: dto.holidayDates ?? [],
             allowDailyBlockBooking: dto.allowDailyBlockBooking ?? false,
+            terminalExactStart: dto.terminalExactStart ?? false,
+            terminalScheduledStart: dto.terminalScheduledStart ?? null,
             isActive: true,
             managerId: dto.managerId ?? null,
             workScheduleId: dto.workScheduleId ?? null,
@@ -186,6 +188,12 @@ export class EmployeesService {
     if (dto.holidayDates !== undefined) data.holidayDates = dto.holidayDates;
     if (dto.allowDailyBlockBooking !== undefined) {
       data.allowDailyBlockBooking = dto.allowDailyBlockBooking;
+    }
+    if (dto.terminalExactStart !== undefined) {
+      data.terminalExactStart = dto.terminalExactStart;
+    }
+    if (dto.terminalScheduledStart !== undefined) {
+      data.terminalScheduledStart = dto.terminalScheduledStart;
     }
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.managerId !== undefined) {

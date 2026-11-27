@@ -425,9 +425,16 @@ function EmployeeEditor({
     managerId: seed?.managerId ?? '',
     workScheduleId: seed?.workScheduleId ?? '',
     allowDailyBlockBooking: seed?.allowDailyBlockBooking ?? false,
+    terminalExactStart: seed?.terminalExactStart ?? false,
+    terminalScheduledStart: seed?.terminalScheduledStart ?? '',
     isActive: seed?.isActive ?? true,
   });
   const [error, setError] = useState<string | null>(null);
+  const terminalRules = schedules.find((schedule) =>
+    draft.workScheduleId
+      ? schedule.id === draft.workScheduleId
+      : schedule.isDefault,
+  )?.terminalRules;
   const holidayDates = [
     ...new Set(draft.holidayDatesText.split(/[\s,;]+/).filter(Boolean)),
   ];
@@ -442,6 +449,16 @@ function EmployeeEditor({
 
   const save = useMutation({
     mutationFn: () => {
+      const terminalStartOptions = terminalRules
+        ? {
+            terminalExactStart: draft.terminalExactStart,
+            terminalScheduledStart: terminalRules.startTimes.includes(
+              draft.terminalScheduledStart,
+            )
+              ? draft.terminalScheduledStart
+              : null,
+          }
+        : {};
       if (isCreate) {
         const payload: CreateEmployeePayload = {
           personalNo: draft.personalNo.trim(),
@@ -461,6 +478,7 @@ function EmployeeEditor({
           managerId: draft.managerId || null,
           workScheduleId: draft.workScheduleId || null,
           allowDailyBlockBooking: draft.allowDailyBlockBooking,
+          ...terminalStartOptions,
         };
         return api.createEmployee(payload);
       }
@@ -481,6 +499,7 @@ function EmployeeEditor({
         managerId: draft.managerId || null,
         workScheduleId: draft.workScheduleId || null,
         allowDailyBlockBooking: draft.allowDailyBlockBooking,
+        ...terminalStartOptions,
         isActive: draft.isActive,
         holidayCalendar: draft.holidayCalendar,
         holidayDates,
@@ -646,12 +665,46 @@ function EmployeeEditor({
           <Select
             label={t('employees.workSchedule')}
             value={draft.workScheduleId}
-            onChange={(v) => setDraft({ ...draft, workScheduleId: v })}
+            onChange={(v) =>
+              setDraft({
+                ...draft,
+                workScheduleId: v,
+                terminalScheduledStart: '',
+              })
+            }
             options={[
               { value: '', label: t('common.default') },
               ...schedules.map((s) => ({ value: s.id, label: s.name })),
             ]}
           />
+          {terminalRules && (
+            <>
+              <Select
+                label={t('terminalBreaks.individualStart')}
+                value={draft.terminalScheduledStart}
+                onChange={(terminalScheduledStart) =>
+                  setDraft({ ...draft, terminalScheduledStart })
+                }
+                options={[
+                  { value: '', label: t('terminalBreaks.automaticStart') },
+                  ...terminalRules.startTimes.map((time) => ({
+                    value: time,
+                    label: time,
+                  })),
+                ]}
+              />
+              <label className="col-span-2 flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={draft.terminalExactStart}
+                  onChange={(e) =>
+                    setDraft({ ...draft, terminalExactStart: e.target.checked })
+                  }
+                />
+                {t('terminalBreaks.exactStart')}
+              </label>
+            </>
+          )}
           <label className="col-span-2 mt-2 flex items-start gap-2 text-sm">
             <input
               type="checkbox"
