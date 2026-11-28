@@ -351,6 +351,65 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
     ).toMatchObject({ actorId: manager.id, reason: payload.reason });
   });
 
+  it.each(['PIN', 'QR'] as const)(
+    '%s closes an open web entry after terminal-only booking is enabled and can open the next shift',
+    async (method) => {
+      const f = await fixture();
+      const token = await login(ctx.http, f.employee.email);
+      const auth = `Bearer ${token}`;
+      const webEntry = await ctx.http
+        .post('/api/timeentries/clock-in')
+        .set('Authorization', auth)
+        .send({})
+        .expect(201);
+      await ctx.http
+        .put(`/api/employees/${f.employee.id}`)
+        .set('Authorization', `Bearer ${f.hrToken}`)
+        .send({ allowWebTimeBooking: false })
+        .expect(200);
+
+      async function punch(action: 'clock-in' | 'clock-out') {
+        if (method === 'PIN') {
+          const identified = await grant(f);
+          expect(identified.action).toBe(action);
+          await book(f.deviceToken, identified.grant, action).expect(201);
+        } else {
+          const kiosk = await ctx.http
+            .get('/api/terminals/kiosk')
+            .set('Authorization', `Bearer ${f.deviceToken}`)
+            .expect(200);
+          await ctx.http
+            .post('/api/terminals/scan')
+            .set('Authorization', auth)
+            .send({ qrPayload: kiosk.body.challenge.payload, action })
+            .expect(201);
+        }
+      }
+
+      await punch('clock-out');
+      const rows = await ctx.prisma.timeEntry.findMany({
+        where: { employeeId: f.employee.id },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        id: webEntry.body.id,
+        source: 'Pwa',
+        clockIn: new Date(webEntry.body.clockIn as string),
+        clockOut: expect.any(Date),
+        clockOutTerminalId: f.terminalId,
+      });
+
+      await punch('clock-in');
+      const next = await ctx.prisma.timeEntry.findFirstOrThrow({
+        where: { employeeId: f.employee.id, clockOut: null },
+      });
+      expect(next).toMatchObject({
+        source: 'Terminal',
+        terminalId: f.terminalId,
+      });
+    },
+  );
+
   it('requires an explicit action, rejects a status mismatch, and commits one minimal confirmation', async () => {
     const f = await fixture();
     const identified = await grant(f);

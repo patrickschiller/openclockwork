@@ -424,6 +424,7 @@ function EmployeeEditor({
     holidayDatesText: (seed?.holidayDates ?? []).join(', '),
     managerId: seed?.managerId ?? '',
     workScheduleId: seed?.workScheduleId ?? '',
+    allowWebTimeBooking: seed?.allowWebTimeBooking ?? true,
     allowDailyBlockBooking: seed?.allowDailyBlockBooking ?? false,
     terminalExactStart: seed?.terminalExactStart ?? false,
     terminalScheduledStart: seed?.terminalScheduledStart ?? '',
@@ -477,6 +478,7 @@ function EmployeeEditor({
           holidayDates,
           managerId: draft.managerId || null,
           workScheduleId: draft.workScheduleId || null,
+          allowWebTimeBooking: draft.allowWebTimeBooking,
           allowDailyBlockBooking: draft.allowDailyBlockBooking,
           ...terminalStartOptions,
         };
@@ -498,6 +500,7 @@ function EmployeeEditor({
           Number(draft.overtimeOpeningBalanceMinutes) || 0,
         managerId: draft.managerId || null,
         workScheduleId: draft.workScheduleId || null,
+        allowWebTimeBooking: draft.allowWebTimeBooking,
         allowDailyBlockBooking: draft.allowDailyBlockBooking,
         ...terminalStartOptions,
         isActive: draft.isActive,
@@ -705,6 +708,24 @@ function EmployeeEditor({
               </label>
             </>
           )}
+          <label className="col-span-2 mt-2 flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4"
+              checked={draft.allowWebTimeBooking}
+              onChange={(e) =>
+                setDraft({ ...draft, allowWebTimeBooking: e.target.checked })
+              }
+            />
+            <span>
+              <span className="block font-medium">
+                {t('employees.webTimeBooking')}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {t('employees.webTimeBookingHint')}
+              </span>
+            </span>
+          </label>
           <label className="col-span-2 mt-2 flex items-start gap-2 text-sm">
             <input
               type="checkbox"

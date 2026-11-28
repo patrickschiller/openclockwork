@@ -12,7 +12,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtUser } from '../auth/jwt.strategy';
@@ -24,7 +29,7 @@ import {
   EmployeeDirectoryDto,
   SetPasswordDto,
   UpdateEmployeeDto,
-  type EmployeeDto,
+  EmployeeDto,
 } from './employees.dto';
 
 @ApiTags('employees')
@@ -35,6 +40,7 @@ export class EmployeesController {
   constructor(private readonly employees: EmployeesService) {}
 
   @Get()
+  @ApiOkResponse({ type: [EmployeeDto] })
   list(
     @CurrentUser() user: JwtUser,
     @Query('includeInactive') includeInactive?: string,
@@ -52,6 +58,7 @@ export class EmployeesController {
   }
 
   @Get(':id')
+  @ApiOkResponse({ type: EmployeeDto })
   async get(
     @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: JwtUser,
@@ -61,6 +68,7 @@ export class EmployeesController {
   }
 
   @Post()
+  @ApiCreatedResponse({ type: EmployeeDto })
   @UseGuards(RolesGuard)
   @Roles('HRAdmin')
   create(@Body() dto: CreateEmployeeDto): Promise<EmployeeDto> {
@@ -68,6 +76,7 @@ export class EmployeesController {
   }
 
   @Put(':id')
+  @ApiOkResponse({ type: EmployeeDto })
   @UseGuards(RolesGuard)
   @Roles('HRAdmin')
   update(
@@ -90,6 +99,7 @@ export class EmployeesController {
   }
 
   @Delete(':id')
+  @ApiOkResponse({ type: EmployeeDto })
   @UseGuards(RolesGuard)
   @Roles('HRAdmin')
   deactivate(
@@ -100,6 +110,7 @@ export class EmployeesController {
   }
 
   @Post(':id/reactivate')
+  @ApiCreatedResponse({ type: EmployeeDto })
   @UseGuards(RolesGuard)
   @Roles('HRAdmin')
   reactivate(

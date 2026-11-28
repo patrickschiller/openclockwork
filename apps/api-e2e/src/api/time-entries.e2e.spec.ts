@@ -84,6 +84,75 @@ describe('TimeEntries — clock-in / clock-out lifecycle', () => {
     expect(['Approved', 'Pending']).toContain(closed.body.status);
   });
 
+  it('enforces changed web booking permission for an already authenticated employee', async () => {
+    const employee = await fixture();
+    const hr = await seedEmployee(ctx.prisma, {
+      personalNo: 'HR-BOOKING',
+      firstName: 'Hannah',
+      lastName: 'Administrator',
+      email: 'hr-booking@test.local',
+      role: 'HRAdmin',
+    });
+    const token = await login(ctx.http, employee.email);
+    const hrToken = await login(ctx.http, hr.email);
+    const opened = await ctx.http
+      .post('/api/timeentries/clock-in')
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(201);
+    await ctx.http
+      .put(`/api/employees/${employee.id}`)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .send({ allowWebTimeBooking: false })
+      .expect(200);
+
+    for (const path of ['clock-in', 'clock-out']) {
+      const response = await ctx.http
+        .post(`/api/timeentries/${path}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({})
+        .expect(403);
+      expect(response.body.code).toBe('WEB_TIME_BOOKING_DISABLED');
+    }
+    const staleTarget = await ctx.http
+      .post('/api/timeentries/clock-in')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ projectId: '00000000-0000-4000-8000-000000000000' })
+      .expect(403);
+    expect(staleTarget.body.code).toBe('WEB_TIME_BOOKING_DISABLED');
+
+    const history = await ctx.http
+      .get(`/api/timeentries?employeeId=${employee.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(history.body).toHaveLength(1);
+    expect(history.body[0]).toMatchObject({
+      id: opened.body.id,
+      clockIn: opened.body.clockIn,
+      clockOut: null,
+    });
+    await ctx.http
+      .get(`/api/accounts/${employee.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    await ctx.http
+      .put(`/api/employees/${employee.id}`)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .send({ allowWebTimeBooking: true })
+      .expect(200);
+    const closed = await ctx.http
+      .post('/api/timeentries/clock-out')
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(201);
+    expect(closed.body).toMatchObject({
+      id: opened.body.id,
+      clockIn: opened.body.clockIn,
+      clockOut: expect.any(String),
+    });
+  });
+
   it('clock-out without an open entry returns 404', async () => {
     const e = await fixture();
     const token = await login(ctx.http, e.email);

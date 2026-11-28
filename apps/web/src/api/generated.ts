@@ -2110,10 +2110,40 @@ export interface components {
       status: string;
       /** @example openclockwork-api */
       service: string;
-      /** @example 2.2.2 */
+      /** @example 2.3.0-beta.1 */
       version: string;
       /** Format: date-time */
       utcTimestamp: string;
+    };
+    EmployeeDto: {
+      /** Format: uuid */
+      id: string;
+      personalNo: string;
+      firstName: string;
+      lastName: string;
+      /** Format: email */
+      email: string;
+      role: string;
+      timeModel: string;
+      weeklyHours: number;
+      annualLeaveDays: number;
+      /** Format: date */
+      startDate: string;
+      overtimeOpeningBalanceMinutes: number;
+      bundesland: string | null;
+      holidayCalendar: string;
+      holidayDates: string[];
+      /** @description Allows direct web time booking in Team mode. */
+      allowWebTimeBooking: boolean;
+      allowDailyBlockBooking: boolean;
+      terminalExactStart: boolean;
+      terminalScheduledStart: string | null;
+      /** Format: uuid */
+      managerId: string | null;
+      /** Format: uuid */
+      workScheduleId: string | null;
+      workScheduleName: string | null;
+      isActive: boolean;
     };
     EmployeeDirectoryDto: {
       /** Format: uuid */
@@ -2217,6 +2247,11 @@ export interface components {
        * @default false
        */
       allowDailyBlockBooking: boolean;
+      /**
+       * @description Allows direct web time booking in Team mode.
+       * @default true
+       */
+      allowWebTimeBooking: boolean;
       /** @default false */
       terminalExactStart: boolean;
       /** @example 09:30 */
@@ -2297,6 +2332,8 @@ export interface components {
       holidayDates?: string[];
       /** @description Allow one self-approved fixed-duration block on a configured working day. */
       allowDailyBlockBooking?: boolean;
+      /** @description Allows direct web time booking in Team mode. */
+      allowWebTimeBooking?: boolean;
       terminalExactStart?: boolean;
       /** @example 09:30 */
       terminalScheduledStart?: Record<string, never> | null;
@@ -4296,7 +4333,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'][];
+        };
       };
     };
   };
@@ -4317,7 +4356,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
       };
     };
   };
@@ -4355,7 +4396,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
       };
     };
   };
@@ -4378,7 +4421,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
       };
     };
   };
@@ -4397,7 +4442,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
       };
     };
   };
@@ -4439,7 +4486,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
       };
     };
   };
@@ -5162,6 +5211,13 @@ export interface operations {
           'application/json': components['schemas']['TimeEntryDto'];
         };
       };
+      /** @description Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   TimeEntriesController_clockOut: {
@@ -5184,6 +5240,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['TimeEntryDto'];
         };
+      };
+      /** @description Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -5228,6 +5291,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['TimeEntryDto'];
         };
+      };
+      /** @description Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

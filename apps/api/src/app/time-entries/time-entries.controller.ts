@@ -13,6 +13,7 @@ import {
   ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiTags,
   ApiQuery,
 } from '@nestjs/swagger';
@@ -110,6 +111,10 @@ export class TimeEntriesController {
 
   @Post('clock-in')
   @ApiCreatedResponse({ type: TimeEntryDto })
+  @ApiForbiddenResponse({
+    description:
+      'Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED.',
+  })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   clockIn(
@@ -121,6 +126,10 @@ export class TimeEntriesController {
 
   @Post('clock-out')
   @ApiCreatedResponse({ type: TimeEntryDto })
+  @ApiForbiddenResponse({
+    description:
+      'Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED.',
+  })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   clockOut(
@@ -143,6 +152,10 @@ export class TimeEntriesController {
 
   @Post('daily-block')
   @ApiCreatedResponse({ type: TimeEntryDto })
+  @ApiForbiddenResponse({
+    description:
+      'Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED.',
+  })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   dailyBlock(

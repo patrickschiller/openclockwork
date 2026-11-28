@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -22,9 +23,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   api,
+  ApiError,
   type BookableProjectDto,
   type ClockInPayload,
   type DailyBlockOptionDto,
+  type EmployeeDto,
   type TimeEntryDto,
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
@@ -78,6 +81,14 @@ const LEGACY_DAILY_BLOCK_ERROR_CODES: Record<string, string> = {
   'A daily block already exists for the selected day':
     'DAILY_BLOCK_ALREADY_EXISTS',
 };
+
+function isWebTimeBookingDisabled(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    error.code === 'WEB_TIME_BOOKING_DISABLED'
+  );
+}
 
 function dailyBlockErrorKey(error: unknown): string | null {
   if (!error || typeof error !== 'object') return null;
@@ -246,16 +257,28 @@ export function BookingPage() {
   const [bookRangeOpen, setBookRangeOpen] = useState(false);
   const [dailyBlockOpen, setDailyBlockOpen] = useState(false);
 
+  const employeeKey = ['employee', employeeId];
   const entriesKey = ['time-entries', employeeId];
+  const dailyBlockKey = ['daily-block-option', employeeId];
   const year = new Date().getFullYear();
   const yearStart = new Date(year, 0, 1).toISOString();
   const entriesQuery = useQuery({
     queryKey: entriesKey,
     queryFn: () => api.timeEntries(employeeId),
   });
+  const employeeQuery = useQuery({
+    queryKey: employeeKey,
+    queryFn: () => api.employee(employeeId),
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
+  });
+  const webBookingAllowed = employeeQuery.data?.allowWebTimeBooking === true;
+  const terminalOnly = employeeQuery.data?.allowWebTimeBooking === false;
   const dailyBlockOptionQuery = useQuery({
-    queryKey: ['daily-block-option', employeeId],
+    queryKey: dailyBlockKey,
     queryFn: () => api.dailyBlockOption(),
+    enabled: webBookingAllowed,
+    staleTime: 0,
   });
   const violationsQuery = useQuery({
     queryKey: ['violations', employeeId, year],
@@ -271,6 +294,19 @@ export function BookingPage() {
   );
   const open = entriesQuery.data?.find((e) => !e.clockOut) ?? null;
   const clockInTargetValid = targetIsValid(bookable, clockInTarget);
+
+  useEffect(() => {
+    if (terminalOnly) setDailyBlockOpen(false);
+  }, [terminalOnly]);
+
+  const showTerminalRequirement = () => {
+    setError(null);
+    qc.setQueryData<EmployeeDto>(employeeKey, (employee) =>
+      employee ? { ...employee, allowWebTimeBooking: false } : employee,
+    );
+    void qc.invalidateQueries({ queryKey: employeeKey });
+    void qc.invalidateQueries({ queryKey: dailyBlockKey });
+  };
 
   const clockInMutation = useMutation<
     TimeEntryDto,
@@ -344,8 +380,9 @@ export function BookingPage() {
       return { previous };
     },
     onError: (e, _v, context) => {
-      if (context?.previous) qc.setQueryData(entriesKey, context.previous);
-      setError(e instanceof Error ? e.message : t('booking.failed'));
+      if (context) qc.setQueryData(entriesKey, context.previous ?? []);
+      if (isWebTimeBookingDisabled(e)) showTerminalRequirement();
+      else setError(e instanceof Error ? e.message : t('booking.failed'));
     },
     onSettled: () => refreshTimeEntryApprovals(qc),
   });
@@ -367,8 +404,10 @@ export function BookingPage() {
       return { previous };
     },
     onError: (e, _v, context) => {
-      if (context?.previous) qc.setQueryData(entriesKey, context.previous);
-      setError(e instanceof Error ? e.message : t('booking.clockOutFailed'));
+      if (context) qc.setQueryData(entriesKey, context.previous ?? []);
+      if (isWebTimeBookingDisabled(e)) showTerminalRequirement();
+      else
+        setError(e instanceof Error ? e.message : t('booking.clockOutFailed'));
     },
     onSettled: () => refreshTimeEntryApprovals(qc),
   });
@@ -379,9 +418,11 @@ export function BookingPage() {
         <h1 className="text-3xl font-semibold tracking-tight">
           {t('booking.title')}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          {t('booking.description')}
-        </p>
+        {webBookingAllowed && (
+          <p className="text-sm text-muted-foreground">
+            {t('booking.description')}
+          </p>
+        )}
       </div>
 
       {!online && (
@@ -402,13 +443,35 @@ export function BookingPage() {
           <CardTitle>
             {open ? t('booking.clockedIn') : t('booking.notClockedIn')}
           </CardTitle>
-          <CardDescription>
-            {open
-              ? `${t('booking.since', { date: formatDateTime(open.clockIn) })}${entryBadge(open) ? ` · ${entryBadge(open)}` : ''}`
-              : t('booking.startHint')}
-          </CardDescription>
+          {(open || webBookingAllowed) && (
+            <CardDescription>
+              {open
+                ? `${t('booking.since', { date: formatDateTime(open.clockIn) })}${entryBadge(open) ? ` · ${entryBadge(open)}` : ''}`
+                : t('booking.startHint')}
+            </CardDescription>
+          )}
         </CardHeader>
-        <CardContent className="space-y-4">
+        {terminalOnly && (
+          <CardContent>
+            <Alert>
+              <AlertTitle>{t('booking.terminalOnlyTitle')}</AlertTitle>
+              <AlertDescription>
+                <p>{t('booking.terminalOnlyDescription')}</p>
+                <Button asChild variant="outline" size="sm" className="mt-2">
+                  <Link to="/terminal">{t('nav.terminalScan')}</Link>
+                </Button>
+              </AlertDescription>
+            </Alert>
+          </CardContent>
+        )}
+        <CardContent className="space-y-4" hidden={terminalOnly}>
+          {online && !webBookingAllowed && employeeQuery.isError && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {t('booking.policyLoadFailed')}
+              </AlertDescription>
+            </Alert>
+          )}
           <div className="flex items-center gap-3">
             <input
               id="use-gps"
@@ -440,6 +503,7 @@ export function BookingPage() {
             <Button
               size="lg"
               disabled={
+                !webBookingAllowed ||
                 !!open ||
                 clockInMutation.isPending ||
                 !online ||
@@ -457,7 +521,12 @@ export function BookingPage() {
             <Button
               size="lg"
               variant="secondary"
-              disabled={!open || clockOutMutation.isPending || !online}
+              disabled={
+                !webBookingAllowed ||
+                !open ||
+                clockOutMutation.isPending ||
+                !online
+              }
               onClick={() => {
                 setError(null);
                 clockOutMutation.mutate();
@@ -468,7 +537,7 @@ export function BookingPage() {
                 : t('booking.clockOut')}
             </Button>
           </div>
-          {dailyBlockOptionQuery.data?.enabled && (
+          {webBookingAllowed && dailyBlockOptionQuery.data?.enabled && (
             <div className="border-t pt-4">
               <p className="mb-3 text-sm text-muted-foreground">
                 {t('booking.dailyBlockHint', {
@@ -677,11 +746,12 @@ export function BookingPage() {
           }}
         />
       )}
-      {dailyBlockOpen && dailyBlockOptionQuery.data && (
+      {webBookingAllowed && dailyBlockOpen && dailyBlockOptionQuery.data && (
         <DailyBlockDialog
           option={dailyBlockOptionQuery.data}
           projects={bookable}
           onClose={() => setDailyBlockOpen(false)}
+          onWebBookingDisabled={showTerminalRequirement}
           onSaved={() => {
             setDailyBlockOpen(false);
             void refreshTimeEntryApprovals(qc);
@@ -697,11 +767,13 @@ function DailyBlockDialog({
   projects,
   onClose,
   onSaved,
+  onWebBookingDisabled,
 }: {
   option: DailyBlockOptionDto;
   projects: BookableProjectDto[];
   onClose: () => void;
   onSaved: () => void;
+  onWebBookingDisabled: () => void;
 }) {
   const { t, languageTag } = useI18n();
   const today = localDateInputValue();
@@ -736,8 +808,11 @@ function DailyBlockDialog({
       }),
     onSuccess: onSaved,
     onError: (e) => {
-      const key = dailyBlockErrorKey(e);
-      setError(t(key ?? 'booking.dailyBlockFailed'));
+      if (isWebTimeBookingDisabled(e)) onWebBookingDisabled();
+      else {
+        const key = dailyBlockErrorKey(e);
+        setError(t(key ?? 'booking.dailyBlockFailed'));
+      }
     },
   });
 

@@ -230,6 +230,7 @@ export interface EmployeeDto {
   holidayCalendar: HolidayCalendar;
   holidayDates: string[];
   bundesland?: Bundesland | null;
+  allowWebTimeBooking: boolean;
   allowDailyBlockBooking: boolean;
   terminalExactStart?: boolean;
   terminalScheduledStart?: string | null;
@@ -293,6 +294,7 @@ export interface CreateEmployeePayload {
   holidayCalendar?: HolidayCalendar;
   holidayDates?: string[];
   bundesland?: Bundesland;
+  allowWebTimeBooking?: boolean;
   allowDailyBlockBooking?: boolean;
   terminalExactStart?: boolean;
   terminalScheduledStart?: string | null;
@@ -314,6 +316,7 @@ export interface UpdateEmployeePayload {
   holidayCalendar?: HolidayCalendar;
   holidayDates?: string[];
   bundesland?: Bundesland;
+  allowWebTimeBooking?: boolean;
   allowDailyBlockBooking?: boolean;
   terminalExactStart?: boolean;
   terminalScheduledStart?: string | null;
@@ -1227,6 +1230,8 @@ export const api = {
     request<EmployeeDto[]>(
       `/api/employees${includeInactive ? '?includeInactive=true' : ''}`,
     ),
+  employee: (id: string) =>
+    request<EmployeeDto>(`/api/employees/${encodeURIComponent(id)}`),
   employeeDirectory: () =>
     request<EmployeeDirectoryDto[]>('/api/employees/directory'),
   createEmployee: (payload: CreateEmployeePayload) =>

@@ -779,7 +779,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmployeeDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -804,7 +814,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -857,7 +874,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -891,7 +915,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -915,7 +946,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -977,7 +1015,14 @@
         ],
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2275,6 +2320,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED."
           }
         },
         "security": [
@@ -2309,6 +2357,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED."
           }
         },
         "security": [
@@ -2376,6 +2427,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED."
           }
         },
         "security": [
@@ -5121,7 +5175,7 @@
   "info": {
     "title": "OpenClockwork API",
     "description": "Self-hostable working-time tracker — REST + WebSocket surface.",
-    "version": "2.2.2",
+    "version": "2.3.0-beta.1",
     "contact": {}
   },
   "tags": [],
@@ -5942,7 +5996,7 @@
           },
           "version": {
             "type": "string",
-            "example": "2.2.2"
+            "example": "2.3.0-beta.1"
           },
           "utcTimestamp": {
             "type": "string",
@@ -5950,6 +6004,115 @@
           }
         },
         "required": ["status", "service", "version", "utcTimestamp"]
+      },
+      "EmployeeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "personalNo": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string"
+          },
+          "timeModel": {
+            "type": "string"
+          },
+          "weeklyHours": {
+            "type": "number"
+          },
+          "annualLeaveDays": {
+            "type": "number"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "overtimeOpeningBalanceMinutes": {
+            "type": "number"
+          },
+          "bundesland": {
+            "type": "string",
+            "nullable": true
+          },
+          "holidayCalendar": {
+            "type": "string"
+          },
+          "holidayDates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowWebTimeBooking": {
+            "type": "boolean",
+            "description": "Allows direct web time booking in Team mode."
+          },
+          "allowDailyBlockBooking": {
+            "type": "boolean"
+          },
+          "terminalExactStart": {
+            "type": "boolean"
+          },
+          "terminalScheduledStart": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "workScheduleId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "workScheduleName": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "personalNo",
+          "firstName",
+          "lastName",
+          "email",
+          "role",
+          "timeModel",
+          "weeklyHours",
+          "annualLeaveDays",
+          "startDate",
+          "overtimeOpeningBalanceMinutes",
+          "bundesland",
+          "holidayCalendar",
+          "holidayDates",
+          "allowWebTimeBooking",
+          "allowDailyBlockBooking",
+          "terminalExactStart",
+          "terminalScheduledStart",
+          "managerId",
+          "workScheduleId",
+          "workScheduleName",
+          "isActive"
+        ]
       },
       "EmployeeDirectoryDto": {
         "type": "object",
@@ -6091,6 +6254,11 @@
             "default": false,
             "description": "Allow one self-approved fixed-duration block on a configured working day."
           },
+          "allowWebTimeBooking": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allows direct web time booking in Team mode."
+          },
           "terminalExactStart": {
             "type": "boolean",
             "default": false
@@ -6228,6 +6396,10 @@
           "allowDailyBlockBooking": {
             "type": "boolean",
             "description": "Allow one self-approved fixed-duration block on a configured working day."
+          },
+          "allowWebTimeBooking": {
+            "type": "boolean",
+            "description": "Allows direct web time booking in Team mode."
           },
           "terminalExactStart": {
             "type": "boolean"

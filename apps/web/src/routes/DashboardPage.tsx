@@ -155,26 +155,19 @@ export function DashboardPage() {
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             {openEntryQuery.data ? (
-              <>
-                <p>
-                  {t('dashboard.clockedInSince', {
-                    date: formatDateTime(openEntryQuery.data.clockIn),
-                  })}
-                </p>
-                <Button asChild>
-                  <Link to="/booking">{t('dashboard.bookingPage')}</Link>
-                </Button>
-              </>
+              <p>
+                {t('dashboard.clockedInSince', {
+                  date: formatDateTime(openEntryQuery.data.clockIn),
+                })}
+              </p>
             ) : (
-              <>
-                <p className="text-muted-foreground">
-                  {t('dashboard.notClockedIn')}
-                </p>
-                <Button asChild>
-                  <Link to="/booking">{t('dashboard.clockInOut')}</Link>
-                </Button>
-              </>
+              <p className="text-muted-foreground">
+                {t('dashboard.notClockedIn')}
+              </p>
             )}
+            <Button asChild>
+              <Link to="/booking">{t('dashboard.bookingPage')}</Link>
+            </Button>
           </CardContent>
         </Card>
 

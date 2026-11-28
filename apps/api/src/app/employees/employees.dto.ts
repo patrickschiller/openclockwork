@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsArray,
   ArrayMaxSize,
@@ -64,28 +65,37 @@ export class EmployeeDirectoryDto {
   lastName!: string;
 }
 
-export interface EmployeeDto {
-  id: string;
-  personalNo: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  role: string;
-  timeModel: string;
-  weeklyHours: number;
-  annualLeaveDays: number;
-  startDate: string; // YYYY-MM-DD
-  overtimeOpeningBalanceMinutes: number;
-  bundesland: string | null;
-  holidayCalendar: string;
-  holidayDates: string[];
-  allowDailyBlockBooking: boolean;
-  terminalExactStart: boolean;
-  terminalScheduledStart: string | null;
-  managerId: string | null;
-  workScheduleId: string | null;
-  workScheduleName: string | null;
-  isActive: boolean;
+export class EmployeeDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() personalNo!: string;
+  @ApiProperty() firstName!: string;
+  @ApiProperty() lastName!: string;
+  @ApiProperty({ format: 'email' }) email!: string;
+  @ApiProperty() role!: string;
+  @ApiProperty() timeModel!: string;
+  @ApiProperty() weeklyHours!: number;
+  @ApiProperty() annualLeaveDays!: number;
+  @ApiProperty({ format: 'date' }) startDate!: string;
+  @ApiProperty() overtimeOpeningBalanceMinutes!: number;
+  @ApiProperty({ type: String, nullable: true }) bundesland!: string | null;
+  @ApiProperty() holidayCalendar!: string;
+  @ApiProperty({ type: [String] }) holidayDates!: string[];
+  @ApiProperty({ description: 'Allows direct web time booking in Team mode.' })
+  allowWebTimeBooking!: boolean;
+  @ApiProperty() allowDailyBlockBooking!: boolean;
+  @ApiProperty() terminalExactStart!: boolean;
+  @ApiProperty({ type: String, nullable: true }) terminalScheduledStart!:
+    | string
+    | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) managerId!:
+    | string
+    | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  workScheduleId!: string | null;
+  @ApiProperty({ type: String, nullable: true }) workScheduleName!:
+    | string
+    | null;
+  @ApiProperty() isActive!: boolean;
 }
 
 function dateOnly(d: Date): string {
@@ -109,6 +119,7 @@ export function toEmployeeDto(e: EmployeeWithSchedule | Employee): EmployeeDto {
     bundesland: e.bundesland,
     holidayCalendar: e.holidayCalendar,
     holidayDates: e.holidayDates,
+    allowWebTimeBooking: e.allowWebTimeBooking,
     allowDailyBlockBooking: e.allowDailyBlockBooking,
     terminalExactStart: e.terminalExactStart,
     terminalScheduledStart: e.terminalScheduledStart,
@@ -227,6 +238,17 @@ export class CreateEmployeeDto {
   @IsBoolean()
   allowDailyBlockBooking?: boolean;
 
+  @ApiPropertyOptional({
+    default: true,
+    description: 'Allows direct web time booking in Team mode.',
+  })
+  @Transform(
+    ({ obj, key }: { obj: Record<string, unknown>; key: string }) => obj[key],
+  )
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  allowWebTimeBooking?: boolean;
+
   @ApiPropertyOptional({ default: false })
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
@@ -341,6 +363,16 @@ export class UpdateEmployeeDto {
   @IsOptional()
   @IsBoolean()
   allowDailyBlockBooking?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Allows direct web time booking in Team mode.',
+  })
+  @Transform(
+    ({ obj, key }: { obj: Record<string, unknown>; key: string }) => obj[key],
+  )
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  allowWebTimeBooking?: boolean;
 
   @ApiPropertyOptional()
   @ValidateIf((_object, value) => value !== undefined)

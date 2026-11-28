@@ -129,6 +129,7 @@ export class EmployeesService {
               dto.overtimeOpeningBalanceMinutes ?? 0,
             ...holidaySettings(dto),
             holidayDates: dto.holidayDates ?? [],
+            allowWebTimeBooking: dto.allowWebTimeBooking,
             allowDailyBlockBooking: dto.allowDailyBlockBooking ?? false,
             terminalExactStart: dto.terminalExactStart ?? false,
             terminalScheduledStart: dto.terminalScheduledStart ?? null,
@@ -186,6 +187,9 @@ export class EmployeesService {
       Object.assign(data, holidaySettings(dto));
     }
     if (dto.holidayDates !== undefined) data.holidayDates = dto.holidayDates;
+    if (dto.allowWebTimeBooking !== undefined) {
+      data.allowWebTimeBooking = dto.allowWebTimeBooking;
+    }
     if (dto.allowDailyBlockBooking !== undefined) {
       data.allowDailyBlockBooking = dto.allowDailyBlockBooking;
     }

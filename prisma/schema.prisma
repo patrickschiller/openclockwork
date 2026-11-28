@@ -128,6 +128,8 @@ model Employee {
   holidayDates                  String[]                      @default([])
   /// User-facing dark/light mode preference. "System" follows the OS setting.
   themePreference               ThemePreference               @default(System)
+  /// Allows an employee to record attendance directly in the web app in Team mode.
+  allowWebTimeBooking           Boolean                       @default(true)
   /// Allows an employee to create one self-approved fixed-duration block per working day.
   allowDailyBlockBooking        Boolean                       @default(false)
   terminalExactStart            Boolean                       @default(false)

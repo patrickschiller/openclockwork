@@ -87,6 +87,19 @@ function dailyBlockError(code: string, message: string) {
   return { code, message };
 }
 
+function assertWebTimeBookingAllowed(
+  isSolo: boolean,
+  allowWebTimeBooking: boolean,
+) {
+  if (!isSolo && !allowWebTimeBooking) {
+    throw new ForbiddenException({
+      code: 'WEB_TIME_BOOKING_DISABLED',
+      message:
+        'Direct web time booking is disabled. Use a terminal to book time.',
+    });
+  }
+}
+
 function parseLocalBookingTime(
   dateValue: string,
   startValue: string,
@@ -208,7 +221,11 @@ export class TimeEntriesService {
     const at = date ? parseLocalBookingTime(date, '12:00').clockIn : new Date();
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      select: { allowDailyBlockBooking: true, weeklyHours: true },
+      select: {
+        allowWebTimeBooking: true,
+        allowDailyBlockBooking: true,
+        weeklyHours: true,
+      },
     });
     if (!employee)
       throw new NotFoundException(`Employee ${employeeId} not found`);
@@ -229,7 +246,7 @@ export class TimeEntriesService {
     return {
       enabled: policy.isSolo
         ? policy.dailyBlockEnabled && policy.targetEnabled
-        : employee.allowDailyBlockBooking,
+        : employee.allowWebTimeBooking && employee.allowDailyBlockBooking,
       dailyNetMinutes,
       grossMinutes,
       breakMinutes: calculateBreakMinutes(grossMinutes, rules),
@@ -250,6 +267,7 @@ export class TimeEntriesService {
     if (!employee || !employee.isActive) {
       throw new NotFoundException(`Employee ${user.id} not found`);
     }
+    assertWebTimeBookingAllowed(policy.isSolo, employee.allowWebTimeBooking);
     if (
       policy.isSolo
         ? !policy.dailyBlockEnabled || !policy.targetEnabled
@@ -432,8 +450,18 @@ export class TimeEntriesService {
             );
           const activeEmployee = await tx.employee.findUnique({
             where: { id: employee.id },
-            select: { isActive: true, allowDailyBlockBooking: true },
+            select: {
+              isActive: true,
+              allowWebTimeBooking: true,
+              allowDailyBlockBooking: true,
+            },
           });
+          if (activeEmployee?.isActive) {
+            assertWebTimeBookingAllowed(
+              policy.isSolo,
+              activeEmployee.allowWebTimeBooking,
+            );
+          }
           if (
             !activeEmployee?.isActive ||
             (!policy.isSolo && !activeEmployee.allowDailyBlockBooking)
@@ -534,9 +562,10 @@ export class TimeEntriesService {
 
   async clockIn(dto: ClockInDto, employeeId: string): Promise<TimeEntryDto> {
     this.assertLocationTuple(dto.latitude, dto.longitude, dto.accuracyMeters);
-    await this.assertActiveEmployee(employeeId);
+    const employee = await this.requireActiveEmployee(employeeId);
     let policy = await this.installation.policyFor(employeeId);
     if (policy.isSolo) await this.installation.requireOwner(employeeId);
+    assertWebTimeBookingAllowed(policy.isSolo, employee.allowWebTimeBooking);
     const target = await this.resolveBookingTarget(
       employeeId,
       dto.projectId ?? null,
@@ -553,14 +582,18 @@ export class TimeEntriesService {
         async (tx) => {
           await this.lockEmployee(tx, employeeId);
           await this.assertTransactionAccess(tx, employeeId, policy.isSolo);
-          await this.assertTargetStillBookable(tx, target);
           const activeEmployee = await tx.employee.findUnique({
             where: { id: employeeId },
-            select: { isActive: true },
+            select: { isActive: true, allowWebTimeBooking: true },
           });
           if (!activeEmployee?.isActive) {
             throw new ForbiddenException('Employee account is not active');
           }
+          assertWebTimeBookingAllowed(
+            policy.isSolo,
+            activeEmployee.allowWebTimeBooking,
+          );
+          await this.assertTargetStillBookable(tx, target);
           const bookingNow = new Date();
           policy = await this.installation.policyFor(employeeId, bookingNow);
           const today = localTodayAsUtcDate(bookingNow);
@@ -790,21 +823,26 @@ export class TimeEntriesService {
     dto: ClockOutDto = {},
   ): Promise<TimeEntryDto> {
     this.assertLocationTuple(dto.latitude, dto.longitude, dto.accuracyMeters);
-    await this.assertActiveEmployee(employeeId);
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
+    const employee = await this.requireActiveEmployee(employeeId);
     const policy = await this.installation.policyFor(employeeId);
     if (policy.isSolo) await this.installation.requireOwner(employeeId);
+    assertWebTimeBookingAllowed(policy.isSolo, employee.allowWebTimeBooking);
+    const schedule = await this.schedules.resolveForEmployee(employeeId);
     const updated = await this.prisma.$transaction(
       async (tx) => {
         await this.lockEmployee(tx, employeeId);
         await this.assertTransactionAccess(tx, employeeId, policy.isSolo);
         const activeEmployee = await tx.employee.findUnique({
           where: { id: employeeId },
-          select: { isActive: true },
+          select: { isActive: true, allowWebTimeBooking: true },
         });
         if (!activeEmployee?.isActive) {
           throw new ForbiddenException('Employee account is not active');
         }
+        assertWebTimeBookingAllowed(
+          policy.isSolo,
+          activeEmployee.allowWebTimeBooking,
+        );
         const bookingNow = new Date();
         const open = await tx.timeEntry.findFirst({
           where: { employeeId, clockOut: null, voidedAt: null },
@@ -2260,14 +2298,15 @@ export class TimeEntriesService {
     };
   }
 
-  private async assertActiveEmployee(employeeId: string): Promise<void> {
+  private async requireActiveEmployee(employeeId: string) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      select: { isActive: true },
+      select: { isActive: true, allowWebTimeBooking: true },
     });
-    if (!employee || !employee.isActive) {
+    if (!employee?.isActive) {
       throw new ForbiddenException('Employee account is not active');
     }
+    return employee;
   }
 
   private assertLocationTuple(
