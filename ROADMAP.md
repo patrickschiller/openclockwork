@@ -1,35 +1,26 @@
 # OpenClockwork Roadmap
 
 OpenClockwork is a public, Apache-2.0 self-hosted application for personal work
-and Team time and attendance. Version **2.2.1** adds a manager cockpit and
-contractual target versus actual working times. It also improves returned
-requests, existing-entry corrections and approval of out-of-frame bookings.
-HR working-time PDFs from 2.2.0 and PIN tablet terminals from 2.1.0 remain part
-of Team mode.
-Customer invoicing and coding-agent usage accounting remain
-future work; a billable time flag does not mean those features already exist.
+and Team time and attendance. Version **2.3.0** adds optional break stamping at
+QR and PIN terminals and lets HR require terminal attendance booking per employee.
+[Release notes](RELEASE_NOTES.md)
 
-This roadmap expresses priorities and intended scope, not release dates or
-promises of regulatory compliance. See [FEATURES.md](FEATURES.md) for implemented
-capabilities, [the mode comparison](docs/OPERATING_MODES.md) for current
-boundaries, and [README.md](README.md) for release installation.
+The roadmap describes planned scope and dependencies. See
+[FEATURES.md](FEATURES.md) for available capabilities, the
+[mode comparison](docs/OPERATING_MODES.md) for Solo and Team boundaries, and
+[README.md](README.md) for installation.
 
 ## Delivery order
 
-| Stage | Scope                                               | Status / dependency                     |
-| ----- | --------------------------------------------------- | --------------------------------------- |
-| 1     | Country-neutral configuration and defaults          | Included in 1.4.0; retained in 2.2.1    |
-| 2     | Complete personal Solo workflow alongside Team      | Included in 2.0.0                       |
-| 3     | QR/PIN tablet terminals and HR authentication audit | Included in 2.1.0; Team only            |
-| 4     | Optional RFID terminal extension                    | Planned separately after PIN acceptance |
-| 5     | Customer billing and invoice creation               | Planned; intended for Solo and Team     |
-| 6     | CAUR usage import, attribution, and review          | Planned; can progress alongside stage 5 |
-| 7     | Agent billing and combined customer invoices        | Planned; depends on stages 5 and 6      |
-
-Version 2.0 deliberately marks a new product generation, not an invented
-breaking Team API or a required data reset. Existing installations migrate
-forward and remain Team. Future compatibility changes follow semantic
-versioning and are documented in release notes and upgrade instructions.
+| Stage | Scope                                              | Status / dependency              |
+| ----- | -------------------------------------------------- | -------------------------------- |
+| 1     | Country-neutral configuration and defaults         | Released in 1.4.0                |
+| 2     | Personal Solo workflow alongside Team              | Released in 2.0.0                |
+| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.3.0      |
+| 4     | Optional RFID terminal extension                   | Planned independently of billing |
+| 5     | Customer billing and invoice creation              | Planned for Solo and Team        |
+| 6     | CAUR usage import, attribution, and review         | Can progress alongside stage 5   |
+| 7     | Agent billing and combined customer invoices       | Depends on stages 5 and 6        |
 
 ## 1. International foundation and remaining work
 
@@ -58,7 +49,8 @@ Remaining internationalisation work:
 - [ ] Additional UI languages, configurable regional week-start preferences, and
       an English equivalent of the German iPad operations guide.
 - [ ] Broader effective-dated Team schedule and leave-policy administration,
-      beyond existing break snapshots and the new Solo policy versions.
+      building on confirmed Team contract periods, break snapshots, and
+      effective-dated Solo policies.
 - [ ] Currency, address, tax, and invoice-format settings independent of UI
       language, as part of a future billing feature.
 
@@ -87,7 +79,7 @@ Remaining internationalisation work:
       work. Browser file/print handoffs and operator-specific rules still require
       validation in the actual deployment; see release notes for scope.
 
-Follow-up work, not part of this release:
+### Follow-up work
 
 - [ ] Shared Team customer management and billable reporting beyond the current
       Solo-only screens, with explicit billing permissions.
@@ -95,40 +87,59 @@ Follow-up work, not part of this release:
       currently uses administrator-created employee accounts.
 - [ ] Rate management and invoice linking, delivered with the billing foundation.
 - [ ] Further device/PWA coverage and any additional export delivery formats.
-      Online-first operation is the current contract, not an offline write queue.
+      The open proposal for mobile offline booking covers local storage and
+      synchronisation. [Issue #55](https://github.com/patrickschiller/openclockwork/issues/55)
 
-## 3. QR/PIN tablet terminals in 2.1.0
+## 3. Team terminals, approvals and working-time reports
 
-The PIN increment of [issue #33](https://github.com/patrickschiller/openclockwork/issues/33)
-is implemented and locally accepted on 11 October 2026. It is available in Team
-mode; Solo does not expose terminal authentication or booking.
+### QR/PIN terminals in 2.1.0
 
-- [x] Per-terminal QR, PIN, or combined authentication, preserving QR-only
-      configuration for existing terminals after an upgrade.
-- [x] Personal number and a separate eight-digit terminal PIN; HR generation
-      with one-time display, replacement, disabling, and unlocking.
-- [x] Short-lived device-bound permission after identification, followed by an
-      explicit clock-in/out action without an employee session on the kiosk.
-- [x] Shared attempt limits, credential/configuration revocation, transactional
-      duplicate protection, and safe retries of an unconfirmed booking.
-- [x] German/English kiosk and HR interfaces, personal-data cleanup, online-only
-      booking, and optional server-validated geofencing.
-- [x] HR authentication audit, restricted runtime database rights, signed event
-      chain, and export/verification tools for independent archive anchors.
-- [x] Forward-only migration, QR/PIN and access-control regression tests, local
-      Docker verification, and operator documentation.
+- HR chooses QR, PIN, or both for each Team terminal and manages separate
+  eight-digit employee PINs. Successful identification gives the employee a
+  short-lived, device-bound permission for an explicit booking action.
+  [Issue #33](https://github.com/patrickschiller/openclockwork/issues/33)
+- Terminal authentication uses shared attempt limits and supports revocation. HR
+  can inspect authentication events. Operators can export the signed event chain
+  for verification against an independent archive anchor.
+  [PIN and audit operations](docs/TERMINAL_AUTH_OPERATIONS.de.md)
 
-See [release notes](RELEASE_NOTES.md) for validation and
-[PIN operations](docs/TERMINAL_AUTH_OPERATIONS.de.md) for deployment requirements.
-Local acceptance does not configure a production archive or certify every
-tablet/browser combination. Operators validate their devices, GPS requirements,
-sleep/resume behaviour, and independently managed archive and retention setup.
+### Reporting and review in 2.2.x
+
+- HR can export working-time PDFs for one, several, or all employees. The
+  period report compares recorded net working time with contractual targets
+  from HR-confirmed contract periods. [Working-time reports](docs/WORKING_TIME_EXPORTS.de.md)
+- The Team cockpit shows today's bookings and pending reviews for managers'
+  direct reports and gives HR an organisation-wide view. Managers and HR can
+  record eligible entries on an employee's behalf with an audit trail. Returned
+  requests can be edited and resubmitted, existing bookings can be corrected
+  through a request, and outside-frame bookings go to the manager and then HR.
+  [Release notes](RELEASE_NOTES.md#openclockwork-v221)
+
+### Break stamping and terminal-only booking in 2.3.0
+
+- Employees on a work schedule with break stamping enabled can start and end
+  breaks at a QR or PIN terminal. Schedules can define planned starts, break
+  windows and tolerances. The original punches remain visible alongside the
+  assessed times, and HR or the assigned manager can review flagged cases.
+  [Discussion #40](https://github.com/patrickschiller/openclockwork/discussions/40)
+- HR can disable direct browser and PWA clock-in, clock-out and daily-block
+  booking per employee. Terminal-only employees use QR or PIN to clock in and
+  out and can access the dashboard, history and requests. The default allows
+  direct web booking. [Discussion #54](https://github.com/patrickschiller/openclockwork/discussions/54)
+
+## Proposed project activity capture at PIN terminals
+
+An open pull request proposes a per-project activity catalogue and optional
+activity selection and switching at PIN terminals. It also proposes including
+selected activities in customer reports and CSV exports. The public discussion
+separately raises quantity tracking. [PR #60](https://github.com/patrickschiller/openclockwork/pull/60),
+[Discussion #39](https://github.com/patrickschiller/openclockwork/discussions/39)
 
 ## 4. Optional RFID terminal extension
 
-RFID remains the separate, unimplemented increment B of issue #33. No particular
-reader is required by the PIN release. Future reader support must be tested with
-the devices and badges chosen by the operator.
+The optional RFID increment covers keyboard-wedge readers and badge management.
+Future reader support will need testing with the devices and badges chosen by
+the operator. [Issue #33](https://github.com/patrickschiller/openclockwork/issues/33)
 
 - [ ] Keyboard-wedge reader support through an explicit scan dialog, with a
       configurable manual submit or reader-Enter submit mode per terminal.
@@ -139,8 +150,7 @@ the devices and badges chosen by the operator.
 - [ ] Reader format/focus validation, real-device acceptance, operational guidance,
       and QR/PIN regression coverage.
 
-RFID work can proceed independently of the billing roadmap. PIN acceptance does
-not mark the remaining RFID scope of issue #33 as completed.
+RFID work can proceed independently of the billing roadmap.
 
 ## 5. Customer billing and invoice creation
 
@@ -180,11 +190,9 @@ customer invoice from tracked work and follow it through payment or correction.
 
 [CAUR — Coding Agent Usage Record](https://github.com/patrickschiller/caur)
 defines a vendor-neutral usage record for a completed or interrupted coding-agent
-run. It is a separate specification project, not an invoice format or pricing
-catalogue, and is not imported by OpenClockwork 2.2.1. A future integration should
-consume explicitly supported schema versions and provide attribution, review,
-and billing around them. Its design should follow the
-[CAUR specification](https://github.com/patrickschiller/caur/blob/main/SPEC.md)
+run. A future OpenClockwork integration should import explicitly supported schema
+versions and provide attribution, review, and billing around the records. Its
+design should follow the [CAUR specification](https://github.com/patrickschiller/caur/blob/main/SPEC.md)
 and [JSON Schema](https://github.com/patrickschiller/caur/blob/main/schema/caur-v0.1.schema.json).
 
 - [ ] **Ingestion:** validated file import and authenticated API ingestion, explicit
