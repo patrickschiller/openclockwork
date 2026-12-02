@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -14,14 +15,33 @@ import { EventsGateway } from '../events/events.gateway';
 import { TerminalAuditService } from './terminal-audit.service';
 import { TerminalPinService } from './terminal-pin.service';
 import { TerminalsService } from './terminals.service';
-import { lockTerminalSecurity } from './terminal-security-locks';
-import { bookTerminalTime } from './terminal-booking.service';
+import {
+  assertTerminalTeamMode,
+  lockTerminalSecurity,
+} from './terminal-security-locks';
+import {
+  listEligibleTerminalActivities,
+  resolveTerminalActivity,
+} from './terminal-activity-selection';
+import {
+  bookTerminalTime,
+  findOpenTerminalEntry,
+  switchTerminalActivity,
+} from './terminal-booking.service';
 import type { TerminalDevicePrincipal } from './terminal-device.guard';
 import type {
   BookTerminalDto,
   BookTerminalResultDto,
   IdentifyTerminalDto,
+  KioskActivityStateDto,
+  KioskGrantDto,
+  SelectKioskActivityDto,
+  SelectKioskActivityResultDto,
 } from './terminal-auth.dto';
+
+type AuthenticatedDevice = Prisma.TerminalDeviceGetPayload<{
+  include: { terminal: true };
+}>;
 
 const hash = (value: string) =>
   createHash('sha256').update(value).digest('hex');
@@ -43,7 +63,7 @@ export class TerminalAuthService {
   private async device(
     tx: Prisma.TransactionClient,
     principal: TerminalDevicePrincipal,
-  ) {
+  ): Promise<AuthenticatedDevice> {
     const device = await tx.terminalDevice.findUnique({
       where: { id: principal.id },
       include: { terminal: true },
@@ -113,7 +133,7 @@ export class TerminalAuthService {
   }
   private async reserve(
     principal: TerminalDevicePrincipal,
-    kind: 'challenge' | 'identify' | 'book',
+    kind: 'challenge' | 'identify' | 'book' | 'activity-state',
   ) {
     const result = await this.prisma.$transaction(async (tx) => {
       await lockTerminalSecurity(tx);
@@ -253,7 +273,7 @@ export class TerminalAuthService {
         where: {
           deviceId: device.id,
           expiresAt: { lt: new Date(now.getTime() - 3 * MINUTE) },
-          redemptions: { none: {} },
+          redemptions: { none: { timeEntryId: { not: null } } },
           clockInTimeEntries: { none: {} },
           clockOutTimeEntries: { none: {} },
         },
@@ -510,6 +530,289 @@ export class TerminalAuthService {
     };
   }
 
+  private async deviceGrant(
+    tx: Prisma.TransactionClient,
+    device: AuthenticatedDevice,
+    grantToken: string,
+  ): Promise<TerminalBookingGrant> {
+    const grant = await tx.terminalBookingGrant.findUnique({
+      where: { tokenHash: hash(grantToken) },
+    });
+    if (
+      !grant ||
+      grant.deviceId !== device.id ||
+      grant.terminalId !== device.terminalId
+    )
+      throw new ConflictException({
+        code: 'TERMINAL_GRANT_INVALID',
+        message: 'Booking permission is invalid',
+      });
+    return grant;
+  }
+
+  private assertGrantEmployeeActive(employee: { isActive: boolean } | null) {
+    if (!employee?.isActive)
+      throw new ConflictException({
+        code: 'TERMINAL_GRANT_INVALID',
+        message: 'Booking permission is no longer valid',
+      });
+  }
+
+  private async validateFreshGrant(
+    tx: Prisma.TransactionClient,
+    device: AuthenticatedDevice,
+    grant: TerminalBookingGrant,
+    now: Date,
+  ) {
+    this.method(device.terminal.allowedAuthMethods);
+    const credential = await tx.terminalCredential.findUnique({
+      where: { employeeId: grant.employeeId },
+    });
+    const pinState = await tx.terminalAuthAttemptState.findUnique({
+      where: { key: `pin:${grant.employeeId}` },
+    });
+    if (
+      (pinState?.lockedUntil && pinState.lockedUntil > now) ||
+      !credential ||
+      credential.revokedAt ||
+      credential.id !== grant.credentialId ||
+      credential.version !== grant.credentialVersion ||
+      grant.authConfigVersion !== device.terminal.authConfigVersion
+    )
+      throw new ConflictException({
+        code: 'TERMINAL_GRANT_REVOKED',
+        message: 'Booking permission was revoked',
+      });
+    if (grant.expiresAt <= now)
+      throw new ConflictException({
+        code: 'TERMINAL_GRANT_EXPIRED',
+        message: 'Booking permission expired',
+      });
+    const challenge = await tx.terminalChallenge.findUnique({
+      where: { id: grant.challengeId },
+      include: { terminal: true },
+    });
+    if (
+      !challenge ||
+      challenge.purpose !== 'KioskIdentify' ||
+      challenge.deviceId !== device.id ||
+      challenge.terminalId !== device.terminalId ||
+      challenge.expiresAt <= now ||
+      challenge.rootDate.toISOString().slice(0, 10) !==
+        this.terminals.dateKey(now, device.terminal.timeZone)
+    )
+      throw new ConflictException({
+        code: 'TERMINAL_GRANT_EXPIRED',
+        message: 'Booking challenge expired',
+      });
+    if (
+      await tx.terminalChallengeRedemption.findUnique({
+        where: {
+          challengeId_employeeId: {
+            challengeId: challenge.id,
+            employeeId: grant.employeeId,
+          },
+        },
+      })
+    )
+      throw new ConflictException({
+        code: 'TERMINAL_CHALLENGE_REPLAYED',
+        message: 'Identification challenge was already used',
+      });
+    return challenge;
+  }
+
+  async activityState(
+    dto: KioskGrantDto,
+    principal: TerminalDevicePrincipal,
+  ): Promise<KioskActivityStateDto> {
+    await this.reserve(principal, 'activity-state');
+    // Authorization and the catalog belong to one fresh snapshot. Do not
+    // hold the installation/employee locks across an optional catalog read.
+    return this.prisma.$transaction(
+      async (tx) => {
+        await assertTerminalTeamMode(tx);
+        const device = await this.device(tx, principal);
+        const grant = await this.deviceGrant(tx, device, dto.grant);
+        const employee = await tx.employee.findUnique({
+          where: { id: grant.employeeId },
+          select: { isActive: true, lastTerminalActivityId: true },
+        });
+        this.assertGrantEmployeeActive(employee);
+        if (grant.consumedAt)
+          throw new ConflictException({
+            code: 'TERMINAL_GRANT_CONSUMED',
+            message: 'Booking permission was already used',
+          });
+        await this.validateFreshGrant(tx, device, grant, new Date());
+        if (!device.terminal.activitySelectionEnabled)
+          return { enabled: false, activities: [], selectedActivityId: null };
+        const activities = await listEligibleTerminalActivities(
+          tx,
+          grant.employeeId,
+        );
+        const remembered = employee?.lastTerminalActivityId ?? null;
+        return {
+          enabled: true,
+          activities,
+          selectedActivityId: activities.some(({ id }) => id === remembered)
+            ? remembered
+            : null,
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  async selectActivity(
+    dto: SelectKioskActivityDto,
+    principal: TerminalDevicePrincipal,
+  ): Promise<SelectKioskActivityResultDto> {
+    // An alternate PIN write action must not double the booking write budget.
+    const reservedDevice = await this.reserve(principal, 'book');
+    let employeeId: string | undefined;
+    let result: SelectKioskActivityResultDto & {
+      switched: {
+        previousId: string;
+        nextId: string;
+        employeeId: string;
+        at: Date;
+      } | null;
+    };
+    try {
+      result = await this.prisma.$transaction(
+        async (tx) => {
+          await lockTerminalSecurity(tx);
+          const device = await this.device(tx, principal);
+          const grant = await this.deviceGrant(tx, device, dto.grant);
+          employeeId = grant.employeeId;
+          await lockTerminalSecurity(tx, employeeId);
+          const employee = await tx.employee.findUnique({
+            where: { id: employeeId },
+            select: { isActive: true, lastTerminalActivityId: true },
+          });
+          this.assertGrantEmployeeActive(employee);
+          if (grant.consumedAt)
+            throw new ConflictException({
+              code: 'TERMINAL_GRANT_CONSUMED',
+              message: 'Booking permission was already used',
+            });
+
+          const now = new Date();
+          const challenge = await this.validateFreshGrant(
+            tx,
+            device,
+            grant,
+            now,
+          );
+          // Enforce the physical presence policy without storing coordinates
+          // or turning a virtual segment boundary into a physical punch.
+          this.terminals.evaluateTerminalPosition(dto, device.terminal, now);
+          const activity = await resolveTerminalActivity(
+            tx,
+            employeeId,
+            dto.activityId,
+            device.terminal.activitySelectionEnabled,
+          );
+          const open = await findOpenTerminalEntry(tx, employeeId);
+          const next =
+            open && open.activityId !== activity.activityId
+              ? await switchTerminalActivity(
+                  tx,
+                  open,
+                  activity,
+                  now,
+                  (await this.schedules.resolveForEmployee(employeeId, tx))
+                    .frame,
+                )
+              : null;
+          const outcome: SelectKioskActivityResultDto['outcome'] = next
+            ? 'switched'
+            : open
+              ? 'unchanged'
+              : 'remembered';
+          if (employee?.lastTerminalActivityId !== activity.activityId)
+            await tx.employee.update({
+              where: { id: employeeId },
+              data: { lastTerminalActivityId: activity.activityId },
+            });
+
+          await tx.terminalChallengeRedemption.create({
+            data: {
+              challengeId: challenge.id,
+              employeeId,
+              timeEntryId: next?.id ?? null,
+              action: 'activity',
+            },
+          });
+          await tx.terminalBookingGrant.update({
+            where: { id: grant.id },
+            data: {
+              consumedAt: now,
+              action: 'activity',
+              timeEntryId: next?.id ?? null,
+            },
+          });
+          await this.audit.append(tx, {
+            event: 'ActivitySelectionAccepted',
+            result: 'SUCCESS',
+            method: 'PIN',
+            employeeId,
+            terminalId: device.terminalId,
+            deviceId: device.id,
+            terminalName: device.terminal.name,
+            locationLabel: device.terminal.locationLabel,
+            timeEntryId: next?.id,
+          });
+          return {
+            outcome,
+            switched:
+              next && open
+                ? { previousId: open.id, nextId: next.id, employeeId, at: now }
+                : null,
+          };
+        },
+        { isolationLevel: 'ReadCommitted' },
+      );
+    } catch (error) {
+      await this.audit.failure({
+        event: 'ActivitySelectionRejected',
+        result: 'REQUEST_REJECTED',
+        method: 'PIN',
+        employeeId,
+        terminalId: reservedDevice.terminalId,
+        deviceId: reservedDevice.id,
+        terminalName: reservedDevice.terminal.name,
+        locationLabel: reservedDevice.terminal.locationLabel,
+      });
+      if (
+        ['P2002', 'P2003', 'P2034'].includes(
+          (error as { code?: string }).code ?? '',
+        )
+      )
+        throw new ConflictException({
+          code: 'TERMINAL_BOOKING_CONFLICT',
+          message: 'Booking state changed',
+        });
+      throw error;
+    }
+
+    if (result.switched) {
+      const { previousId, nextId, employeeId, at } = result.switched;
+      this.events.broadcast('time-entry:updated', {
+        id: previousId,
+        employeeId,
+        clockOut: at.toISOString(),
+      });
+      this.events.broadcast('time-entry:created', {
+        id: nextId,
+        employeeId,
+        clockIn: at.toISOString(),
+      });
+    }
+    return { outcome: result.outcome };
+  }
+
   async book(
     dto: BookTerminalDto,
     principal: TerminalDevicePrincipal,
@@ -517,142 +820,104 @@ export class TerminalAuthService {
     const reservedDevice = await this.reserve(principal, 'book');
     let employeeId: string | undefined;
     try {
-      const result = await this.prisma.$transaction(async (tx) => {
-        await lockTerminalSecurity(tx);
-        const device = await this.device(tx, principal);
-        const grant = await tx.terminalBookingGrant.findUnique({
-          where: { tokenHash: hash(dto.grant) },
-        });
-        if (
-          !grant ||
-          grant.deviceId !== device.id ||
-          grant.terminalId !== device.terminalId
-        )
-          throw new ConflictException({
-            code: 'TERMINAL_GRANT_INVALID',
-            message: 'Booking permission is invalid',
+      const result = await this.prisma.$transaction(
+        async (tx) => {
+          await lockTerminalSecurity(tx);
+          const device = await this.device(tx, principal);
+          const grant = await this.deviceGrant(tx, device, dto.grant);
+          employeeId = grant.employeeId;
+          await lockTerminalSecurity(tx, employeeId);
+          const employee = await tx.employee.findUnique({
+            where: { id: employeeId },
+            select: { isActive: true },
           });
-        employeeId = grant.employeeId;
-        await lockTerminalSecurity(tx, employeeId);
-        const employee = await tx.employee.findUnique({
-          where: { id: employeeId },
-          select: { isActive: true },
-        });
-        if (!employee?.isActive)
-          throw new ConflictException({
-            code: 'TERMINAL_GRANT_INVALID',
-            message: 'Booking permission is no longer valid',
-          });
-        const now = new Date();
-        if (grant.consumedAt) {
-          if (
-            grant.action !== dto.action ||
-            now.getTime() > grant.consumedAt.getTime() + 2 * MINUTE
-          )
-            throw new ConflictException({
-              code: 'TERMINAL_GRANT_CONSUMED',
-              message: 'Booking permission was already used',
+          this.assertGrantEmployeeActive(employee);
+          const now = new Date();
+          if (dto.action === 'clock-out' && dto.activityId !== undefined)
+            throw new BadRequestException({
+              code: 'TERMINAL_ACTIVITY_CLOCK_IN_ONLY',
+              message: 'Only clock-in accepts an activity selection',
             });
-          return {
-            response: this.receipt(grant),
-            entry: null,
-            action: dto.action,
-          };
-        }
-        this.method(device.terminal.allowedAuthMethods);
-        const credential = await tx.terminalCredential.findUnique({
-          where: { employeeId },
-        });
-        const pinState = await tx.terminalAuthAttemptState.findUnique({
-          where: { key: `pin:${employeeId}` },
-        });
-        if (
-          (pinState?.lockedUntil && pinState.lockedUntil > now) ||
-          !credential ||
-          credential.revokedAt ||
-          credential.id !== grant.credentialId ||
-          credential.version !== grant.credentialVersion ||
-          grant.authConfigVersion !== device.terminal.authConfigVersion
-        )
-          throw new ConflictException({
-            code: 'TERMINAL_GRANT_REVOKED',
-            message: 'Booking permission was revoked',
-          });
-        if (grant.expiresAt <= now)
-          throw new ConflictException({
-            code: 'TERMINAL_GRANT_EXPIRED',
-            message: 'Booking permission expired',
-          });
-        const challenge = await tx.terminalChallenge.findUnique({
-          where: { id: grant.challengeId },
-          include: { terminal: true },
-        });
-        if (
-          !challenge ||
-          challenge.purpose !== 'KioskIdentify' ||
-          challenge.deviceId !== device.id ||
-          challenge.terminalId !== device.terminalId ||
-          challenge.expiresAt <= now ||
-          challenge.rootDate.toISOString().slice(0, 10) !==
-            this.terminals.dateKey(now, device.terminal.timeZone)
-        )
-          throw new ConflictException({
-            code: 'TERMINAL_GRANT_EXPIRED',
-            message: 'Booking challenge expired',
-          });
-        if (
-          await tx.terminalChallengeRedemption.findUnique({
-            where: {
-              challengeId_employeeId: { challengeId: challenge.id, employeeId },
+          if (grant.consumedAt) {
+            if (
+              grant.action !== dto.action ||
+              now.getTime() > grant.consumedAt.getTime() + 2 * MINUTE
+            )
+              throw new ConflictException({
+                code: 'TERMINAL_GRANT_CONSUMED',
+                message: 'Booking permission was already used',
+              });
+            return {
+              response: this.receipt(grant),
+              entry: null,
+              action: dto.action,
+            };
+          }
+          const challenge = await this.validateFreshGrant(
+            tx,
+            device,
+            grant,
+            now,
+          );
+          const position = this.terminals.evaluateTerminalPosition(
+            dto,
+            device.terminal,
+            now,
+          );
+          const schedule = await this.schedules.resolveForEmployee(employeeId);
+          const activity =
+            dto.activityId === undefined
+              ? undefined
+              : await resolveTerminalActivity(
+                  tx,
+                  employeeId,
+                  dto.activityId,
+                  device.terminal.activitySelectionEnabled,
+                );
+          const booked = await bookTerminalTime(
+            tx,
+            employeeId,
+            challenge,
+            now,
+            schedule,
+            position,
+            dto.action,
+            activity,
+          );
+          if (activity)
+            await tx.employee.update({
+              where: { id: employeeId },
+              data: { lastTerminalActivityId: activity.activityId },
+            });
+          const consumed = await tx.terminalBookingGrant.update({
+            where: { id: grant.id },
+            data: {
+              consumedAt: now,
+              action: dto.action,
+              timeEntryId: booked.entry.id,
+              bookedAt: now,
             },
-          })
-        )
-          throw new ConflictException({
-            code: 'TERMINAL_CHALLENGE_REPLAYED',
-            message: 'Identification challenge was already used',
           });
-        const position = this.terminals.evaluateTerminalPosition(
-          dto,
-          device.terminal,
-          now,
-        );
-        const schedule = await this.schedules.resolveForEmployee(employeeId);
-        const booked = await bookTerminalTime(
-          tx,
-          employeeId,
-          challenge,
-          now,
-          schedule,
-          position,
-          dto.action,
-        );
-        const consumed = await tx.terminalBookingGrant.update({
-          where: { id: grant.id },
-          data: {
-            consumedAt: now,
+          await this.audit.append(tx, {
+            event: 'BookingAccepted',
+            result: 'SUCCESS',
+            method: 'PIN',
             action: dto.action,
+            employeeId,
+            terminalId: device.terminalId,
+            deviceId: device.id,
+            terminalName: device.terminal.name,
+            locationLabel: device.terminal.locationLabel,
             timeEntryId: booked.entry.id,
-            bookedAt: now,
-          },
-        });
-        await this.audit.append(tx, {
-          event: 'BookingAccepted',
-          result: 'SUCCESS',
-          method: 'PIN',
-          action: dto.action,
-          employeeId,
-          terminalId: device.terminalId,
-          deviceId: device.id,
-          terminalName: device.terminal.name,
-          locationLabel: device.terminal.locationLabel,
-          timeEntryId: booked.entry.id,
-        });
-        return {
-          response: this.receipt(consumed),
-          entry: booked.entry,
-          action: booked.action,
-        };
-      });
+          });
+          return {
+            response: this.receipt(consumed),
+            entry: booked.entry,
+            action: booked.action,
+          };
+        },
+        { isolationLevel: 'ReadCommitted' },
+      );
       if (result.entry)
         this.events.broadcast(
           result.action === 'clock-in'
@@ -679,7 +944,12 @@ export class TerminalAuthService {
         terminalName: reservedDevice.terminal.name,
         locationLabel: reservedDevice.terminal.locationLabel,
       });
-      if ((error as { code?: string }).code === 'P2002')
+      const code = (error as { code?: string }).code;
+      // A concurrent database change can still invalidate the catalog FK.
+      if (
+        code === 'P2002' ||
+        (dto.activityId !== undefined && (code === 'P2003' || code === 'P2034'))
+      )
         throw new ConflictException({
           code: 'TERMINAL_BOOKING_CONFLICT',
           message: 'Booking state changed',

@@ -13,6 +13,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 // Preserve lexical credentials even with the application's implicit conversion.
@@ -55,16 +56,30 @@ export class IdentifyTerminalResultDto {
     | 'clock-out';
   @ApiProperty() requiresLocation!: boolean;
 }
-export class BookTerminalDto {
-  @ApiProperty()
+export class KioskGrantDto {
+  @ApiProperty({
+    description: 'Short-lived grant returned by kiosk identification.',
+    writeOnly: true,
+  })
   @exactString()
   @IsString()
   @MinLength(32)
   @MaxLength(256)
   grant!: string;
-  @ApiProperty({ enum: ['clock-in', 'clock-out'] })
-  @IsIn(['clock-in', 'clock-out'])
-  action!: 'clock-in' | 'clock-out';
+}
+export class KioskActivityDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ format: 'uuid' }) projectId!: string;
+  @ApiProperty() projectName!: string;
+}
+export class KioskActivityStateDto {
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty({ type: [KioskActivityDto] }) activities!: KioskActivityDto[];
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  selectedActivityId!: string | null;
+}
+class KioskPositionedGrantDto extends KioskGrantDto {
   @ApiPropertyOptional({ minimum: -90, maximum: 90 })
   @IsOptional()
   @IsNumber()
@@ -86,6 +101,39 @@ export class BookTerminalDto {
   @IsOptional()
   @IsDateString()
   positionTimestamp?: string;
+}
+
+export class BookTerminalDto extends KioskPositionedGrantDto {
+  @ApiProperty({ enum: ['clock-in', 'clock-out'] })
+  @IsIn(['clock-in', 'clock-out'])
+  action!: 'clock-in' | 'clock-out';
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Eligible catalog activity for clock-in only. Omit for plain booking.',
+  })
+  @exactString()
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsUUID()
+  activityId?: string;
+}
+
+export class SelectKioskActivityDto extends KioskPositionedGrantDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Eligible activity to remember or switch to.',
+  })
+  @exactString()
+  @IsUUID()
+  activityId!: string;
+}
+
+export class SelectKioskActivityResultDto {
+  @ApiProperty({
+    enum: ['remembered', 'switched', 'unchanged'],
+    description: 'Successful selection consumes the PIN grant and challenge.',
+  })
+  outcome!: 'remembered' | 'switched' | 'unchanged';
 }
 export class BookTerminalResultDto {
   @ApiProperty({ enum: ['TERMINAL_BOOKED'] }) code!: 'TERMINAL_BOOKED';

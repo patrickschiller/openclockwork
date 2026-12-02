@@ -3,7 +3,9 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   HttpException,
+  HttpStatus,
   Post,
   Query,
   Res,
@@ -31,6 +33,10 @@ import {
   IdentifyChallengeDto,
   IdentifyTerminalDto,
   IdentifyTerminalResultDto,
+  KioskActivityStateDto,
+  KioskGrantDto,
+  SelectKioskActivityDto,
+  SelectKioskActivityResultDto,
   TerminalAuditPageDto,
   TerminalAuditQueryDto,
 } from './terminal-auth.dto';
@@ -82,6 +88,34 @@ export class TerminalAuthController {
   ) {
     return this.limitedResponse(response, () =>
       this.auth.identify(dto, device),
+    );
+  }
+  @Post('kiosk/activity-state')
+  @UseGuards(TerminalDeviceGuard)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: KioskActivityStateDto })
+  activityState(
+    @Body() dto: KioskGrantDto,
+    @CurrentTerminalDevice() device: TerminalDevicePrincipal,
+    @Res({ passthrough: true }) response: LimitResponse,
+  ) {
+    return this.limitedResponse(response, () =>
+      this.auth.activityState(dto, device),
+    );
+  }
+  @Post('kiosk/activity')
+  @UseGuards(TerminalDeviceGuard)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: SelectKioskActivityResultDto })
+  selectActivity(
+    @Body() dto: SelectKioskActivityDto,
+    @CurrentTerminalDevice() device: TerminalDevicePrincipal,
+    @Res({ passthrough: true }) response: LimitResponse,
+  ) {
+    return this.limitedResponse(response, () =>
+      this.auth.selectActivity(dto, device),
     );
   }
   @Post('kiosk/book')

@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import { renderWithProviders } from '../test-utils';
 import { KioskPage } from './KioskPage';
@@ -7,6 +7,9 @@ const loadKioskStateMock = vi.fn();
 const pairTerminalMock = vi.fn();
 const readTerminalDeviceTokenMock = vi.fn();
 const storeTerminalDeviceTokenMock = vi.fn();
+const createKioskChallengeMock = vi.fn();
+const identifyAtKioskMock = vi.fn();
+const loadKioskActivityStateMock = vi.fn();
 const toDataUrlMock = vi.fn();
 const logoutMock = vi.fn();
 let online = true;
@@ -22,6 +25,11 @@ vi.mock('../api/terminal-device', () => ({
     readTerminalDeviceTokenMock(...args),
   storeTerminalDeviceToken: (...args: unknown[]) =>
     storeTerminalDeviceTokenMock(...args),
+  createKioskChallenge: (...args: unknown[]) =>
+    createKioskChallengeMock(...args),
+  identifyAtKiosk: (...args: unknown[]) => identifyAtKioskMock(...args),
+  loadKioskActivityState: (...args: unknown[]) =>
+    loadKioskActivityStateMock(...args),
 }));
 
 vi.mock('../app/use-online', () => ({
@@ -85,6 +93,78 @@ describe('KioskPage', () => {
     expect(clock.classList.contains('sm:text-4xl')).toBe(true);
     expect(clock.classList.contains('lg:text-5xl')).toBe(true);
     expect(logoutMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the paired QR code visible and loads activities only with an identified PIN grant', async () => {
+    const state = kioskState();
+    loadKioskStateMock.mockResolvedValue({
+      ...state,
+      terminal: {
+        ...state.terminal,
+        allowedAuthMethods: ['QR', 'PIN'],
+        authConfigVersion: 1,
+      },
+      pinAvailable: true,
+    });
+    const expiresAt = new Date(Date.now() + 30_000).toISOString();
+    const identity = {
+      grant: 'pin-grant',
+      displayName: 'Alex E.',
+      action: 'clock-in',
+      requiresLocation: false,
+      expiresAt,
+    };
+    let completeIdentification!: (value: typeof identity) => void;
+    createKioskChallengeMock.mockResolvedValue({
+      payload: 'pin-only-challenge',
+      expiresAt,
+    });
+    identifyAtKioskMock.mockReturnValue(
+      new Promise<typeof identity>((resolve) => {
+        completeIdentification = resolve;
+      }),
+    );
+    loadKioskActivityStateMock.mockResolvedValue({
+      enabled: true,
+      activities: [
+        {
+          id: 'activity-1',
+          name: 'Sortieren',
+          projectId: 'project-1',
+          projectName: 'Lager',
+        },
+      ],
+      selectedActivityId: 'activity-1',
+    });
+
+    renderWithProviders(<KioskPage />, { initialPath: '/kiosk' });
+
+    const qrLabel = { name: 'Kurzzeitig gültiger QR-Code für dieses Terminal' };
+    const qrCode = await screen.findByRole('img', qrLabel);
+    expect(loadKioskActivityStateMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Mit PIN anmelden' }));
+    fireEvent.change(screen.getByLabelText('Personalnummer'), {
+      target: { value: '0012' },
+    });
+    fireEvent.change(screen.getByLabelText('Terminal-PIN'), {
+      target: { value: '00123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Anmeldung prüfen' }));
+    await waitFor(() => expect(identifyAtKioskMock).toHaveBeenCalledTimes(1));
+    expect(loadKioskActivityStateMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('img', qrLabel)).toBe(qrCode);
+
+    completeIdentification(identity);
+    const activityButton = await screen.findByRole('button', {
+      name: 'Sortieren Lager',
+    });
+    expect(activityButton.getAttribute('aria-pressed')).toBe('true');
+    expect(loadKioskActivityStateMock).toHaveBeenCalledExactlyOnceWith(
+      'device-token',
+      'pin-grant',
+      expect.any(AbortSignal),
+    );
+    expect(screen.getByRole('img', qrLabel)).toBe(qrCode);
   });
 
   it('uses a pairing URL once and immediately scrubs its code', async () => {

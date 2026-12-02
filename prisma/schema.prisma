@@ -153,6 +153,8 @@ model Employee {
   projectAssignments            ProjectAssignment[]
   terminalChallengeRedemptions  TerminalChallengeRedemption[]
   terminalCredential            TerminalCredential?
+  lastTerminalActivityId        String?                       @db.Uuid
+  lastTerminalActivity          Activity?                     @relation(fields: [lastTerminalActivityId], references: [id], onDelete: SetNull)
   ownedInstallation             InstallationSettings?
   soloPolicies                  SoloPolicy[]
   personalDays                  PersonalDay[]
@@ -165,6 +167,7 @@ model Employee {
   @@index([role])
   @@index([managerId])
   @@index([workScheduleId])
+  @@index([lastTerminalActivityId])
 }
 
 // Frame and core working hours. A schedule is assigned per Employee
@@ -261,6 +264,9 @@ model TimeEntry {
   serviceOrder                      ServiceOrder?                 @relation(fields: [projectId, serviceOrderId], references: [projectId, id], onDelete: Restrict)
   /// Customer-facing description of the work performed (Tätigkeit).
   activity                          String?
+  activityId                        String?                       @db.Uuid
+  /// The composite relation keeps the catalog activity in the booked project.
+  catalogActivity                   Activity?                     @relation(fields: [projectId, activityId], references: [projectId, id], onDelete: Restrict)
   /// Local calendar date for DailyBlock entries. Null for all other entry sources.
   bookingDate                       DateTime?                     @db.Date
   createdAt                         DateTime                      @default(now())
@@ -272,6 +278,7 @@ model TimeEntry {
   @@index([status])
   @@index([projectId])
   @@index([serviceOrderId])
+  @@index([activityId])
   @@index([terminalId])
   @@index([clockOutTerminalId])
   @@index([clockInChallengeId])
@@ -288,6 +295,7 @@ model Terminal {
   logoUrl           String?
   allowedAuthMethods String[]            @default(["QR"])
   authConfigVersion Int                 @default(0)
+  activitySelectionEnabled Boolean      @default(false)
   enforceGeofence   Boolean             @default(true)
   latitude          Decimal?            @db.Decimal(9, 6)
   longitude         Decimal?            @db.Decimal(9, 6)
@@ -356,8 +364,9 @@ model TerminalChallengeRedemption {
   challenge   TerminalChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
   employeeId  String            @db.Uuid
   employee    Employee          @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  timeEntryId String            @db.Uuid
-  timeEntry   TimeEntry         @relation(fields: [timeEntryId], references: [id], onDelete: Restrict)
+  /// A preference-only activity selection consumes the challenge without a booking.
+  timeEntryId String?           @db.Uuid
+  timeEntry   TimeEntry?        @relation(fields: [timeEntryId], references: [id], onDelete: Restrict)
   action      String            @db.VarChar(9)
   createdAt   DateTime          @default(now())
 
@@ -483,6 +492,7 @@ model Project {
   /// service-order planHours must not exceed this (service-enforced).
   planHours     Decimal?            @db.Decimal(8, 2)
   serviceOrders ServiceOrder[]
+  activities    Activity[]
   assignments   ProjectAssignment[]
   timeEntries   TimeEntry[]
   createdAt     DateTime            @default(now())
@@ -490,6 +500,23 @@ model Project {
 
   @@index([isActive])
   @@index([customerId])
+}
+
+model Activity {
+  id            String      @id @default(uuid()) @db.Uuid
+  projectId     String      @db.Uuid
+  project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name          String
+  isActive      Boolean     @default(true)
+  sortOrder     Int         @default(0)
+  timeEntries   TimeEntry[]
+  lastUsedBy    Employee[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([projectId, name])
+  @@unique([projectId, id])
+  @@index([projectId, isActive, sortOrder])
 }
 
 model ServiceOrder {

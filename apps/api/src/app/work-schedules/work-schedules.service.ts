@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type {
+  Prisma,
   TimeModel,
   WorkSchedule,
   WorkScheduleCoreTime,
@@ -253,8 +254,12 @@ export class WorkSchedulesService {
    * 2. The schedule with isDefault = true — fallback
    * 3. Built-in DEFAULT_FRAME with no core windows — final fallback
    */
-  async resolveForEmployee(employeeId: string): Promise<ResolvedSchedule> {
-    const employee = await this.prisma.employee.findUnique({
+  async resolveForEmployee(
+    employeeId: string,
+    db: Pick<Prisma.TransactionClient, 'employee' | 'workSchedule'> = this
+      .prisma,
+  ): Promise<ResolvedSchedule> {
+    const employee = await db.employee.findUnique({
       where: { id: employeeId },
       include: {
         workSchedule: { include: { coreTimes: { orderBy: { start: 'asc' } } } },
@@ -270,7 +275,7 @@ export class WorkSchedulesService {
 
     const schedule = employee.workSchedule
       ? employee.workSchedule
-      : await this.prisma.workSchedule.findFirst({
+      : await db.workSchedule.findFirst({
           where: { isDefault: true },
           include: { coreTimes: { orderBy: { start: 'asc' } } },
         });

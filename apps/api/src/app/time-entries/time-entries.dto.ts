@@ -17,7 +17,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import type { TimeEntry } from '@prisma/client';
+import type { Prisma, TimeEntry } from '@prisma/client';
 import { summarize, parseBreakRules, type TimeSummary } from 'shared';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -214,7 +214,8 @@ export class ClockOutDto {
 /**
  * Retroactive booking-target update. At least one key must be present.
  * Sending projectId re-specifies the target completely (the conditional-
- * mandatory service-order rule applies); activity is editable on its own.
+ * mandatory service-order rule applies when changing the target). Free text
+ * and the structured activity can each be edited on their own.
  */
 export class UpdateTimeEntryDto {
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 2000 })
@@ -252,6 +253,25 @@ export class UpdateTimeEntryDto {
   @IsString()
   @MaxLength(500)
   activity?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Active catalog activity of the effective project. Null clears it; omission preserves it unless the project changes.',
+  })
+  @IsOptional()
+  @IsUUID()
+  activityId?: string | null;
+}
+
+export class TimeEntryActivityOptionDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
 }
 
 export class SplitTimeEntryDto {
@@ -515,6 +535,12 @@ export class TimeEntryDto {
   @ApiProperty({ type: String, nullable: true })
   activity!: string | null;
 
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  activityId!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  catalogActivityName!: string | null;
+
   @ApiProperty({ type: TimeSummaryDto, nullable: true })
   summary!: TimeSummary | null;
 }
@@ -532,9 +558,20 @@ export class BookProjectRangeResult {
   entries!: TimeEntryDto[];
 }
 
+export const TIME_ENTRY_ALLOCATION_INCLUDE = {
+  project: { select: { code: true, name: true } },
+  serviceOrder: { select: { orderNo: true, title: true } },
+  catalogActivity: { select: { name: true } },
+} as const satisfies Prisma.TimeEntryInclude;
+
+export type TimeEntryWithAllocation = Prisma.TimeEntryGetPayload<{
+  include: typeof TIME_ENTRY_ALLOCATION_INCLUDE;
+}>;
+
 type TimeEntryWithRelations = TimeEntry & {
-  project?: { code: string; name: string } | null;
-  serviceOrder?: { orderNo: string; title: string } | null;
+  project?: TimeEntryWithAllocation['project'];
+  serviceOrder?: TimeEntryWithAllocation['serviceOrder'];
+  catalogActivity?: TimeEntryWithAllocation['catalogActivity'];
 };
 
 export function toTimeEntryDto(e: TimeEntryWithRelations): TimeEntryDto {
@@ -590,6 +627,8 @@ export function toTimeEntryDto(e: TimeEntryWithRelations): TimeEntryDto {
     serviceOrderNo: e.serviceOrder?.orderNo ?? null,
     serviceOrderTitle: e.serviceOrder?.title ?? null,
     activity: e.activity ?? null,
+    activityId: e.activityId ?? null,
+    catalogActivityName: e.catalogActivity?.name ?? null,
     summary:
       e.clockOut && !e.voidedAt && e.status !== 'Rejected'
         ? summarize(e.clockIn, e.clockOut, parseBreakRules(e.breakRules))

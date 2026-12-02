@@ -122,6 +122,52 @@ describe('Solo working-time actions', () => {
       .expect(201);
   });
 
+  it('preserves a historical catalog activity on correction unless its project changes', async () => {
+    const { owner, auth } = await fixture();
+    const project = await seedProject(ctx.prisma, {
+      code: 'HISTORICAL',
+      assigneeIds: [owner.id],
+    });
+    const activity = await ctx.prisma.activity.create({
+      data: { projectId: project.id, name: 'Catalog activity' },
+    });
+    const created = await ctx.http
+      .post('/api/timeentries/manual')
+      .set('Authorization', auth)
+      .send({ ...interval, projectId: project.id, activity: 'Historical text' })
+      .expect(201);
+    const id: string = created.body.id;
+    await ctx.prisma.timeEntry.update({
+      where: { id },
+      data: { activityId: activity.id },
+    });
+
+    const same = await ctx.http
+      .patch(`/api/timeentries/${id}/correct`)
+      .set('Authorization', auth)
+      .send({ ...interval, revision: 0, reason: 'Retain project' })
+      .expect(200);
+    expect(same.body).toMatchObject({
+      projectId: project.id,
+      activityId: activity.id,
+      catalogActivityName: activity.name,
+      activity: 'Historical text',
+    });
+
+    const unassigned = await ctx.http
+      .patch(`/api/timeentries/${id}/correct`)
+      .set('Authorization', auth)
+      .send({ ...interval, revision: 1, reason: 'Unassign', projectId: null })
+      .expect(200);
+    expect(unassigned.body).toMatchObject({
+      ...interval,
+      projectId: null,
+      activityId: null,
+      catalogActivityName: null,
+      activity: 'Historical text',
+    });
+  });
+
   it('serializes concurrent manual inserts and does not create a losing audit row', async () => {
     const { auth } = await fixture();
     const responses = await Promise.all(

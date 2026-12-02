@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { summarize, parseBreakRules } from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { loadCaptureSummaries } from '../time-entries/capture-summary';
 
 export interface ErpTimeEntryDto {
   id: string;
@@ -38,38 +39,49 @@ export class ErpExportService {
       if (from) (where.clockIn as Prisma.DateTimeFilter).gte = from;
       if (to) (where.clockIn as Prisma.DateTimeFilter).lte = to;
     }
-    const rows = await this.prisma.timeEntry.findMany({
-      where,
-      orderBy: { clockIn: 'asc' },
-      include: {
-        employee: { select: { personalNo: true } },
-        project: { select: { code: true, name: true } },
-        serviceOrder: { select: { orderNo: true, title: true } },
-      },
-      skip,
-      take,
-    });
-    return rows
-      .filter((r) => r.clockOut !== null)
-      .map((r) => {
-        const summary = summarize(
-          r.clockIn,
-          r.clockOut,
-          parseBreakRules(r.breakRules),
+    return this.prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.timeEntry.findMany({
+          where,
+          orderBy: { clockIn: 'asc' },
+          include: {
+            employee: { select: { personalNo: true } },
+            project: { select: { code: true, name: true } },
+            serviceOrder: { select: { orderNo: true, title: true } },
+          },
+          skip,
+          take,
+        });
+        // A date filter, page limit or pending approval must not start a new
+        // break calculation for the otherwise eligible segments.
+        const grouped = await loadCaptureSummaries(
+          tx,
+          rows.filter((entry) => entry.captureGroupId),
         );
-        return {
-          id: r.id,
-          employeeId: r.employeeId,
-          personalNo: r.employee.personalNo,
-          clockIn: r.clockIn.toISOString(),
-          clockOut: (r.clockOut as Date).toISOString(),
-          netMinutes: summary.netMinutes,
-          projectCode: r.project?.code ?? null,
-          projectName: r.project?.name ?? null,
-          orderNo: r.serviceOrder?.orderNo ?? null,
-          orderTitle: r.serviceOrder?.title ?? null,
-          activity: r.activity,
-        };
-      });
+        return rows.flatMap((r) => {
+          if (!r.clockOut) return [];
+          const summary = r.captureGroupId
+            ? grouped.get(r.id)
+            : summarize(r.clockIn, r.clockOut, parseBreakRules(r.breakRules));
+          if (!summary) return [];
+          return [
+            {
+              id: r.id,
+              employeeId: r.employeeId,
+              personalNo: r.employee.personalNo,
+              clockIn: r.clockIn.toISOString(),
+              clockOut: r.clockOut.toISOString(),
+              netMinutes: summary.netMinutes,
+              projectCode: r.project?.code ?? null,
+              projectName: r.project?.name ?? null,
+              orderNo: r.serviceOrder?.orderNo ?? null,
+              orderTitle: r.serviceOrder?.title ?? null,
+              activity: r.activity,
+            },
+          ];
+        });
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
   }
 }

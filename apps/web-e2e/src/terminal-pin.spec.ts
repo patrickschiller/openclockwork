@@ -3,14 +3,26 @@ import {
   test as base,
   expect,
   type APIRequestContext,
+  type Locator,
   type Page,
 } from '@playwright/test';
 
+type TimeEntry = {
+  id: string;
+  clockIn: string;
+  clockOut: string | null;
+  captureGroupId: string | null;
+  activityId: string | null;
+};
+
 type TerminalFixture = {
   employeeId: string;
+  terminalId: string;
   personalNo: string;
   pin: string;
   pairingCode: string;
+  listEntries: () => Promise<TimeEntry[]>;
+  catalog?: { projectId: string; first: string; second: string };
 };
 
 function assertLocalTestTarget(baseURL: string | undefined) {
@@ -30,8 +42,12 @@ function assertLocalTestTarget(baseURL: string | undefined) {
 }
 
 /** Real API + isolated synthetic records. Never target a production installation. */
-const test = base.extend<{ terminal: TerminalFixture }>({
-  terminal: async ({ request, baseURL }, use) => {
+const test = base.extend<{
+  activitySelectionEnabled: boolean;
+  terminal: TerminalFixture;
+}>({
+  activitySelectionEnabled: [false, { option: true }],
+  terminal: async ({ request, baseURL, activitySelectionEnabled }, use) => {
     // Check before the first request: these tests create and revoke HR records.
     assertLocalTestTarget(baseURL);
     const login = await request.post('/api/auth/login', {
@@ -47,6 +63,8 @@ const test = base.extend<{ terminal: TerminalFixture }>({
     const personalNo = `00-pin-${suffix}`;
     let employeeId: string | undefined;
     let terminalId: string | undefined;
+    let projectId: string | undefined;
+    const project = { code: `PIN-${suffix}`, name: `E2E project ${suffix}` };
     try {
       const employee = await request.post('/api/employees', {
         headers,
@@ -84,10 +102,12 @@ const test = base.extend<{ terminal: TerminalFixture }>({
           maxAccuracyMeters: null,
           isActive: true,
           allowedAuthMethods: ['PIN'],
+          activitySelectionEnabled,
         },
       });
       expect(created.ok()).toBe(true);
-      terminalId = (await created.json()).id;
+      const terminalRecord = (await created.json()) as { id: string };
+      terminalId = terminalRecord.id;
       const reset = await request.post(
         `/api/employees/${employeeId}/terminal-credentials/pin/reset`,
         { headers, data: {} },
@@ -100,14 +120,59 @@ const test = base.extend<{ terminal: TerminalFixture }>({
       );
       expect(pairing.ok()).toBe(true);
       const { pairingCode } = await pairing.json();
+      let catalog: TerminalFixture['catalog'];
+      if (activitySelectionEnabled) {
+        const createdProject = await request.post('/api/projects', {
+          headers,
+          data: project,
+        });
+        expect(createdProject.ok()).toBe(true);
+        const projectRecord = (await createdProject.json()) as { id: string };
+        projectId = projectRecord.id;
+        const assignment = await request.put(
+          `/api/projects/${projectId}/assignments/${employeeId}`,
+          { headers },
+        );
+        expect(assignment.status()).toBe(204);
+        const addActivity = async (name: string) => {
+          const response = await request.post(
+            `/api/projects/${projectId}/activities`,
+            { headers, data: { name } },
+          );
+          expect(response.ok()).toBe(true);
+          return ((await response.json()) as { id: string }).id;
+        };
+        catalog = {
+          projectId,
+          first: await addActivity('Synthetic picking'),
+          second: await addActivity('Synthetic sorting'),
+        };
+      }
       await use({
         employeeId: employeeRecord.id,
+        terminalId: terminalRecord.id,
         personalNo,
         pin,
         pairingCode,
+        catalog,
+        listEntries: async () => {
+          const response = await request.get('/api/timeentries', {
+            headers,
+            params: { employeeId: employeeRecord.id },
+          });
+          expect(response.ok()).toBe(true);
+          return (await response.json()) as TimeEntry[];
+        },
       });
     } finally {
       await cleanup(request, headers, terminalId, employeeId);
+      if (projectId) {
+        // Booked history is deliberately not deleted. This test target is disposable.
+        await request.put(`/api/projects/${projectId}`, {
+          headers,
+          data: { ...project, isActive: false },
+        });
+      }
     }
   },
 });
@@ -145,6 +210,39 @@ async function identify(
     .fill(terminal.personalNo);
   await page.getByLabel('Terminal-PIN', { exact: true }).fill(pin);
   await page.getByRole('button', { name: 'Anmeldung prüfen' }).click();
+}
+
+async function book(
+  page: Page,
+  button: Locator,
+  action: 'clock-in' | 'clock-out',
+) {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/terminals/kiosk/book' &&
+        response.request().method() === 'POST',
+    ),
+    button.click(),
+  ]);
+  expect(response.status()).toBe(201);
+  const receipt = (await response.json()) as {
+    action: string;
+    bookedAt: string;
+  };
+  expect(receipt.action).toBe(action);
+  await expect(
+    page.getByText(
+      action === 'clock-in' ? 'Einstempeln bestätigt' : 'Ausstempeln bestätigt',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  return receipt.bookedAt;
+}
+
+function required<T>(value: T | undefined, description: string): T {
+  if (value === undefined) throw new Error(`Missing ${description}`);
+  return value;
 }
 
 test('Terminal PIN: paired PIN-only terminal explicitly clocks in and out without an employee session', async ({
@@ -185,6 +283,143 @@ test('Terminal PIN: paired PIN-only terminal explicitly clocks in and out withou
   });
   expect(hasEmployeeSession).toBe(false);
   await expect(page.getByLabel('Terminal-PIN', { exact: true })).toHaveCount(0);
+});
+
+test.describe('Terminal PIN with the activity picker enabled', () => {
+  test.use({ activitySelectionEnabled: true });
+
+  test('switches activity within one attendance and still clocks out with one tap', async ({
+    page,
+    terminal,
+  }) => {
+    const catalog = required(terminal.catalog, 'synthetic activity catalog');
+    const picking = page.getByRole('button', { name: /^Synthetic picking/ });
+    const sorting = page.getByRole('button', { name: /^Synthetic sorting/ });
+    const clockIn = page.getByRole('button', { name: 'Jetzt einstempeln' });
+    const clockOut = page.getByRole('button', { name: 'Jetzt ausstempeln' });
+    const finish = page.getByRole('button', { name: 'Vorgang beenden' });
+
+    await pair(page, terminal);
+    await identify(page, terminal);
+    await picking.click();
+    await expect(picking).toHaveAttribute('aria-pressed', 'true');
+    const arrival = await book(page, clockIn, 'clock-in');
+    const opened = await terminal.listEntries();
+    expect(opened).toEqual([
+      expect.objectContaining({
+        clockIn: arrival,
+        clockOut: null,
+        activityId: catalog.first,
+        projectId: catalog.projectId,
+        terminalId: terminal.terminalId,
+      }),
+    ]);
+
+    await finish.click();
+    await identify(page, terminal);
+    await expect(picking).toHaveAttribute('aria-pressed', 'true');
+    await sorting.click();
+    await page.getByRole('button', { name: 'Tätigkeit wechseln' }).click();
+    await expect(
+      page.getByText('Tätigkeit gewechselt', { exact: true }),
+    ).toBeVisible();
+
+    const switched = await terminal.listEntries();
+    expect(switched).toHaveLength(2);
+    const first = required(
+      switched.find((entry) => entry.activityId === catalog.first),
+      'original activity segment',
+    );
+    const second = required(
+      switched.find((entry) => entry.activityId === catalog.second),
+      'new activity segment',
+    );
+    expect(first).toMatchObject({
+      id: opened[0].id,
+      clockIn: arrival,
+      clockOut: expect.any(String),
+      captureGroupId: expect.any(String),
+      clockOutTerminalId: null,
+    });
+    expect(second).toMatchObject({
+      clockIn: first.clockOut,
+      clockOut: null,
+      captureGroupId: first.captureGroupId,
+      projectId: catalog.projectId,
+    });
+    expect(Date.parse(second.clockIn)).toBeGreaterThan(Date.parse(arrival));
+
+    await finish.click();
+    await identify(page, terminal);
+    await expect(sorting).toHaveAttribute('aria-pressed', 'true');
+    // No interaction with the optional picker is needed before or after clock-out.
+    const departure = await book(page, clockOut, 'clock-out');
+    await expect(
+      page.getByRole('button', { name: 'Tätigkeit wechseln' }),
+    ).toHaveCount(0);
+    expect(Date.parse(departure)).toBeGreaterThan(Date.parse(second.clockIn));
+    const closed = await terminal.listEntries();
+    expect(closed).toHaveLength(2);
+    expect(closed).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: first.id,
+          activityId: catalog.first,
+          clockIn: arrival,
+          clockOut: first.clockOut,
+          captureGroupId: first.captureGroupId,
+          clockOutTerminalId: null,
+        }),
+        expect.objectContaining({
+          id: second.id,
+          activityId: catalog.second,
+          projectId: catalog.projectId,
+          clockIn: first.clockOut,
+          clockOut: departure,
+          captureGroupId: first.captureGroupId,
+          clockOutTerminalId: terminal.terminalId,
+        }),
+      ]),
+    );
+  });
+
+  test('clocks in and out normally when no activity is selected', async ({
+    page,
+    terminal,
+  }) => {
+    await pair(page, terminal);
+    await identify(page, terminal);
+    await expect(
+      page.getByRole('button', { name: /^Synthetic picking/ }),
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Ohne Tätigkeit', exact: true })
+      .click();
+    const arrival = await book(
+      page,
+      page.getByRole('button', { name: 'Jetzt einstempeln' }),
+      'clock-in',
+    );
+    await page.getByRole('button', { name: 'Vorgang beenden' }).click();
+    await identify(page, terminal);
+    const departure = await book(
+      page,
+      page.getByRole('button', { name: 'Jetzt ausstempeln' }),
+      'clock-out',
+    );
+    expect(await terminal.listEntries()).toEqual([
+      expect.objectContaining({
+        clockIn: arrival,
+        clockOut: departure,
+        source: 'Terminal',
+        terminalId: terminal.terminalId,
+        clockOutTerminalId: terminal.terminalId,
+        projectId: null,
+        activityId: null,
+        captureGroupId: null,
+      }),
+    ]);
+  });
 });
 
 test('Terminal PIN: incorrect PIN preserves pairing and cancellation does not clock in', async ({

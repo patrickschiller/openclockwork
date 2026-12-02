@@ -10,6 +10,10 @@ export async function lockTerminalSecurity(
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(7261500)`;
   if (employeeId)
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${employeeId}, 0))`;
+  await assertTerminalTeamMode(tx);
+}
+
+export async function assertTerminalTeamMode(tx: Prisma.TransactionClient) {
   const settings = await tx.installationSettings.findUnique({
     where: { id: 1 },
     select: { mode: true },

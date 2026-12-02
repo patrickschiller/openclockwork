@@ -1,8 +1,10 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
+import { EventsGateway } from '../../../api/src/app/events/events.gateway';
 import {
   createTestApp,
   login,
   seedEmployee,
+  seedProject,
   type TestContext,
 } from '../support/test-app';
 
@@ -18,7 +20,11 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
     await ctx.reset();
   });
 
-  async function terminal(hrToken: string, geofence = false) {
+  async function terminal(
+    hrToken: string,
+    geofence = false,
+    activitySelectionEnabled?: boolean,
+  ) {
     const result = await ctx.http
       .post('/api/terminals')
       .set('Authorization', `Bearer ${hrToken}`)
@@ -30,6 +36,7 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
         enforceGeofence: geofence,
         isActive: true,
         allowedAuthMethods: ['QR', 'PIN'],
+        activitySelectionEnabled,
         ...(geofence
           ? {
               latitude: 49.7913,
@@ -57,7 +64,15 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
     };
   }
 
-  async function fixture(geofence = false, ownerOnly = false) {
+  async function fixture({
+    geofence = false,
+    ownerOnly = false,
+    activitySelectionEnabled,
+  }: {
+    geofence?: boolean;
+    ownerOnly?: boolean;
+    activitySelectionEnabled?: boolean;
+  } = {}) {
     const hr = await seedEmployee(ctx.prisma, {
       personalNo: 'BOOK-HR',
       firstName: 'Hannah',
@@ -84,7 +99,7 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
       employee,
       hrToken,
       pin: reset.body.pin as string,
-      ...(await terminal(hrToken, geofence)),
+      ...(await terminal(hrToken, geofence, activitySelectionEnabled)),
     };
   }
 
@@ -126,6 +141,274 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
       .set('Authorization', `Bearer ${deviceToken}`)
       .send({ grant: token, ...(action ? { action } : {}), ...extra });
   }
+
+  async function activity(employeeId: string, code: string) {
+    const project = await seedProject(ctx.prisma, {
+      code,
+      assigneeIds: [employeeId],
+      serviceOrders: [
+        { orderNo: 'INACTIVE', title: 'Inactive order', isActive: false },
+      ],
+    });
+    return ctx.prisma.activity.create({
+      data: { projectId: project.id, name: `Activity ${code}` },
+    });
+  }
+
+  function activityState(deviceToken: string, grantToken: string) {
+    return ctx.http
+      .post('/api/terminals/kiosk/activity-state')
+      .auth(deviceToken, { type: 'bearer' })
+      .send({ grant: grantToken });
+  }
+
+  async function expectUnbooked(employeeId: string, remembered: string | null) {
+    expect(await ctx.prisma.timeEntry.count()).toBe(0);
+    expect(await ctx.prisma.terminalChallengeRedemption.count()).toBe(0);
+    expect(
+      await ctx.prisma.terminalBookingGrant.count({
+        where: { consumedAt: { not: null } },
+      }),
+    ).toBe(0);
+    expect(
+      await ctx.prisma.employee.findUniqueOrThrow({
+        where: { id: employeeId },
+      }),
+    ).toMatchObject({ lastTerminalActivityId: remembered });
+  }
+
+  it('derives an eligible activity’s project, remembers it, and preserves it on plain clock-out', async () => {
+    const f = await fixture({ activitySelectionEnabled: true });
+    const chosen = await activity(f.employee.id, 'CHOSEN');
+    const other = await activity(f.hr.id, 'OTHER');
+    const project = await ctx.prisma.project.update({
+      where: { id: chosen.projectId },
+      data: { defaultBillable: true },
+      include: { serviceOrders: true },
+    });
+    const plainTerminal = await terminal(f.hrToken);
+    const identified = await grant(f);
+    const broadcast = jest.spyOn(ctx.app.get(EventsGateway), 'broadcast');
+    try {
+      const { body } = await book(f.deviceToken, identified.grant, 'clock-in', {
+        activityId: chosen.id,
+        projectId: other.projectId,
+        employeeId: f.hr.id,
+        serviceOrderId: project.serviceOrders[0].id,
+        billable: false,
+      }).expect(201);
+      expect(Object.keys(body).sort()).toEqual([
+        'action',
+        'bookedAt',
+        'code',
+        'receiptId',
+      ]);
+      const entry = await ctx.prisma.timeEntry.findFirstOrThrow();
+      expect(entry).toMatchObject({
+        employeeId: f.employee.id,
+        projectId: chosen.projectId,
+        activityId: chosen.id,
+        serviceOrderId: null,
+        activity: null,
+        billable: true,
+        source: 'Terminal',
+        status: 'Open',
+        clockOut: null,
+      });
+      const next = await grant(f);
+      expect(
+        (await activityState(f.deviceToken, next.grant).expect(200)).body,
+      ).toMatchObject({ selectedActivityId: chosen.id });
+      await ctx.prisma.activity.update({
+        where: { id: chosen.id },
+        data: { isActive: false },
+      });
+      const retry = await book(f.deviceToken, identified.grant, 'clock-in', {
+        activityId: chosen.id,
+      }).expect(201);
+      expect(retry.body).toEqual(body);
+      expect(broadcast.mock.calls).toEqual([
+        [
+          'time-entry:created',
+          {
+            id: entry.id,
+            employeeId: f.employee.id,
+            clockIn: entry.clockIn.toISOString(),
+          },
+        ],
+      ]);
+
+      const closing = await grant({ ...f, ...plainTerminal });
+      expect(closing.action).toBe('clock-out');
+      const forbiddenSelection = await book(
+        plainTerminal.deviceToken,
+        closing.grant,
+        'clock-out',
+        {
+          activityId: other.id,
+        },
+      ).expect(400);
+      expect(forbiddenSelection.body.code).toBe(
+        'TERMINAL_ACTIVITY_CLOCK_IN_ONLY',
+      );
+      expect(
+        (await ctx.prisma.timeEntry.findFirstOrThrow()).clockOut,
+      ).toBeNull();
+      await book(plainTerminal.deviceToken, closing.grant, 'clock-out').expect(
+        201,
+      );
+      expect(await ctx.prisma.timeEntry.count()).toBe(1);
+      const closed = await ctx.prisma.timeEntry.findFirstOrThrow();
+      expect(closed).toMatchObject({
+        id: entry.id,
+        clockOutTerminalId: plainTerminal.terminalId,
+        activityId: chosen.id,
+        projectId: chosen.projectId,
+      });
+      expect(closed.clockOut).not.toBeNull();
+      expect(
+        await ctx.prisma.employee.findUniqueOrThrow({
+          where: { id: f.employee.id },
+        }),
+      ).toMatchObject({ lastTerminalActivityId: chosen.id });
+      expect(
+        await ctx.prisma.employee.findUniqueOrThrow({
+          where: { id: f.hr.id },
+        }),
+      ).toMatchObject({ lastTerminalActivityId: null });
+      const audits = await ctx.prisma.terminalAuditEvent.findMany({
+        where: { timeEntryId: entry.id },
+      });
+      expect(audits).toHaveLength(2);
+      for (const audit of audits) {
+        expect(audit.canonicalPayload).not.toContain(chosen.id);
+        expect(audit.canonicalPayload).not.toContain(chosen.name);
+        expect(audit.canonicalPayload).not.toContain(project.id);
+      }
+    } finally {
+      broadcast.mockRestore();
+    }
+  });
+
+  it.each([
+    'inactive activity',
+    'inactive project',
+    'removed assignment',
+    'active service order',
+    'archived customer',
+    'deleted activity',
+  ] as const)(
+    'rechecks previously offered activity after %s',
+    async (change) => {
+      const f = await fixture({ activitySelectionEnabled: true });
+      const chosen = await activity(f.employee.id, 'STALE');
+      const identified = await grant(f);
+      const { body } = await activityState(
+        f.deviceToken,
+        identified.grant,
+      ).expect(200);
+      expect(body.activities).toEqual([
+        expect.objectContaining({ id: chosen.id }),
+      ]);
+
+      const activityWhere = { id: chosen.id };
+      const projectWhere = { id: chosen.projectId };
+      switch (change) {
+        case 'inactive activity':
+          await ctx.prisma.activity.update({
+            where: activityWhere,
+            data: { isActive: false },
+          });
+          break;
+        case 'inactive project':
+          await ctx.prisma.project.update({
+            where: projectWhere,
+            data: { isActive: false },
+          });
+          break;
+        case 'removed assignment':
+          await ctx.prisma.projectAssignment.deleteMany({
+            where: { projectId: chosen.projectId, employeeId: f.employee.id },
+          });
+          break;
+        case 'active service order':
+          await ctx.prisma.serviceOrder.updateMany({
+            where: { projectId: chosen.projectId },
+            data: { isActive: true },
+          });
+          break;
+        case 'archived customer':
+          await ctx.prisma.project.update({
+            where: projectWhere,
+            data: {
+              customer: {
+                create: { name: 'Archived Customer', isActive: false },
+              },
+            },
+          });
+          break;
+        case 'deleted activity':
+          await ctx.prisma.activity.delete({ where: activityWhere });
+          break;
+      }
+      const denied = await book(f.deviceToken, identified.grant, 'clock-in', {
+        activityId: chosen.id,
+      }).expect(409);
+      expect(denied.body.code).toBe('TERMINAL_ACTIVITY_UNAVAILABLE');
+      expect(JSON.stringify(denied.body)).not.toContain(chosen.id);
+      await expectUnbooked(f.employee.id, null);
+      await book(f.deviceToken, identified.grant, 'clock-in').expect(201);
+      expect(await ctx.prisma.timeEntry.findFirstOrThrow()).toMatchObject({
+        activityId: null,
+        projectId: null,
+        serviceOrderId: null,
+      });
+    },
+  );
+
+  it('rejects malformed activity IDs and preserves the grant after a terminal is toggled off', async () => {
+    const f = await fixture({ activitySelectionEnabled: true });
+    const remembered = await activity(f.employee.id, 'REMEMBERED');
+    const attempted = await activity(f.employee.id, 'ATTEMPTED');
+    await ctx.prisma.employee.update({
+      where: { id: f.employee.id },
+      data: { lastTerminalActivityId: remembered.id },
+    });
+    const identified = await grant(f);
+    for (const activityId of ['not-a-uuid', null, 42, [attempted.id]]) {
+      await book(f.deviceToken, identified.grant, 'clock-in', {
+        activityId,
+      }).expect(400);
+    }
+    const unknown = await book(f.deviceToken, identified.grant, 'clock-in', {
+      activityId: randomUUID(),
+    }).expect(409);
+    expect(unknown.body.code).toBe('TERMINAL_ACTIVITY_UNAVAILABLE');
+    await ctx.http
+      .put(`/api/terminals/${f.terminalId}`)
+      .auth(f.hrToken, { type: 'bearer' })
+      .send({ activitySelectionEnabled: false })
+      .expect(200);
+    const disabled = await book(f.deviceToken, identified.grant, 'clock-in', {
+      activityId: attempted.id,
+    }).expect(403);
+    expect(disabled.body.code).toBe('TERMINAL_ACTIVITY_DISABLED');
+    await expectUnbooked(f.employee.id, remembered.id);
+    await book(f.deviceToken, identified.grant, 'clock-in').expect(201);
+    const closing = await grant(f);
+    await book(f.deviceToken, closing.grant, 'clock-out').expect(201);
+    expect(await ctx.prisma.timeEntry.findFirstOrThrow()).toMatchObject({
+      activityId: null,
+      projectId: null,
+      serviceOrderId: null,
+      clockOut: expect.any(Date),
+    });
+    expect(
+      await ctx.prisma.employee.findUniqueOrThrow({
+        where: { id: f.employee.id },
+      }),
+    ).toMatchObject({ lastTerminalActivityId: remembered.id });
+  });
 
   it('requires an explicit action, rejects a status mismatch, and commits one minimal confirmation', async () => {
     const f = await fixture();
@@ -210,14 +493,20 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
     expect(await ctx.prisma.timeEntry.count()).toBe(1);
   });
 
-  it('serializes two terminals so simultaneous clock-ins cannot silently become a clock-out', async () => {
-    const f = await fixture();
-    const other = await terminal(f.hrToken);
+  it('serializes competing activities so the other clock-in cannot close the entry or change the remembered activity', async () => {
+    const f = await fixture({ activitySelectionEnabled: true });
+    const other = await terminal(f.hrToken, false, true);
+    const firstChoice = await activity(f.employee.id, 'FIRST');
+    const secondChoice = await activity(f.employee.id, 'SECOND');
     const first = await grant(f);
     const second = await grant({ ...f, ...other });
     const results = await Promise.all([
-      book(f.deviceToken, first.grant, 'clock-in'),
-      book(other.deviceToken, second.grant, 'clock-in'),
+      book(f.deviceToken, first.grant, 'clock-in', {
+        activityId: firstChoice.id,
+      }),
+      book(other.deviceToken, second.grant, 'clock-in', {
+        activityId: secondChoice.id,
+      }),
     ]);
     expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
     expect(results.find((result) => result.status === 409)?.body.code).toBe(
@@ -227,6 +516,16 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
     expect(
       await ctx.prisma.timeEntry.count({ where: { clockOut: null } }),
     ).toBe(1);
+    const winner = results[0].status === 201 ? firstChoice : secondChoice;
+    expect(await ctx.prisma.timeEntry.findFirstOrThrow()).toMatchObject({
+      activityId: winner.id,
+      projectId: winner.projectId,
+    });
+    expect(
+      await ctx.prisma.employee.findUniqueOrThrow({
+        where: { id: f.employee.id },
+      }),
+    ).toMatchObject({ lastTerminalActivityId: winner.id });
     expect(await ctx.prisma.terminalChallengeRedemption.count()).toBe(1);
     const stopped = await grant(f);
     expect(stopped.action).toBe('clock-out');
@@ -452,7 +751,7 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
   });
 
   it('retains an unconsumed grant after missing, stale or outside-geofence positions', async () => {
-    const f = await fixture(true);
+    const f = await fixture({ geofence: true });
     const identified = await grant(f);
     expect(identified.requiresLocation).toBe(true);
     await book(f.deviceToken, identified.grant, 'clock-in').expect(400);
@@ -488,7 +787,7 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
   });
 
   it('checks Team mode inside a booking transaction queued behind a committed Solo switch', async () => {
-    const f = await fixture(false, true);
+    const f = await fixture({ ownerOnly: true });
     const identified = await grant(f);
     await ctx.prisma.installationSettings.upsert({
       where: { id: 1 },
@@ -608,8 +907,14 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
     ).toMatchObject({ result: event.result, hash: event.hash });
   });
 
-  it('rolls back the booking, redemption and grant consumption if the success audit cannot be inserted', async () => {
-    const f = await fixture();
+  it('rolls back the booking, remembered activity, redemption and grant consumption if success audit fails', async () => {
+    const f = await fixture({ activitySelectionEnabled: true });
+    const remembered = await activity(f.employee.id, 'PREVIOUS');
+    const chosen = await activity(f.employee.id, 'NEW');
+    await ctx.prisma.employee.update({
+      where: { id: f.employee.id },
+      data: { lastTerminalActivityId: remembered.id },
+    });
     const identified = await grant(f);
     // This transient fault exists only in the connection checked by ctx.reset().
     // It rejects a success audit while allowing the durable rejection audit.
@@ -623,13 +928,11 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
         .$executeRawUnsafe(`CREATE TRIGGER e2e_terminal_booking_audit_failure
         BEFORE INSERT ON "TerminalAuditEvent" FOR EACH ROW
         EXECUTE FUNCTION e2e_reject_terminal_booking_audit()`);
-      const result = await book(f.deviceToken, identified.grant, 'clock-in');
+      const result = await book(f.deviceToken, identified.grant, 'clock-in', {
+        activityId: chosen.id,
+      });
       expect(result.status).toBeGreaterThanOrEqual(500);
-      expect(await ctx.prisma.timeEntry.count()).toBe(0);
-      expect(await ctx.prisma.terminalChallengeRedemption.count()).toBe(0);
-      expect(
-        (await ctx.prisma.terminalBookingGrant.findFirstOrThrow()).consumedAt,
-      ).toBeNull();
+      await expectUnbooked(f.employee.id, remembered.id);
     } finally {
       await ctx.prisma.$executeRawUnsafe(
         'DROP TRIGGER IF EXISTS e2e_terminal_booking_audit_failure ON "TerminalAuditEvent"',
@@ -638,7 +941,43 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
         'DROP FUNCTION IF EXISTS e2e_reject_terminal_booking_audit()',
       );
     }
-    await book(f.deviceToken, identified.grant, 'clock-in').expect(201);
+    await book(f.deviceToken, identified.grant, 'clock-in', {
+      activityId: chosen.id,
+    }).expect(201);
     expect(await ctx.prisma.timeEntry.count()).toBe(1);
+  });
+
+  it('returns a retriable booking conflict if the activity FK fails after validation', async () => {
+    const f = await fixture({ activitySelectionEnabled: true });
+    const chosen = await activity(f.employee.id, 'FK-CONFLICT');
+    const identified = await grant(f);
+    // Fault-inject a disappearing activity immediately before INSERT, only
+    // on this suite's isolated PostgreSQL database.
+    await ctx.prisma.$executeRaw`
+      CREATE FUNCTION e2e_remove_activity_before_booking()
+      RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        DELETE FROM "Activity" WHERE id = NEW."activityId";
+        RETURN NEW;
+      END $$
+    `;
+    try {
+      await ctx.prisma.$executeRaw`
+        CREATE TRIGGER e2e_activity_fk_failure BEFORE INSERT ON "TimeEntry"
+        FOR EACH ROW EXECUTE FUNCTION e2e_remove_activity_before_booking()
+      `;
+      const result = await book(f.deviceToken, identified.grant, 'clock-in', {
+        activityId: chosen.id,
+      }).expect(409);
+      expect(result.body.code).toBe('TERMINAL_BOOKING_CONFLICT');
+      await expectUnbooked(f.employee.id, null);
+    } finally {
+      await ctx.prisma
+        .$executeRaw`DROP TRIGGER IF EXISTS e2e_activity_fk_failure ON "TimeEntry"`;
+      await ctx.prisma
+        .$executeRaw`DROP FUNCTION IF EXISTS e2e_remove_activity_before_booking()`;
+    }
+    await book(f.deviceToken, identified.grant, 'clock-in', {
+      activityId: chosen.id,
+    }).expect(201);
   });
 });

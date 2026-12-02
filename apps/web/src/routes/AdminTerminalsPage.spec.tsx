@@ -5,6 +5,7 @@ import { AdminTerminalsPage } from './AdminTerminalsPage';
 
 const terminalsMock = vi.fn();
 const createTerminalMock = vi.fn();
+const updateTerminalMock = vi.fn();
 const terminalSupportPromptMock = vi.fn();
 const dismissTerminalSupportPromptMock = vi.fn();
 const revokeTerminalDeviceMock = vi.fn();
@@ -14,7 +15,7 @@ vi.mock('../api/client', () => ({
   api: {
     terminals: (...args: unknown[]) => terminalsMock(...args),
     createTerminal: (...args: unknown[]) => createTerminalMock(...args),
-    updateTerminal: vi.fn(),
+    updateTerminal: (...args: unknown[]) => updateTerminalMock(...args),
     deactivateTerminal: vi.fn(),
     deleteTerminalPermanently: (...args: unknown[]) =>
       deleteTerminalPermanentlyMock(...args),
@@ -45,6 +46,7 @@ describe('AdminTerminalsPage', () => {
     vi.clearAllMocks();
     terminalsMock.mockResolvedValue([]);
     createTerminalMock.mockResolvedValue({ id: 'terminal-1' });
+    updateTerminalMock.mockResolvedValue({ id: 'terminal-1' });
     terminalSupportPromptMock.mockResolvedValue({ shownAt: null });
     dismissTerminalSupportPromptMock.mockResolvedValue(undefined);
     revokeTerminalDeviceMock.mockResolvedValue(undefined);
@@ -57,6 +59,11 @@ describe('AdminTerminalsPage', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Terminal einrichten' }),
     );
+    expect(
+      screen.getByRole('switch', {
+        name: 'Tätigkeitsauswahl am Terminal erlauben',
+      }),
+    ).toHaveProperty('checked', false);
     fireEvent.change(screen.getByLabelText('Interner Name'), {
       target: { value: 'Empfang' },
     });
@@ -72,6 +79,7 @@ describe('AdminTerminalsPage', () => {
     await waitFor(() => expect(createTerminalMock).toHaveBeenCalledTimes(1));
     expect(createTerminalMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        activitySelectionEnabled: false,
         enforceGeofence: false,
         latitude: null,
         longitude: null,
@@ -89,6 +97,79 @@ describe('AdminTerminalsPage', () => {
     ).toBeDefined();
     expect(dismissTerminalSupportPromptMock).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    { activitySelectionEnabled: false, change: 'activity' },
+    { activitySelectionEnabled: true, change: 'activity' },
+    { activitySelectionEnabled: true, change: 'name' },
+    { activitySelectionEnabled: false, change: 'both' },
+  ])(
+    'loads activity selection set to $activitySelectionEnabled and saves a $change change',
+    async ({ activitySelectionEnabled, change }) => {
+      terminalsMock.mockResolvedValue([
+        {
+          id: 'terminal-1',
+          name: 'Empfang',
+          displayText: 'Willkommen',
+          locationLabel: 'Würzburg',
+          logoUrl: null,
+          timeZone: 'Europe/Berlin',
+          activitySelectionEnabled,
+          enforceGeofence: false,
+          latitude: null,
+          longitude: null,
+          radiusMeters: null,
+          maxAccuracyMeters: null,
+          isActive: true,
+          isPaired: false,
+          deviceCount: 0,
+          activatedAt: null,
+          lastSeenAt: null,
+          devices: [],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ]);
+
+      renderWithProviders(<AdminTerminalsPage />);
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Bearbeiten' }),
+      );
+      const activitySelection = screen.getByRole('switch', {
+        name: 'Tätigkeitsauswahl am Terminal erlauben',
+      });
+      expect(activitySelection).toHaveProperty(
+        'checked',
+        activitySelectionEnabled,
+      );
+      if (change !== 'name') fireEvent.click(activitySelection);
+      if (change !== 'activity') {
+        fireEvent.change(screen.getByLabelText('Interner Name'), {
+          target: { value: 'Neuer Empfang' },
+        });
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+
+      await waitFor(() => expect(updateTerminalMock).toHaveBeenCalledTimes(1));
+      const [id, payload] = updateTerminalMock.mock.calls[0];
+      expect(id).toBe('terminal-1');
+      if (change === 'activity') {
+        expect(payload).toEqual({
+          activitySelectionEnabled: !activitySelectionEnabled,
+        });
+      } else {
+        expect(payload).toMatchObject({ name: 'Neuer Empfang' });
+        if (change === 'name') {
+          expect(payload).not.toHaveProperty('activitySelectionEnabled');
+        } else {
+          expect(payload).toHaveProperty(
+            'activitySelectionEnabled',
+            !activitySelectionEnabled,
+          );
+        }
+      }
+    },
+  );
 
   it('rejects oversized logos before they can be submitted', async () => {
     renderWithProviders(<AdminTerminalsPage />);
@@ -132,6 +213,7 @@ describe('AdminTerminalsPage', () => {
         locationLabel: 'Würzburg',
         logoUrl: null,
         timeZone: 'Europe/Berlin',
+        activitySelectionEnabled: false,
         enforceGeofence: false,
         latitude: null,
         longitude: null,
@@ -171,6 +253,7 @@ describe('AdminTerminalsPage', () => {
         locationLabel: 'Würzburg',
         logoUrl: null,
         timeZone: 'Europe/Berlin',
+        activitySelectionEnabled: false,
         enforceGeofence: true,
         latitude: 49.7913,
         longitude: 9.9534,

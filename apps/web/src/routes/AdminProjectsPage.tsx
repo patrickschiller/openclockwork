@@ -25,6 +25,7 @@ import {
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
 import { useI18n } from '../app/i18n';
+import { ProjectActivityCatalog } from './ProjectActivityCatalog';
 
 interface ProjectDraft {
   code: string;
@@ -270,7 +271,8 @@ function ProjectCard({
           </Alert>
         )}
 
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <ProjectActivityCatalog project={project} />
           <Button variant="ghost" size="sm" onClick={onReport}>
             <FileBarChart className="mr-1 h-4 w-4" /> {t('projects.report')}
           </Button>

@@ -1,4 +1,10 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PartialType,
+} from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsArray,
@@ -136,9 +142,30 @@ export class CreateTerminalDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Allow activity selection at this terminal. Defaults to false.',
+  })
+  // Do not let implicit conversion turn the string "false" into true.
+  @Transform(({ obj }) => obj.activitySelectionEnabled)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  activitySelectionEnabled?: boolean;
 }
 
-export class UpdateTerminalDto extends PartialType(CreateTerminalDto) {}
+export class UpdateTerminalDto extends PartialType(
+  OmitType(CreateTerminalDto, ['activitySelectionEnabled'] as const),
+) {
+  @ApiPropertyOptional({
+    description:
+      'Allow activity selection at this terminal. Omit to leave unchanged.',
+  })
+  @Transform(({ obj }) => obj.activitySelectionEnabled)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  activitySelectionEnabled?: boolean;
+}
 
 export class TerminalDeviceDto {
   @ApiProperty({ format: 'uuid' })
@@ -197,6 +224,9 @@ export class TerminalDto {
 
   @ApiProperty()
   isActive!: boolean;
+
+  @ApiProperty()
+  activitySelectionEnabled!: boolean;
 
   @ApiProperty()
   isPaired!: boolean;
@@ -387,6 +417,7 @@ export function toTerminalDto(terminal: TerminalWithDevices): TerminalDto {
     maxAccuracyMeters: terminal.maxAccuracyMeters,
     timeZone: terminal.timeZone,
     isActive: terminal.isActive,
+    activitySelectionEnabled: terminal.activitySelectionEnabled,
     isPaired: activeDevices.length > 0,
     deviceCount: activeDevices.length,
     activatedAt: terminal.activatedAt?.toISOString() ?? null,

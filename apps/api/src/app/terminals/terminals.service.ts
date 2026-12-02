@@ -9,7 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma, type Terminal, type TimeEntry } from '@prisma/client';
+import { Prisma, type Terminal } from '@prisma/client';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { bookTerminalTime } from './terminal-booking.service';
 import { TerminalAuditService } from './terminal-audit.service';
@@ -21,6 +21,7 @@ import {
 import { EventsGateway } from '../events/events.gateway';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
+import { loadCaptureSummaries } from '../time-entries/capture-summary';
 import { toTimeEntryDto } from '../time-entries/time-entries.dto';
 import {
   toTerminalDto,
@@ -493,7 +494,7 @@ export class TerminalsService {
         where: {
           terminalId: device.terminalId,
           expiresAt: { lt: cleanupBefore },
-          redemptions: { none: {} },
+          redemptions: { none: { timeEntryId: { not: null } } },
           clockInTimeEntries: { none: {} },
           clockOutTimeEntries: { none: {} },
         },
@@ -606,6 +607,7 @@ export class TerminalsService {
       await this.prisma.terminalChallengeRedemption.count({
         where: {
           employeeId,
+          action: { in: ['clock-in', 'clock-out'] },
           createdAt: { gt: new Date(now.getTime() - 60_000) },
         },
       });
@@ -660,10 +662,7 @@ export class TerminalsService {
     const schedule = await this.schedules.resolveForEmployee(employeeId);
     let action: BookingAction = 'clock-in';
     let acceptedPosition = position;
-    let entry: TimeEntry & {
-      project: { code: string; name: string } | null;
-      serviceOrder: { orderNo: string; title: string } | null;
-    };
+    let entry: ScanTerminalResultDto['entry'];
     try {
       const result = await this.prisma.$transaction(
         async (tx) => {
@@ -743,7 +742,12 @@ export class TerminalsService {
             },
             false,
           );
-          return booked.entry;
+          const entryDto = toTimeEntryDto(booked.entry);
+          if (booked.entry.captureGroupId) {
+            const summaries = await loadCaptureSummaries(tx, [booked.entry]);
+            entryDto.summary = summaries.get(booked.entry.id) ?? null;
+          }
+          return entryDto;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
       );
@@ -762,18 +766,18 @@ export class TerminalsService {
       this.events.broadcast('time-entry:created', {
         id: entry.id,
         employeeId: entry.employeeId,
-        clockIn: entry.clockIn.toISOString(),
+        clockIn: entry.clockIn,
       });
     } else {
       this.events.broadcast('time-entry:updated', {
         id: entry.id,
         employeeId: entry.employeeId,
-        clockOut: entry.clockOut?.toISOString() ?? null,
+        clockOut: entry.clockOut,
       });
     }
     return {
       action,
-      entry: toTimeEntryDto(entry),
+      entry,
       distanceMeters:
         acceptedPosition === null
           ? null
@@ -819,6 +823,7 @@ export class TerminalsService {
       enforceGeofence,
       ...geofence,
       timeZone,
+      activitySelectionEnabled: dto.activitySelectionEnabled,
     };
   }
 
@@ -883,6 +888,8 @@ export class TerminalsService {
       this.assertTimeZone(timeZone);
       data.timeZone = timeZone;
     }
+    if (dto.activitySelectionEnabled !== undefined)
+      data.activitySelectionEnabled = dto.activitySelectionEnabled;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.isActive === false) {
       data.pairingCodeHash = null;
