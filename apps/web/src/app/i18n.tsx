@@ -336,7 +336,6 @@ const de: Catalog = {
   'dashboard.noOpenRequests': 'Keine offenen Anträge.',
   'dashboard.allRequests': 'Alle Anträge',
   'dashboard.notClockedIn': 'Du bist aktuell nicht eingestempelt.',
-  'dashboard.clockInOut': 'Kommen / Gehen',
   'dashboard.bookingPage': 'Zur Buchungsseite',
   'dashboard.vacation': 'Urlaub {year}',
   'dashboard.createRequest': 'Antrag stellen',
@@ -384,7 +383,12 @@ const de: Catalog = {
   'booking.noViolations': 'Keine Kernzeitverstöße erkannt.',
   'booking.violation': 'Verstoß',
   'booking.offlineDescription':
-    'Keine Verbindung zum Server. Buchungen sind aktuell deaktiviert — sobald wieder online, ist die Schaltfläche freigegeben.',
+    'Keine Verbindung zum Server. Buchungen sind aktuell deaktiviert.',
+  'booking.terminalOnlyTitle': 'Zeitbuchung am Terminal',
+  'booking.terminalOnlyDescription':
+    'Stemple dich per QR-Code oder PIN am Terminal ein und aus.',
+  'booking.policyLoadFailed':
+    'Die Buchungseinstellung konnte nicht geladen werden.',
   'booking.offHours': 'Außerhalb der Regelzeit',
   'booking.offHoursDescription':
     'Buchungen außerhalb des konfigurierten Arbeitszeitrahmens sind genehmigungspflichtig.',
@@ -607,6 +611,9 @@ const de: Catalog = {
   'employees.masterDataCreate': 'Stammdaten + Initial-Passwort',
   'employees.masterDataEdit': 'Stammdaten anpassen',
   'employees.noSchedule': '— kein Plan —',
+  'employees.webTimeBooking': 'Direkte Web-Zeitbuchung erlauben',
+  'employees.webTimeBookingHint':
+    'Bei deaktivierter Einstellung erfolgen Kommen und Gehen am Terminal. Tagesblöcke im Web sind in dieser Zeit gesperrt.',
   'employees.dailyBlock': 'Tagesblock',
   'employees.dailyBlockBooking': 'Direkte Tagesblockbuchung erlauben',
   'employees.dailyBlockBookingHint':
@@ -683,13 +690,6 @@ const de: Catalog = {
   'terminals.copyUrl': 'Kiosk-URL kopieren',
   'terminals.copied': 'URL wurde kopiert.',
   'terminals.pairingExpires': 'Gültig bis {date}.',
-  'terminals.supportTitle': 'OpenClockwork unterstützen?',
-  'terminals.supportDescription':
-    'Wenn das Terminal Ihrem Unternehmen hilft, können Sie die Weiterentwicklung freiwillig einmalig mit 125 € unterstützen.',
-  'terminals.supportNoGate':
-    'Das Terminal ist vollständig kostenlos und bleibt ohne Unterstützung uneingeschränkt nutzbar.',
-  'terminals.continueWithoutSupport': 'Ohne Unterstützung fortfahren',
-  'terminals.supportAction': 'Freiwillig unterstützen',
   'terminals.logoInvalidType':
     'Bitte nur ein PNG-, JPEG- oder WebP-Bild auswählen.',
   'terminals.logoTooLarge': 'Das Logo darf höchstens 60 KiB groß sein.',
@@ -1118,7 +1118,6 @@ const en: Catalog = {
   'dashboard.noOpenRequests': 'No open requests.',
   'dashboard.allRequests': 'All requests',
   'dashboard.notClockedIn': 'You are currently not clocked in.',
-  'dashboard.clockInOut': 'Clock in / out',
   'dashboard.bookingPage': 'Go to booking page',
   'dashboard.vacation': 'Vacation {year}',
   'dashboard.createRequest': 'Create request',
@@ -1166,7 +1165,11 @@ const en: Catalog = {
   'booking.noViolations': 'No core-time violations detected.',
   'booking.violation': 'Violation',
   'booking.offlineDescription':
-    'No connection to the server. Booking is currently disabled and will be available again when you are online.',
+    'No connection to the server. Booking is currently disabled.',
+  'booking.terminalOnlyTitle': 'Book working time at a terminal',
+  'booking.terminalOnlyDescription':
+    'Clock in and out at a terminal using a QR code or PIN.',
+  'booking.policyLoadFailed': 'Unable to load the booking setting.',
   'booking.offHours': 'Outside regular hours',
   'booking.offHoursDescription':
     'Bookings outside the configured working-time frame require approval.',
@@ -1388,6 +1391,9 @@ const en: Catalog = {
   'employees.masterDataCreate': 'Master data + initial password',
   'employees.masterDataEdit': 'Edit master data',
   'employees.noSchedule': '— no schedule —',
+  'employees.webTimeBooking': 'Allow direct web time booking',
+  'employees.webTimeBookingHint':
+    'Turn this off to require a terminal for clocking in and out and disable daily-block booking on the web.',
   'employees.dailyBlock': 'Daily block',
   'employees.dailyBlockBooking': 'Allow direct daily-block booking',
   'employees.dailyBlockBookingHint':
@@ -1464,13 +1470,6 @@ const en: Catalog = {
   'terminals.copyUrl': 'Copy kiosk URL',
   'terminals.copied': 'The URL has been copied.',
   'terminals.pairingExpires': 'Valid until {date}.',
-  'terminals.supportTitle': 'Support OpenClockwork?',
-  'terminals.supportDescription':
-    'If the terminal helps your company, you can voluntarily support its continued development once with €125.',
-  'terminals.supportNoGate':
-    'The terminal is completely free and remains fully usable without support.',
-  'terminals.continueWithoutSupport': 'Continue without support',
-  'terminals.supportAction': 'Support voluntarily',
   'terminals.logoInvalidType': 'Please select a PNG, JPEG, or WebP image only.',
   'terminals.logoTooLarge': 'The logo must not be larger than 60 KiB.',
   'terminals.removeLogo': 'Remove logo',

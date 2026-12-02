@@ -779,7 +779,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmployeeDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -804,7 +814,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -857,7 +874,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -891,7 +915,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -915,7 +946,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -977,7 +1015,14 @@
         ],
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1071,7 +1116,17 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkScheduleResponse"
+                  }
+                }
+              }
+            }
           }
         },
         "tags": ["work-schedules"]
@@ -1091,7 +1146,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkScheduleResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1117,7 +1179,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkScheduleResponse"
+                }
+              }
+            }
           }
         },
         "tags": ["work-schedules"]
@@ -1146,7 +1215,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkScheduleResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2244,6 +2320,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED."
           }
         },
         "security": [
@@ -2278,6 +2357,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED."
           }
         },
         "security": [
@@ -2345,6 +2427,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED."
           }
         },
         "security": [
@@ -2405,6 +2490,49 @@
         },
         "responses": {
           "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntryDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["time-entries"]
+      }
+    },
+    "/api/timeentries/{id}/terminal-review": {
+      "patch": {
+        "operationId": "TimeEntriesController_reviewTerminalCapture",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewTerminalCaptureDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
             "description": "",
             "content": {
               "application/json": {
@@ -5047,7 +5175,7 @@
   "info": {
     "title": "OpenClockwork API",
     "description": "Self-hostable working-time tracker — REST + WebSocket surface.",
-    "version": "2.2.1",
+    "version": "2.3.0",
     "contact": {}
   },
   "tags": [],
@@ -5868,7 +5996,7 @@
           },
           "version": {
             "type": "string",
-            "example": "2.2.1"
+            "example": "2.3.0"
           },
           "utcTimestamp": {
             "type": "string",
@@ -5876,6 +6004,115 @@
           }
         },
         "required": ["status", "service", "version", "utcTimestamp"]
+      },
+      "EmployeeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "personalNo": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string"
+          },
+          "timeModel": {
+            "type": "string"
+          },
+          "weeklyHours": {
+            "type": "number"
+          },
+          "annualLeaveDays": {
+            "type": "number"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "overtimeOpeningBalanceMinutes": {
+            "type": "number"
+          },
+          "bundesland": {
+            "type": "string",
+            "nullable": true
+          },
+          "holidayCalendar": {
+            "type": "string"
+          },
+          "holidayDates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowWebTimeBooking": {
+            "type": "boolean",
+            "description": "Allows direct web time booking in Team mode."
+          },
+          "allowDailyBlockBooking": {
+            "type": "boolean"
+          },
+          "terminalExactStart": {
+            "type": "boolean"
+          },
+          "terminalScheduledStart": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "workScheduleId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "workScheduleName": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "personalNo",
+          "firstName",
+          "lastName",
+          "email",
+          "role",
+          "timeModel",
+          "weeklyHours",
+          "annualLeaveDays",
+          "startDate",
+          "overtimeOpeningBalanceMinutes",
+          "bundesland",
+          "holidayCalendar",
+          "holidayDates",
+          "allowWebTimeBooking",
+          "allowDailyBlockBooking",
+          "terminalExactStart",
+          "terminalScheduledStart",
+          "managerId",
+          "workScheduleId",
+          "workScheduleName",
+          "isActive"
+        ]
       },
       "EmployeeDirectoryDto": {
         "type": "object",
@@ -6017,6 +6254,20 @@
             "default": false,
             "description": "Allow one self-approved fixed-duration block on a configured working day."
           },
+          "allowWebTimeBooking": {
+            "type": "boolean",
+            "default": true,
+            "description": "Allows direct web time booking in Team mode."
+          },
+          "terminalExactStart": {
+            "type": "boolean",
+            "default": false
+          },
+          "terminalScheduledStart": {
+            "type": "object",
+            "nullable": true,
+            "example": "09:30"
+          },
           "managerId": {
             "type": "object",
             "nullable": true,
@@ -6145,6 +6396,18 @@
           "allowDailyBlockBooking": {
             "type": "boolean",
             "description": "Allow one self-approved fixed-duration block on a configured working day."
+          },
+          "allowWebTimeBooking": {
+            "type": "boolean",
+            "description": "Allows direct web time booking in Team mode."
+          },
+          "terminalExactStart": {
+            "type": "boolean"
+          },
+          "terminalScheduledStart": {
+            "type": "object",
+            "nullable": true,
+            "example": "09:30"
           },
           "managerId": {
             "type": "object",
@@ -6390,6 +6653,171 @@
         },
         "required": ["afterMinutes", "breakMinutes"]
       },
+      "FixedTerminalBreakDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "13:00"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "13:30"
+          }
+        },
+        "required": ["start", "end"]
+      },
+      "TerminalRulesDto": {
+        "type": "object",
+        "properties": {
+          "startTimes": {
+            "example": ["07:00", "08:00", "09:00", "09:30"],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fixedBreaks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixedTerminalBreakDto"
+            }
+          },
+          "earlyStartMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60
+          },
+          "breakStartToleranceMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60
+          },
+          "breakEndToleranceMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 60
+          },
+          "shortBreakMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 180,
+            "description": "0 disables short-break rounding."
+          }
+        },
+        "required": [
+          "startTimes",
+          "fixedBreaks",
+          "earlyStartMinutes",
+          "breakStartToleranceMinutes",
+          "breakEndToleranceMinutes",
+          "shortBreakMinutes"
+        ]
+      },
+      "CoreTimeWindowResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "weekdays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 127
+          }
+        },
+        "required": ["id", "label", "start", "end", "weekdays"]
+      },
+      "WorkScheduleResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "frameStart": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "frameEnd": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "workingDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 127
+          },
+          "breakRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BreakRuleDto"
+            }
+          },
+          "terminalRules": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TerminalRulesDto"
+              }
+            ]
+          },
+          "coreTimes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoreTimeWindowResponse"
+            }
+          },
+          "employeeCount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "frameStart",
+          "frameEnd",
+          "isDefault",
+          "workingDays",
+          "breakRules",
+          "terminalRules",
+          "coreTimes",
+          "employeeCount",
+          "updatedAt"
+        ]
+      },
       "CoreTimeWindowDto": {
         "type": "object",
         "properties": {
@@ -6458,6 +6886,16 @@
             "items": {
               "$ref": "#/components/schemas/BreakRuleDto"
             }
+          },
+          "terminalRules": {
+            "nullable": true,
+            "description": "Null disables terminal breaks. Omission preserves the rule on update.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TerminalRulesDto"
+              }
+            ]
           },
           "coreTimes": {
             "type": "array",
@@ -7019,6 +7457,92 @@
         },
         "required": ["label", "latitude", "longitude", "accuracyMeters"]
       },
+      "TerminalPauseDto": {
+        "type": "object",
+        "properties": {
+          "originalStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "originalEnd": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "correctedEnd": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "assessedStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assessedEnd": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["fixed", "short", "actual"]
+          },
+          "outsideTolerance": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "originalStart",
+          "originalEnd",
+          "correctedEnd",
+          "assessedStart",
+          "assessedEnd",
+          "kind",
+          "outsideTolerance"
+        ]
+      },
+      "TerminalCaptureDto": {
+        "type": "object",
+        "properties": {
+          "originalClockIn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "originalClockOut": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "assessedClockIn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startFinding": {
+            "type": "string",
+            "enum": ["early", "ambiguous", "late", "clock-change"],
+            "nullable": true
+          },
+          "pauses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TerminalPauseDto"
+            }
+          },
+          "pauseAction": {
+            "type": "string",
+            "enum": ["pause-start", "pause-end"],
+            "nullable": true
+          }
+        },
+        "required": [
+          "originalClockIn",
+          "originalClockOut",
+          "assessedClockIn",
+          "startFinding",
+          "pauses",
+          "pauseAction"
+        ]
+      },
       "WorkingTimeReportRowDto": {
         "type": "object",
         "properties": {
@@ -7078,6 +7602,13 @@
                 "$ref": "#/components/schemas/WorkingTimeReportLocationDto"
               }
             ]
+          },
+          "terminalCapture": {
+            "$ref": "#/components/schemas/TerminalCaptureDto"
+          },
+          "terminalRevision": {
+            "type": "number",
+            "minimum": 0
           }
         },
         "required": [
@@ -7373,6 +7904,9 @@
                 "$ref": "#/components/schemas/TimeSummaryDto"
               }
             ]
+          },
+          "terminalCapture": {
+            "$ref": "#/components/schemas/TerminalCaptureDto"
           }
         },
         "required": [
@@ -7816,6 +8350,28 @@
         },
         "required": ["clockIn", "clockOut"]
       },
+      "ReviewTerminalCaptureDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "startDecision": {
+            "type": "string",
+            "enum": ["use-original", "confirm-assessed"]
+          },
+          "pauseEnd": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["revision", "reason"]
+      },
       "CorrectTimeEntryDto": {
         "type": "object",
         "properties": {
@@ -8144,6 +8700,10 @@
             "type": "string",
             "enum": ["clock-in", "clock-out"]
           },
+          "pauseAction": {
+            "type": "string",
+            "enum": ["pause-start", "pause-end"]
+          },
           "requiresLocation": {
             "type": "boolean"
           }
@@ -8164,7 +8724,7 @@
           },
           "action": {
             "type": "string",
-            "enum": ["clock-in", "clock-out"]
+            "enum": ["clock-in", "clock-out", "pause-start", "pause-end"]
           },
           "latitude": {
             "type": "number",
@@ -8196,7 +8756,7 @@
           },
           "action": {
             "type": "string",
-            "enum": ["clock-in", "clock-out"]
+            "enum": ["clock-in", "clock-out", "pause-start", "pause-end"]
           },
           "bookedAt": {
             "type": "string",
@@ -8488,7 +9048,15 @@
           },
           "action": {
             "type": "string",
-            "enum": ["clock-in", "clock-out"]
+            "enum": ["clock-in", "clock-out", "pause-start", "pause-end"]
+          },
+          "pauseEntryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pauseRevision": {
+            "type": "number",
+            "minimum": 0
           },
           "latitude": {
             "type": "number",
@@ -8517,7 +9085,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "enum": ["clock-in", "clock-out"]
+            "enum": ["clock-in", "clock-out", "pause-start", "pause-end"]
           },
           "entry": {
             "$ref": "#/components/schemas/TimeEntryDto"

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import { renderWithProviders } from '../test-utils';
 import { AdminTerminalsPage } from './AdminTerminalsPage';
@@ -51,7 +51,7 @@ describe('AdminTerminalsPage', () => {
     deleteTerminalPermanentlyMock.mockResolvedValue(undefined);
   });
 
-  it('activates a terminal before offering entirely optional support', async () => {
+  it('saves and activates a terminal without a support prompt', async () => {
     renderWithProviders(<AdminTerminalsPage />);
 
     fireEvent.click(
@@ -67,11 +67,15 @@ describe('AdminTerminalsPage', () => {
       target: { value: 'Willkommen' },
     });
     fireEvent.click(screen.getByLabelText('GPS-Standort beim Scannen prüfen'));
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    });
 
-    await waitFor(() => expect(createTerminalMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(terminalsMock).toHaveBeenCalledTimes(2));
+    expect(createTerminalMock).toHaveBeenCalledTimes(1);
     expect(createTerminalMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        isActive: true,
         enforceGeofence: false,
         latitude: null,
         longitude: null,
@@ -79,15 +83,9 @@ describe('AdminTerminalsPage', () => {
         maxAccuracyMeters: null,
       }),
     );
-    expect(
-      await screen.findByRole('heading', {
-        name: 'OpenClockwork unterstützen?',
-      }),
-    ).toBeDefined();
-    expect(
-      screen.getByRole('button', { name: 'Ohne Unterstützung fortfahren' }),
-    ).toBeDefined();
-    expect(dismissTerminalSupportPromptMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(terminalSupportPromptMock).not.toHaveBeenCalled();
+    expect(dismissTerminalSupportPromptMock).not.toHaveBeenCalled();
   });
 
   it('rejects oversized logos before they can be submitted', async () => {

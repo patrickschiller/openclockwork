@@ -540,13 +540,7 @@ OpenClockwork—including the tablet terminal—remains fully available under
 Apache 2.0. There are no licence keys, paid unlocks, usage limits, or payment
 checks.
 
-After the first terminal activation, HR may see a one-time, explicitly optional
-support link (approximately EUR 125). Skipping or closing it never changes
-functionality. OpenClockwork does not receive payment status or tie sponsorship
-to installation data. Operators can replace or disable the link with
-`SUPPORT_URL`.
-
-You can also support the project through
+You can support the project through
 [GitHub Sponsors](https://github.com/sponsors/patrickschiller).
 
 ## Documentation

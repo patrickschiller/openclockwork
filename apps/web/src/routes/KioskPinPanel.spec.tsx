@@ -89,6 +89,32 @@ it('preserves lexical credentials and requires a separate explicit booking confi
   expect(screen.queryByText(/Alex E\./)).toBeNull();
 });
 
+it('offers the permitted break action alongside clock-out and confirms the break receipt', async () => {
+  identify.mockResolvedValue({
+    grant: 'pause-grant',
+    expiresAt: new Date(Date.now() + 30_000).toISOString(),
+    displayName: 'Alex E.',
+    action: 'clock-out',
+    pauseAction: 'pause-end',
+    requiresLocation: false,
+  });
+  book.mockResolvedValue({ ...receipt, action: 'pause-end' });
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  const end = await screen.findByRole('button', { name: 'Pause beenden' });
+  expect(
+    screen.getByRole('button', { name: 'Jetzt ausstempeln' }),
+  ).toBeTruthy();
+  expect(book).not.toHaveBeenCalled();
+  fireEvent.click(end);
+  await screen.findByText('Pausenende erfasst');
+  expect(book).toHaveBeenCalledWith(
+    'device-only',
+    { grant: 'pause-grant', action: 'pause-end' },
+    expect.any(AbortSignal),
+  );
+});
+
 it('retries only the original booking after a lost response, without another identification', async () => {
   book.mockRejectedValueOnce(new TypeError('network failed'));
   renderWithProviders(<KioskPinPanel {...props} />);

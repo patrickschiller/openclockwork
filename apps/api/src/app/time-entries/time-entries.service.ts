@@ -12,8 +12,12 @@ import {
   calculateBreakMinutes,
   calculateDailyTargetMinutes,
   calculateGrossMinutesForNet,
+  closeTerminalCapture,
   countWorkingDays,
+  createTerminalCapture,
+  finishTerminalPause,
   parseBreakRules,
+  readTerminalCapture,
   holidayProviderForCalendar,
   requiresSpecialApproval,
 } from 'shared';
@@ -49,6 +53,7 @@ import {
   type UpdateTimeEntryDto,
   type ManualTimeEntryDto,
   type CorrectTimeEntryDto,
+  type ReviewTerminalCaptureDto,
   type VoidTimeEntryDto,
   type SwitchProjectDto,
   type TimeEntryAuditDto,
@@ -80,6 +85,19 @@ interface ParsedLocalBookingTime {
 
 function dailyBlockError(code: string, message: string) {
   return { code, message };
+}
+
+function assertWebTimeBookingAllowed(
+  isSolo: boolean,
+  allowWebTimeBooking: boolean,
+) {
+  if (!isSolo && !allowWebTimeBooking) {
+    throw new ForbiddenException({
+      code: 'WEB_TIME_BOOKING_DISABLED',
+      message:
+        'Direct web time booking is disabled. Use a terminal to book time.',
+    });
+  }
 }
 
 function parseLocalBookingTime(
@@ -203,7 +221,11 @@ export class TimeEntriesService {
     const at = date ? parseLocalBookingTime(date, '12:00').clockIn : new Date();
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      select: { allowDailyBlockBooking: true, weeklyHours: true },
+      select: {
+        allowWebTimeBooking: true,
+        allowDailyBlockBooking: true,
+        weeklyHours: true,
+      },
     });
     if (!employee)
       throw new NotFoundException(`Employee ${employeeId} not found`);
@@ -224,7 +246,7 @@ export class TimeEntriesService {
     return {
       enabled: policy.isSolo
         ? policy.dailyBlockEnabled && policy.targetEnabled
-        : employee.allowDailyBlockBooking,
+        : employee.allowWebTimeBooking && employee.allowDailyBlockBooking,
       dailyNetMinutes,
       grossMinutes,
       breakMinutes: calculateBreakMinutes(grossMinutes, rules),
@@ -245,6 +267,7 @@ export class TimeEntriesService {
     if (!employee || !employee.isActive) {
       throw new NotFoundException(`Employee ${user.id} not found`);
     }
+    assertWebTimeBookingAllowed(policy.isSolo, employee.allowWebTimeBooking);
     if (
       policy.isSolo
         ? !policy.dailyBlockEnabled || !policy.targetEnabled
@@ -427,8 +450,18 @@ export class TimeEntriesService {
             );
           const activeEmployee = await tx.employee.findUnique({
             where: { id: employee.id },
-            select: { isActive: true, allowDailyBlockBooking: true },
+            select: {
+              isActive: true,
+              allowWebTimeBooking: true,
+              allowDailyBlockBooking: true,
+            },
           });
+          if (activeEmployee?.isActive) {
+            assertWebTimeBookingAllowed(
+              policy.isSolo,
+              activeEmployee.allowWebTimeBooking,
+            );
+          }
           if (
             !activeEmployee?.isActive ||
             (!policy.isSolo && !activeEmployee.allowDailyBlockBooking)
@@ -529,9 +562,10 @@ export class TimeEntriesService {
 
   async clockIn(dto: ClockInDto, employeeId: string): Promise<TimeEntryDto> {
     this.assertLocationTuple(dto.latitude, dto.longitude, dto.accuracyMeters);
-    await this.assertActiveEmployee(employeeId);
+    const employee = await this.requireActiveEmployee(employeeId);
     let policy = await this.installation.policyFor(employeeId);
     if (policy.isSolo) await this.installation.requireOwner(employeeId);
+    assertWebTimeBookingAllowed(policy.isSolo, employee.allowWebTimeBooking);
     const target = await this.resolveBookingTarget(
       employeeId,
       dto.projectId ?? null,
@@ -539,7 +573,6 @@ export class TimeEntriesService {
       dto.activity ?? null,
       dto.billable,
     );
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
     let created: TimeEntry & {
       project: { code: string; name: string } | null;
       serviceOrder: { orderNo: string; title: string } | null;
@@ -549,14 +582,18 @@ export class TimeEntriesService {
         async (tx) => {
           await this.lockEmployee(tx, employeeId);
           await this.assertTransactionAccess(tx, employeeId, policy.isSolo);
-          await this.assertTargetStillBookable(tx, target);
           const activeEmployee = await tx.employee.findUnique({
             where: { id: employeeId },
-            select: { isActive: true },
+            select: { isActive: true, allowWebTimeBooking: true },
           });
           if (!activeEmployee?.isActive) {
             throw new ForbiddenException('Employee account is not active');
           }
+          assertWebTimeBookingAllowed(
+            policy.isSolo,
+            activeEmployee.allowWebTimeBooking,
+          );
+          await this.assertTargetStillBookable(tx, target);
           const bookingNow = new Date();
           policy = await this.installation.policyFor(employeeId, bookingNow);
           const today = localTodayAsUtcDate(bookingNow);
@@ -586,6 +623,14 @@ export class TimeEntriesService {
           }
           if (policy.isSolo)
             await this.assertNoOverlap(tx, employeeId, bookingNow, null);
+          const schedule = await this.schedules.resolveForEmployee(
+            employeeId,
+            tx,
+          );
+          const terminalCapture =
+            !policy.isSolo && schedule.terminalRules
+              ? createTerminalCapture(schedule.terminalRules, bookingNow, true)
+              : undefined;
           const row = await tx.timeEntry.create({
             data: {
               employeeId,
@@ -595,7 +640,9 @@ export class TimeEntriesService {
               breakRules: policy.isSolo
                 ? policy.breakRules
                 : schedule.breakRules,
-              captureGroupId: policy.isSolo ? randomUUID() : null,
+              captureGroupId:
+                policy.isSolo || terminalCapture ? randomUUID() : null,
+              terminalCapture,
               approvalMode: policy.isSolo ? 'Solo' : 'Team',
               status: 'Open',
               requiresApproval:
@@ -776,21 +823,26 @@ export class TimeEntriesService {
     dto: ClockOutDto = {},
   ): Promise<TimeEntryDto> {
     this.assertLocationTuple(dto.latitude, dto.longitude, dto.accuracyMeters);
-    await this.assertActiveEmployee(employeeId);
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
+    const employee = await this.requireActiveEmployee(employeeId);
     const policy = await this.installation.policyFor(employeeId);
     if (policy.isSolo) await this.installation.requireOwner(employeeId);
+    assertWebTimeBookingAllowed(policy.isSolo, employee.allowWebTimeBooking);
+    const schedule = await this.schedules.resolveForEmployee(employeeId);
     const updated = await this.prisma.$transaction(
       async (tx) => {
         await this.lockEmployee(tx, employeeId);
         await this.assertTransactionAccess(tx, employeeId, policy.isSolo);
         const activeEmployee = await tx.employee.findUnique({
           where: { id: employeeId },
-          select: { isActive: true },
+          select: { isActive: true, allowWebTimeBooking: true },
         });
         if (!activeEmployee?.isActive) {
           throw new ForbiddenException('Employee account is not active');
         }
+        assertWebTimeBookingAllowed(
+          policy.isSolo,
+          activeEmployee.allowWebTimeBooking,
+        );
         const bookingNow = new Date();
         const open = await tx.timeEntry.findFirst({
           where: { employeeId, clockOut: null, voidedAt: null },
@@ -823,6 +875,10 @@ export class TimeEntriesService {
           where: { id: open.id, clockOut: null },
           data: {
             clockOut: bookingNow,
+            terminalCapture: closeTerminalCapture(
+              open.terminalCapture,
+              bookingNow,
+            ),
             status: requires ? 'Pending' : 'Approved',
             requiresApproval: requires,
             frameApproverId: null,
@@ -1105,6 +1161,8 @@ export class TimeEntriesService {
             captureGroupId,
             approvalMode: entry.approvalMode,
             breakRules: parseBreakRules(entry.breakRules),
+            terminalCapture:
+              readTerminalCapture(entry.terminalCapture) ?? undefined,
             status: statusFor(secondRequires),
             requiresApproval: secondRequires,
             clockOutLatitude: entry.clockOutLatitude,
@@ -1311,6 +1369,8 @@ export class TimeEntriesService {
                       source: entry.source,
                       approvalMode: entry.approvalMode,
                       breakRules: parseBreakRules(entry.breakRules),
+                      terminalCapture:
+                        readTerminalCapture(entry.terminalCapture) ?? undefined,
                     },
                     include: ENTRY_INCLUDE,
                   });
@@ -1409,6 +1469,108 @@ export class TimeEntriesService {
       id: row.id,
       employeeId: user.id,
       clockIn: row.clockIn.toISOString(),
+    });
+    return (await this.withCaptureSummaries([row]))[0];
+  }
+
+  async reviewTerminalCapture(
+    id: string,
+    dto: ReviewTerminalCaptureDto,
+    user: JwtUser,
+  ): Promise<TimeEntryDto> {
+    if (!dto.startDecision && !dto.pauseEnd)
+      throw new BadRequestException('Select a terminal finding to resolve');
+    const entry = await this.findOrThrow(id);
+    const row = await this.prisma.$transaction(async (tx) => {
+      await this.lockEmployee(tx, entry.employeeId);
+      await assertProxyTarget(tx, user, entry.employeeId);
+      const current = await tx.timeEntry.findUniqueOrThrow({ where: { id } });
+      this.assertMutable(current, dto.revision);
+      let capture = readTerminalCapture(current.terminalCapture);
+      if (
+        !capture ||
+        !current.clockOut ||
+        !capture.originalClockOut ||
+        current.status === 'Rejected'
+      ) {
+        throw new ConflictException('A closed terminal capture is required');
+      }
+      const originalClockOut = new Date(capture.originalClockOut);
+
+      if (dto.startDecision) {
+        if (
+          capture.startFinding !== 'early' &&
+          capture.startFinding !== 'ambiguous'
+        ) {
+          throw new ConflictException('The start no longer requires review');
+        }
+        capture = {
+          ...capture,
+          assessedClockIn:
+            dto.startDecision === 'use-original'
+              ? capture.originalClockIn
+              : capture.assessedClockIn,
+          startFinding: null,
+        };
+      }
+      if (dto.pauseEnd) {
+        const pause = capture.pauses.at(-1);
+        if (!pause || pause.assessedEnd !== null)
+          throw new ConflictException('The pause no longer requires an end');
+        const end = new Date(dto.pauseEnd);
+        if (end <= new Date(pause.originalStart) || end > originalClockOut) {
+          throw new BadRequestException(
+            'Pause end must follow the start and be within the original shift',
+          );
+        }
+        capture = finishTerminalPause(capture, end, true);
+      }
+
+      const before = await this.auditSnapshot(tx, current);
+      const group = current.captureGroupId
+        ? await tx.timeEntry.findMany({
+            where: {
+              employeeId: current.employeeId,
+              captureGroupId: current.captureGroupId,
+              voidedAt: null,
+              status: { not: 'Rejected' },
+            },
+          })
+        : [current];
+      for (const part of group) {
+        await tx.timeEntry.update({
+          where: { id: part.id },
+          data: {
+            terminalCapture: capture,
+            revision: { increment: 1 },
+            ...(part.requiresApproval
+              ? {
+                  status: 'Pending',
+                  frameApproverId: null,
+                  frameApprovedRevision: null,
+                }
+              : {}),
+          },
+        });
+      }
+      const updated = await tx.timeEntry.findUniqueOrThrow({
+        where: { id },
+        include: ENTRY_INCLUDE,
+      });
+      await this.writeAudit(
+        tx,
+        updated,
+        user.id,
+        'TerminalCaptureReviewed',
+        before,
+        dto.reason.trim(),
+      );
+      return updated;
+    });
+    this.events.broadcast('time-entry:updated', {
+      id,
+      employeeId: row.employeeId,
+      clockOut: row.clockOut?.toISOString() ?? null,
     });
     return (await this.withCaptureSummaries([row]))[0];
   }
@@ -2068,6 +2230,7 @@ export class TimeEntriesService {
       frameApprovedRevision: entry.frameApprovedRevision,
       captureGroupId: entry.captureGroupId,
       breakRules: parseBreakRules(entry.breakRules),
+      terminalCapture: readTerminalCapture(entry.terminalCapture),
       voidedAt: entry.voidedAt?.toISOString() ?? null,
       bookingDate: entry.bookingDate?.toISOString() ?? null,
       summary: summary ? { ...summary } : null,
@@ -2135,14 +2298,15 @@ export class TimeEntriesService {
     };
   }
 
-  private async assertActiveEmployee(employeeId: string): Promise<void> {
+  private async requireActiveEmployee(employeeId: string) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      select: { isActive: true },
+      select: { isActive: true, allowWebTimeBooking: true },
     });
-    if (!employee || !employee.isActive) {
+    if (!employee?.isActive) {
       throw new ForbiddenException('Employee account is not active');
     }
+    return employee;
   }
 
   private assertLocationTuple(

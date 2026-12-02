@@ -19,6 +19,7 @@ import {
   api,
   type CoreTimeWindowDto,
   type BreakRuleDto,
+  type TerminalRulesDto,
   type WorkScheduleDto,
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
@@ -54,6 +55,8 @@ interface FormDraft {
   isDefault: boolean;
   workingDays: number;
   breakRules: BreakRuleDto[];
+  terminalRules?: TerminalRulesDto | null;
+  terminalStarts: string;
   cores: CoreDraft[];
 }
 
@@ -65,6 +68,7 @@ const EMPTY_DRAFT: FormDraft = {
   isDefault: false,
   workingDays: 31, // Mo–Fr
   breakRules: [],
+  terminalStarts: '',
   cores: [],
 };
 
@@ -77,6 +81,8 @@ function fromSchedule(s: WorkScheduleDto): FormDraft {
     isDefault: s.isDefault,
     workingDays: s.workingDays,
     breakRules: s.breakRules ?? [],
+    terminalRules: s.terminalRules ?? undefined,
+    terminalStarts: s.terminalRules?.startTimes.join(', ') ?? '',
     cores: s.coreTimes.map((c) => ({
       label: c.label ?? '',
       start: c.start,
@@ -84,6 +90,145 @@ function fromSchedule(s: WorkScheduleDto): FormDraft {
       weekdays: c.weekdays,
     })),
   };
+}
+
+const terminalDefaults: TerminalRulesDto = {
+  startTimes: [],
+  fixedBreaks: [],
+  earlyStartMinutes: 15,
+  breakStartToleranceMinutes: 3,
+  breakEndToleranceMinutes: 2,
+  shortBreakMinutes: 0,
+};
+
+const terminalMinuteFields = [
+  ['earlyStartMinutes', 'terminalBreaks.early', 60],
+  ['breakStartToleranceMinutes', 'terminalBreaks.startTolerance', 60],
+  ['breakEndToleranceMinutes', 'terminalBreaks.endTolerance', 60],
+  ['shortBreakMinutes', 'terminalBreaks.short', 180],
+] as const;
+
+const wallTime = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function terminalStartTimes(value: string) {
+  return value.split(/[\s,;]+/).filter(Boolean);
+}
+
+function validTerminalRules(rule: TerminalRulesDto, starts: string[]) {
+  return (
+    starts.length <= 24 &&
+    new Set(starts).size === starts.length &&
+    starts.every((time) => wallTime.test(time)) &&
+    rule.fixedBreaks.every(
+      ({ start, end }) =>
+        wallTime.test(start) && wallTime.test(end) && start < end,
+    ) &&
+    terminalMinuteFields.every(
+      ([key, , max]) =>
+        Number.isInteger(rule[key]) && rule[key] >= 0 && rule[key] <= max,
+    )
+  );
+}
+
+function TerminalRulesFields({
+  rule,
+  starts,
+  onRule,
+  onStarts,
+}: {
+  rule: TerminalRulesDto;
+  starts: string;
+  onRule: (rule: TerminalRulesDto) => void;
+  onStarts: (value: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="space-y-3">
+      <label className="grid gap-1 text-sm">
+        {t('terminalBreaks.starts')}
+        <Input
+          value={starts}
+          placeholder={t('terminalBreaks.startsHint')}
+          onChange={(e) => onStarts(e.target.value)}
+        />
+      </label>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {terminalMinuteFields.map(([key, label, max]) => (
+          <label key={key} className="grid gap-1 text-sm">
+            {t(label)}
+            <Input
+              type="number"
+              min={0}
+              max={max}
+              value={rule[key]}
+              onChange={(e) =>
+                onRule({ ...rule, [key]: Number(e.target.value) })
+              }
+            />
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">{t('terminalBreaks.fixed')}</p>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={rule.fixedBreaks.length >= 12}
+          onClick={() =>
+            onRule({
+              ...rule,
+              fixedBreaks: [
+                ...rule.fixedBreaks,
+                { start: '13:00', end: '13:30' },
+              ],
+            })
+          }
+        >
+          <Plus className="mr-1 h-4 w-4" /> {t('terminalBreaks.addFixed')}
+        </Button>
+      </div>
+      {rule.fixedBreaks.map((slot, index) => (
+        <div
+          key={index}
+          className="grid grid-cols-[1fr_1fr_auto] items-center gap-2"
+        >
+          {(['start', 'end'] as const).map((edge) => (
+            <Input
+              key={edge}
+              type="time"
+              aria-label={t(
+                edge === 'start'
+                  ? 'terminalBreaks.fixedStart'
+                  : 'terminalBreaks.fixedEnd',
+              )}
+              value={slot[edge]}
+              onChange={(e) =>
+                onRule({
+                  ...rule,
+                  fixedBreaks: rule.fixedBreaks.map((item, i) =>
+                    i === index ? { ...item, [edge]: e.target.value } : item,
+                  ),
+                })
+              }
+            />
+          ))}
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={t('terminalBreaks.removeFixed')}
+            onClick={() =>
+              onRule({
+                ...rule,
+                fixedBreaks: rule.fixedBreaks.filter((_, i) => i !== index),
+              })
+            }
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function weekdayLabel(mask: number, labels: string[]): string {
@@ -390,6 +535,16 @@ function ScheduleEditor({ state, onClose, onSaved }: ScheduleEditorProps) {
         isDefault: draft.isDefault,
         workingDays: draft.workingDays,
         breakRules: draft.breakRules,
+        ...(draft.terminalRules !== undefined
+          ? {
+              terminalRules: draft.terminalRules
+                ? {
+                    ...draft.terminalRules,
+                    startTimes: terminalStartTimes(draft.terminalStarts),
+                  }
+                : null,
+            }
+          : {}),
         coreTimes: draft.cores.map((c) => ({
           label: c.label.trim() || null,
           start: c.start,
@@ -448,6 +603,14 @@ function ScheduleEditor({ state, onClose, onSaved }: ScheduleEditorProps) {
     )
       return false;
     if (draft.breakRules.length > 50) return false;
+    if (
+      draft.terminalRules &&
+      !validTerminalRules(
+        draft.terminalRules,
+        terminalStartTimes(draft.terminalStarts),
+      )
+    )
+      return false;
     return draft.cores.every((c) => c.start < c.end && c.weekdays > 0);
   }, [draft]);
 
@@ -647,6 +810,34 @@ function ScheduleEditor({ state, onClose, onSaved }: ScheduleEditorProps) {
               </div>
             ))}
           </div>
+
+          <fieldset className="space-y-3 rounded-md border p-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.terminalRules)}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    terminalRules: e.target.checked ? terminalDefaults : null,
+                  })
+                }
+              />
+              {t('terminalBreaks.enabled')}
+            </label>
+            {draft.terminalRules && (
+              <TerminalRulesFields
+                rule={draft.terminalRules}
+                starts={draft.terminalStarts}
+                onRule={(terminalRules) =>
+                  setDraft({ ...draft, terminalRules })
+                }
+                onStarts={(terminalStarts) =>
+                  setDraft({ ...draft, terminalStarts })
+                }
+              />
+            )}
+          </fieldset>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between">

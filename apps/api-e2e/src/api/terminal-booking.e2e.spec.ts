@@ -111,6 +111,7 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
     return identified.body as {
       grant: string;
       action: 'clock-in' | 'clock-out';
+      pauseAction?: 'pause-start' | 'pause-end';
       requiresLocation: boolean;
     };
   }
@@ -126,6 +127,288 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
       .set('Authorization', `Bearer ${deviceToken}`)
       .send({ grant: token, ...(action ? { action } : {}), ...extra });
   }
+
+  async function configureTerminalRules(
+    f: Awaited<ReturnType<typeof fixture>>,
+  ) {
+    const input = {
+      name: 'Synthetic terminal schedule',
+      frameStart: '00:00',
+      frameEnd: '23:59',
+      coreTimes: [],
+      breakRules: [{ afterMinutes: 361, breakMinutes: 30 }],
+      terminalRules: {
+        startTimes: [],
+        fixedBreaks: [],
+        earlyStartMinutes: 15,
+        breakStartToleranceMinutes: 3,
+        breakEndToleranceMinutes: 2,
+        shortBreakMinutes: 15,
+      },
+    };
+    const plan = await ctx.http
+      .post('/api/work-schedules')
+      .set('Authorization', `Bearer ${f.hrToken}`)
+      .send(input)
+      .expect(201);
+    await ctx.http
+      .post(`/api/work-schedules/${plan.body.id}/assign`)
+      .set('Authorization', `Bearer ${f.hrToken}`)
+      .send({ employeeId: f.employee.id })
+      .expect(201);
+    return { id: plan.body.id as string, input };
+  }
+
+  it('records PIN and QR pause punches atomically and keeps the rules of the open shift', async () => {
+    const f = await fixture();
+    const secondTerminal = await terminal(f.hrToken);
+    const plan = await configureTerminalRules(f);
+    const employeeToken = await login(ctx.http, f.employee.email);
+    const entry = await book(
+      f.deviceToken,
+      (await grant(f)).grant,
+      'clock-in',
+    ).expect(201);
+    const firstGrant = await grant(f);
+    const staleGrant = await grant({ ...f, ...secondTerminal });
+    expect(firstGrant.pauseAction).toBe('pause-start');
+    expect(staleGrant.pauseAction).toBe('pause-start');
+    const outcomes = await Promise.all([
+      book(f.deviceToken, firstGrant.grant, 'pause-start'),
+      book(secondTerminal.deviceToken, staleGrant.grant, 'pause-start'),
+    ]);
+    expect(outcomes.map((result) => result.status).sort()).toEqual([201, 409]);
+    const won = outcomes[0].status === 201;
+    const retried = await book(
+      won ? f.deviceToken : secondTerminal.deviceToken,
+      won ? firstGrant.grant : staleGrant.grant,
+      'pause-start',
+    ).expect(201);
+    expect(retried.body).toEqual(outcomes[won ? 0 : 1].body);
+    expect((await grant(f)).pauseAction).toBe('pause-end');
+
+    await ctx.http
+      .put(`/api/work-schedules/${plan.id}`)
+      .set('Authorization', `Bearer ${f.hrToken}`)
+      .send({ ...plan.input, terminalRules: null })
+      .expect(200);
+    const kiosk = await ctx.http
+      .get('/api/terminals/kiosk')
+      .set('Authorization', `Bearer ${f.deviceToken}`)
+      .expect(200);
+    const running = await ctx.prisma.timeEntry.findFirstOrThrow({
+      where: { employeeId: f.employee.id, clockOut: null },
+    });
+    const ended = await ctx.http
+      .post('/api/terminals/scan')
+      .set('Authorization', `Bearer ${employeeToken}`)
+      .send({
+        qrPayload: kiosk.body.challenge.payload,
+        action: 'pause-end',
+        pauseEntryId: running.id,
+        pauseRevision: running.revision,
+      })
+      .expect(201);
+    expect(ended.body.entry.terminalCapture).toMatchObject({
+      originalClockIn: entry.body.bookedAt,
+      pauseAction: 'pause-start',
+      pauses: [
+        {
+          originalStart: retried.body.bookedAt,
+          originalEnd: expect.any(String),
+        },
+      ],
+    });
+
+    const pause = await book(
+      f.deviceToken,
+      (await grant(f)).grant,
+      'pause-start',
+    ).expect(201);
+    const departed = await book(
+      f.deviceToken,
+      (await grant(f)).grant,
+      'clock-out',
+    ).expect(201);
+    const times = await ctx.http
+      .get('/api/timeentries')
+      .query({ employeeId: f.employee.id })
+      .set('Authorization', `Bearer ${employeeToken}`)
+      .expect(200);
+    expect(times.body[0].terminalCapture).toMatchObject({
+      originalClockOut: departed.body.bookedAt,
+      pauseAction: null,
+      pauses: [
+        expect.any(Object),
+        { originalStart: pause.body.bookedAt, originalEnd: null },
+      ],
+    });
+    expect(await ctx.prisma.terminalChallengeRedemption.count()).toBe(5);
+  });
+
+  it('lets the assigned manager review early time and complete an open pause without changing the punches', async () => {
+    const f = await fixture();
+    const manager = await seedEmployee(ctx.prisma, {
+      personalNo: 'BOOK-MANAGER',
+      firstName: 'Mara',
+      lastName: 'Manager',
+      email: 'manager@pin-booking.test',
+      role: 'Manager',
+    });
+    const otherManager = await seedEmployee(ctx.prisma, {
+      personalNo: 'OTHER-MANAGER',
+      firstName: 'Olli',
+      lastName: 'Manager',
+      email: 'other-manager@pin-booking.test',
+      role: 'Manager',
+    });
+    await ctx.prisma.employee.update({
+      where: { id: f.employee.id },
+      data: { managerId: manager.id },
+    });
+    const clockIn = new Date(2026, 10, 25, 6, 40);
+    const clockOut = new Date(2026, 10, 25, 15, 47);
+    const pauseStart = new Date(2026, 10, 25, 13, 0);
+    const pauseEnd = new Date(2026, 10, 25, 13, 30);
+    const capture = {
+      rules: {
+        startTimes: ['07:00'],
+        fixedBreaks: [{ start: '13:00', end: '13:30' }],
+        earlyStartMinutes: 15,
+        breakStartToleranceMinutes: 3,
+        breakEndToleranceMinutes: 2,
+        shortBreakMinutes: 15,
+      },
+      originalClockIn: clockIn.toISOString(),
+      originalClockOut: clockOut.toISOString(),
+      assessedClockIn: new Date(2026, 10, 25, 7, 0).toISOString(),
+      startFinding: 'early',
+      pauses: [
+        {
+          originalStart: pauseStart.toISOString(),
+          originalEnd: null,
+          correctedEnd: null,
+          assessedStart: pauseStart.toISOString(),
+          assessedEnd: null,
+          kind: 'actual',
+          outsideTolerance: false,
+        },
+      ],
+    };
+    const entry = await ctx.prisma.timeEntry.create({
+      data: {
+        employeeId: f.employee.id,
+        clockIn,
+        clockOut,
+        status: 'Approved',
+        source: 'Terminal',
+        terminalCapture: capture,
+      },
+    });
+    const payload = {
+      revision: entry.revision,
+      reason: 'Verified against the synthetic shift log',
+      startDecision: 'use-original',
+      pauseEnd: pauseEnd.toISOString(),
+    };
+    const endpoint = `/api/timeentries/${entry.id}/terminal-review`;
+    await ctx.http
+      .patch(endpoint)
+      .set(
+        'Authorization',
+        `Bearer ${await login(ctx.http, otherManager.email)}`,
+      )
+      .send(payload)
+      .expect(403);
+    const managerToken = await login(ctx.http, manager.email);
+    const reviewed = await ctx.http
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send(payload)
+      .expect(200);
+    expect(reviewed.body.terminalCapture).toMatchObject({
+      originalClockIn: clockIn.toISOString(),
+      originalClockOut: clockOut.toISOString(),
+      assessedClockIn: clockIn.toISOString(),
+      startFinding: null,
+      pauses: [
+        {
+          originalStart: pauseStart.toISOString(),
+          originalEnd: null,
+          correctedEnd: pauseEnd.toISOString(),
+        },
+      ],
+    });
+    await ctx.http
+      .patch(endpoint)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send(payload)
+      .expect(409);
+    expect(
+      await ctx.prisma.timeEntryAudit.findFirstOrThrow({
+        where: { timeEntryId: entry.id, action: 'TerminalCaptureReviewed' },
+      }),
+    ).toMatchObject({ actorId: manager.id, reason: payload.reason });
+  });
+
+  it.each(['PIN', 'QR'] as const)(
+    '%s closes an open web entry after terminal-only booking is enabled and can open the next shift',
+    async (method) => {
+      const f = await fixture();
+      const token = await login(ctx.http, f.employee.email);
+      const auth = `Bearer ${token}`;
+      const webEntry = await ctx.http
+        .post('/api/timeentries/clock-in')
+        .set('Authorization', auth)
+        .send({})
+        .expect(201);
+      await ctx.http
+        .put(`/api/employees/${f.employee.id}`)
+        .set('Authorization', `Bearer ${f.hrToken}`)
+        .send({ allowWebTimeBooking: false })
+        .expect(200);
+
+      async function punch(action: 'clock-in' | 'clock-out') {
+        if (method === 'PIN') {
+          const identified = await grant(f);
+          expect(identified.action).toBe(action);
+          await book(f.deviceToken, identified.grant, action).expect(201);
+        } else {
+          const kiosk = await ctx.http
+            .get('/api/terminals/kiosk')
+            .set('Authorization', `Bearer ${f.deviceToken}`)
+            .expect(200);
+          await ctx.http
+            .post('/api/terminals/scan')
+            .set('Authorization', auth)
+            .send({ qrPayload: kiosk.body.challenge.payload, action })
+            .expect(201);
+        }
+      }
+
+      await punch('clock-out');
+      const rows = await ctx.prisma.timeEntry.findMany({
+        where: { employeeId: f.employee.id },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        id: webEntry.body.id,
+        source: 'Pwa',
+        clockIn: new Date(webEntry.body.clockIn as string),
+        clockOut: expect.any(Date),
+        clockOutTerminalId: f.terminalId,
+      });
+
+      await punch('clock-in');
+      const next = await ctx.prisma.timeEntry.findFirstOrThrow({
+        where: { employeeId: f.employee.id, clockOut: null },
+      });
+      expect(next).toMatchObject({
+        source: 'Terminal',
+        terminalId: f.terminalId,
+      });
+    },
+  );
 
   it('requires an explicit action, rejects a status mismatch, and commits one minimal confirmation', async () => {
     const f = await fixture();

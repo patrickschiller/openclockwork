@@ -128,8 +128,12 @@ model Employee {
   holidayDates                  String[]                      @default([])
   /// User-facing dark/light mode preference. "System" follows the OS setting.
   themePreference               ThemePreference               @default(System)
+  /// Allows an employee to record attendance directly in the web app in Team mode.
+  allowWebTimeBooking           Boolean                       @default(true)
   /// Allows an employee to create one self-approved fixed-duration block per working day.
   allowDailyBlockBooking        Boolean                       @default(false)
+  terminalExactStart            Boolean                       @default(false)
+  terminalScheduledStart        String?                       @db.VarChar(5)
   isActive                      Boolean                       @default(true)
   managerId                     String?                       @db.Uuid
   manager                       Employee?                     @relation("ManagerToReports", fields: [managerId], references: [id], onDelete: SetNull)
@@ -183,6 +187,7 @@ model WorkSchedule {
   workingDays Int                    @default(31)
   /// Configurable total automatic deductions at inclusive attendance thresholds.
   breakRules  Json                   @default("[]")
+  terminalRules Json?
   coreTimes   WorkScheduleCoreTime[]
   employees   Employee[]
   createdAt   DateTime               @default(now())
@@ -225,6 +230,8 @@ model TimeEntry {
   correctionRequests                Request[]                     @relation("CorrectionTarget")
   /// Policy snapshot captured at booking; later schedule changes do not rewrite history.
   breakRules                        Json                          @default("[]")
+  /// Original punches and the terminal policy snapshot for this capture.
+  terminalCapture                   Json?
   latitude                          Decimal?                      @db.Decimal(9, 6)
   longitude                         Decimal?                      @db.Decimal(9, 6)
   accuracyMeters                    Decimal?                      @db.Decimal(7, 2)
@@ -358,7 +365,7 @@ model TerminalChallengeRedemption {
   employee    Employee          @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   timeEntryId String            @db.Uuid
   timeEntry   TimeEntry         @relation(fields: [timeEntryId], references: [id], onDelete: Restrict)
-  action      String            @db.VarChar(9)
+  action      String            @db.VarChar(16)
   createdAt   DateTime          @default(now())
 
   @@unique([challengeId, employeeId])
@@ -681,7 +688,9 @@ model TerminalBookingGrant {
   authConfigVersion Int
   expiresAt         DateTime
   consumedAt        DateTime?
-  action            String?  @db.VarChar(9)
+  pauseEntryId      String?  @db.Uuid
+  pauseRevision     Int?
+  action            String?  @db.VarChar(16)
   timeEntryId       String?  @db.Uuid
   bookedAt          DateTime?
   createdAt         DateTime @default(now())
@@ -698,7 +707,7 @@ model TerminalAuditEvent {
   event            String   @db.VarChar(60)
   result           String   @db.VarChar(60)
   method           String?  @db.VarChar(8)
-  action           String?  @db.VarChar(9)
+  action           String?  @db.VarChar(16)
   employeeId       String?  @db.Uuid
   actorId          String?  @db.Uuid
   terminalId       String?  @db.Uuid

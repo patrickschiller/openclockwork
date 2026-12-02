@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import QrScanner from 'qr-scanner';
 import {
   AlertCircle,
@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { api, ApiError, type TerminalBookingAction } from '../api/client';
 import type { TerminalBookingPayload } from '../api/client';
 import { useI18n } from '../app/i18n';
+import { useCurrentUser } from '../app/auth';
 import { useOnline } from '../app/use-online';
 
 type ScanPhase =
@@ -73,6 +74,7 @@ const TERMINAL_ERROR_KEYS: Record<string, string> = {
 
 export function TerminalScanPage() {
   const { t } = useI18n();
+  const user = useCurrentUser();
   const online = useOnline();
   const queryClient = useQueryClient();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -82,6 +84,16 @@ export function TerminalScanPage() {
   const [phase, setPhase] = useState<ScanPhase>('idle');
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<TerminalBookingAction | null>(null);
+  const activeEntries = useQuery({
+    queryKey: ['time-entries', user.id],
+    queryFn: () => api.timeEntries(user.id),
+    enabled: online,
+  });
+  const active = activeEntries.data?.find(
+    (entry) => !entry.clockOut && !entry.voidedAt,
+  );
+  const pauseAction = active?.terminalCapture?.pauseAction;
+  const pauseSelected = action === 'pause-start' || action === 'pause-end';
 
   const stopScanner = () => {
     scannerRef.current?.stop();
@@ -149,6 +161,19 @@ export function TerminalScanPage() {
       if (!online) throw new Error(t('terminalScan.offlineDescription'));
       const locationHint = qrHintsLocationRequired(qrPayload);
       let payload: TerminalBookingPayload = { qrPayload, action };
+      if (pauseSelected) {
+        if (
+          !active ||
+          pauseAction !== action ||
+          typeof active.revision !== 'number'
+        )
+          throw new Error(t('terminalScan.errorActionMismatch'));
+        payload = {
+          ...payload,
+          pauseEntryId: active.id,
+          pauseRevision: active.revision,
+        };
+      }
       if (locationHint) {
         setPhase('locating');
         payload = {
@@ -180,19 +205,29 @@ export function TerminalScanPage() {
         await api.bookAtTerminal(payload);
       }
       setSuccess(action);
+      if (pauseSelected) setAction('clock-out');
       setPhase('idle');
       void queryClient.invalidateQueries({ queryKey: ['time-entries'] });
       void queryClient.invalidateQueries({ queryKey: ['account'] });
     } catch (scanError) {
       setError(explainError(scanError));
       setPhase('idle');
+      if (pauseSelected)
+        void queryClient.invalidateQueries({
+          queryKey: ['time-entries', user.id],
+        });
     } finally {
       handlingResult.current = false;
     }
   };
 
   const startScanner = async () => {
-    if (!videoRef.current || !online) return;
+    if (
+      !videoRef.current ||
+      !online ||
+      (pauseSelected && action !== pauseAction)
+    )
+      return;
     reset();
     setPhase('starting-camera');
     try {
@@ -259,7 +294,9 @@ export function TerminalScanPage() {
           <AlertDescription>
             {success === 'clock-in'
               ? t('terminalScan.clockInSuccess')
-              : t('terminalScan.clockOutSuccess')}
+              : success === 'clock-out'
+                ? t('terminalScan.clockOutSuccess')
+                : t(`terminalBreaks.success.${success}`)}
           </AlertDescription>
         </Alert>
       )}
@@ -300,6 +337,22 @@ export function TerminalScanPage() {
             >
               <LogOut className="h-5 w-5" /> {t('booking.clockOut')}
             </Button>
+            {pauseAction && (
+              <Button
+                type="button"
+                size="lg"
+                className="col-span-2"
+                variant={action === pauseAction ? 'default' : 'outline'}
+                disabled={phase !== 'idle'}
+                aria-pressed={action === pauseAction}
+                onClick={() => {
+                  setAction(pauseAction);
+                  setSuccess(null);
+                }}
+              >
+                {t(`terminalBreaks.action.${pauseAction}`)}
+              </Button>
+            )}
           </div>
 
           <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-slate-950">
@@ -338,7 +391,9 @@ export function TerminalScanPage() {
             <Button
               className="w-full"
               size="lg"
-              disabled={!online || pending}
+              disabled={
+                !online || pending || (pauseSelected && action !== pauseAction)
+              }
               onClick={() => void startScanner()}
             >
               <Camera className="h-5 w-5" />

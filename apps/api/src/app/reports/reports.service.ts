@@ -6,7 +6,12 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma, type TimeEntry } from '@prisma/client';
 import { InstallationService } from '../installation/installation.service';
-import { calculateCaptureSummaries } from '../time-entries/capture-summary';
+import {
+  calculateCaptureSummaries,
+  terminalBreakEvidence,
+  terminalSummaryForRange,
+} from '../time-entries/capture-summary';
+import { toTerminalCaptureDto } from '../time-entries/time-entries.dto';
 import {
   type WorkingTimeReportEmployeeDto,
   type WorkingTimeReportRowDto,
@@ -440,8 +445,10 @@ export class ReportsService {
         const rows = entries.flatMap((entry) => {
           const summary = summaries.get(entry.id);
           if (!entry.clockOut || !summary) return [];
-          const grossMinutes =
-            (entry.clockOut.getTime() - entry.clockIn.getTime()) / 60_000;
+          const grossMinutes = entry.terminalCapture
+            ? summary.grossMinutes
+            : (entry.clockOut.getTime() - entry.clockIn.getTime()) / 60_000;
+          const evidence = terminalBreakEvidence(entry);
           return [
             {
               id: entry.id,
@@ -454,6 +461,7 @@ export class ReportsService {
               grossMinutes,
               breakMinutes: summary.breakMinutes,
               netMinutes: grossMinutes - summary.breakMinutes,
+              ...(evidence ? { terminalBreakEvidence: evidence } : {}),
             },
           ];
         });
@@ -570,6 +578,7 @@ export class ReportsService {
       if (!entry.clockOut || !summary) continue;
       const duration = entry.clockOut.getTime() - entry.clockIn.getTime();
       if (duration <= 0) continue;
+      const terminalCapture = toTerminalCaptureDto(entry);
       const clippedEnd = Math.min(
         entry.clockOut.getTime(),
         toExclusive.getTime(),
@@ -587,8 +596,16 @@ export class ReportsService {
         const ratio = (rowEnd - cursor.getTime()) / duration;
         // Keep exact timestamp minutes, including historical ungrouped entries,
         // while taking captured break deductions from the complete group.
-        const grossMinutes = (rowEnd - cursor.getTime()) / 60_000;
-        const breakMinutes = summary.breakMinutes * ratio;
+        const terminalSummary = terminalSummaryForRange(
+          entry,
+          summary,
+          +cursor,
+          rowEnd,
+        );
+        const grossMinutes =
+          terminalSummary?.grossMinutes ?? (rowEnd - cursor.getTime()) / 60_000;
+        const breakMinutes =
+          terminalSummary?.breakMinutes ?? summary.breakMinutes * ratio;
         rows.push({
           id: entry.id,
           employeeId: entry.employeeId,
@@ -597,6 +614,12 @@ export class ReportsService {
           clockIn: cursor.toISOString(),
           clockOut: new Date(rowEnd).toISOString(),
           status: entry.status,
+          ...(terminalCapture
+            ? {
+                terminalCapture,
+                terminalRevision: entry.revision,
+              }
+            : {}),
           ...(includeLocations
             ? {
                 // Synthetic midnight/period edges are not physical clock
@@ -687,6 +710,11 @@ export class ReportsService {
     status: Prisma.TimeEntryWhereInput['status'],
     tx: Prisma.TransactionClient,
   ) {
+    const terminalGroups = entries.flatMap((entry) =>
+      entry.terminalCapture && entry.captureGroupId
+        ? [entry.captureGroupId]
+        : [],
+    );
     const groupIds = [
       ...new Set(
         entries.flatMap((entry) =>
@@ -702,7 +730,17 @@ export class ReportsService {
               in: [...new Set(entries.map((entry) => entry.employeeId))],
             },
             voidedAt: null,
-            status,
+            ...(terminalGroups.length
+              ? {
+                  OR: [
+                    {
+                      captureGroupId: { in: terminalGroups },
+                      status: { not: 'Rejected' },
+                    },
+                    { captureGroupId: { notIn: terminalGroups }, status },
+                  ],
+                }
+              : { status }),
             clockOut: { not: null },
           },
         })

@@ -10,6 +10,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -17,6 +18,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import type { Terminal, TerminalDevice } from '@prisma/client';
+import { TERMINAL_BOOKING_ACTIONS, type TerminalBookingAction } from 'shared';
 import { TimeEntryDto } from '../time-entries/time-entries.dto';
 
 const MAX_LOGO_DATA_URL_LENGTH = 85_000;
@@ -314,10 +316,31 @@ export class ScanTerminalDto {
   @MaxLength(256)
   qrPayload!: string;
 
-  @ApiPropertyOptional({ enum: ['clock-in', 'clock-out'] })
+  @ApiPropertyOptional({ enum: TERMINAL_BOOKING_ACTIONS })
   @IsOptional()
-  @IsIn(['clock-in', 'clock-out'])
-  action?: 'clock-in' | 'clock-out';
+  @IsIn(TERMINAL_BOOKING_ACTIONS)
+  action?: TerminalBookingAction;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf(
+    (dto: ScanTerminalDto, value) =>
+      value !== undefined ||
+      dto.action === 'pause-start' ||
+      dto.action === 'pause-end',
+  )
+  @IsUUID()
+  pauseEntryId?: string;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @ValidateIf(
+    (dto: ScanTerminalDto, value) =>
+      value !== undefined ||
+      dto.action === 'pause-start' ||
+      dto.action === 'pause-end',
+  )
+  @IsInt()
+  @Min(0)
+  pauseRevision?: number;
 
   @ApiPropertyOptional({ type: Number, minimum: -90, maximum: 90 })
   @IsOptional()
@@ -349,8 +372,8 @@ export class ScanTerminalDto {
 }
 
 export class ScanTerminalResultDto {
-  @ApiProperty({ enum: ['clock-in', 'clock-out'] })
-  action!: 'clock-in' | 'clock-out';
+  @ApiProperty({ enum: TERMINAL_BOOKING_ACTIONS })
+  action!: TerminalBookingAction;
 
   @ApiProperty({ type: TimeEntryDto })
   entry!: TimeEntryDto;

@@ -41,6 +41,41 @@ it('creates schedules with no mandatory automatic break policy', async () => {
   );
 });
 
+it('saves explicitly enabled terminal rules with fixed and short break settings', async () => {
+  renderWithProviders(<AdminSchedulesPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Neuer Plan' }));
+  fireEvent.change(screen.getByLabelText('Name'), {
+    target: { value: 'Terminal schedule' },
+  });
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: 'Pausen am Terminal stempeln' }),
+  );
+  fireEvent.change(screen.getByLabelText('Sollstarts'), {
+    target: { value: '07:00, 09:30' },
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Pausenfenster hinzufügen' }),
+  );
+  fireEvent.change(screen.getByLabelText('Kurzpause in Minuten (0 = aus)'), {
+    target: { value: '15' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  await waitFor(() =>
+    expect(createWorkSchedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        terminalRules: {
+          startTimes: ['07:00', '09:30'],
+          fixedBreaks: [{ start: '13:00', end: '13:30' }],
+          earlyStartMinutes: 15,
+          breakStartToleranceMinutes: 3,
+          breakEndToleranceMinutes: 2,
+          shortBreakMinutes: 15,
+        },
+      }),
+    ),
+  );
+});
+
 it('preserves existing break rules when editing and allows adding a contract-specific rule', async () => {
   workSchedules.mockResolvedValue([
     {

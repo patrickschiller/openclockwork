@@ -3,13 +3,21 @@ import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
 import type { WorkingTimeReportRowDto } from './reports.dto';
 
+type WorkingTimePdfRow = WorkingTimeReportRowDto & {
+  terminalBreakEvidence?: {
+    recordedMinutes: number;
+    correctedMinutes: number;
+    incomplete: boolean;
+  };
+};
+
 export interface WorkingTimePdfEmployee {
   id: string;
   personalNo: string;
   firstName: string;
   lastName: string;
   openEntryCount: number;
-  rows: WorkingTimeReportRowDto[];
+  rows: WorkingTimePdfRow[];
 }
 
 export interface WorkingTimePdfInput {
@@ -47,7 +55,11 @@ const labels = {
     intervalNote:
       'Zuordnung nach dem lokalen Tag des Beginns. Intervalle über Mitternacht bleiben vollständig erhalten; sie werden nicht an den Zeitraumgrenzen gekürzt. Abgelehnte und stornierte Buchungen sind ausgeschlossen.',
     breakNote:
-      'Pausenabzüge werden automatisch nach den konfigurierten Regeln berechnet; sie belegen keine tatsächlichen Pausenzeiten. Dauerangaben in h:mm:ss, auf Sekunden gerundet. Pausenabzug = angezeigte Brutto- minus Nettozeit; Summen aus den gerundeten Werten.',
+      'Der Pausenabzug enthält bewertete Pausen oder den konfigurierten automatischen Abzug. Die Kennzeichnungen zeigen tatsächlich gestempelte und nachgetragene Minuten. Brutto und Netto können bei einer Terminalregel vom erfassten Intervall abweichen. Dauerangaben sind auf Sekunden gerundet.',
+    recordedBreak: 'Pause gestempelt',
+    correctedBreak: 'Pause ergänzt',
+    incompleteBreak: 'Pausenende fehlt',
+    automaticBreak: 'Automatischer Abzug',
     pending: 'Ausstehend (vorläufig)',
     open: 'Offen (vorläufig)',
     approved: 'Genehmigt',
@@ -79,7 +91,11 @@ const labels = {
     intervalNote:
       'Assigned by the local start day. Overnight intervals remain complete and are not clipped at the period boundaries. Rejected and voided entries are excluded.',
     breakNote:
-      'Break deductions are calculated automatically from the configured rules; they do not document actual break times. Durations use h:mm:ss, rounded to seconds. Break deduction = displayed gross minus net; totals sum these rounded values.',
+      'Break deductions include assessed breaks or the configured automatic deduction. The labels show recorded and subsequently corrected durations. Gross and net can differ from the recorded interval under a terminal rule. Durations are rounded to seconds.',
+    recordedBreak: 'Break recorded',
+    correctedBreak: 'Break corrected',
+    incompleteBreak: 'Missing break end',
+    automaticBreak: 'Automatic deduction',
     pending: 'Pending (provisional)',
     open: 'Open (provisional)',
     approved: 'Approved',
@@ -354,10 +370,6 @@ export async function renderWorkingTimePdf(
       const lastOfDay = rows[index + 1]?.date !== row.date;
       const finalTotalsHeight =
         index === rows.length - 1 ? TOTAL_HEIGHT + 6 : 0;
-      ensureSpace(
-        ROW_HEIGHT + (lastOfDay ? TOTAL_HEIGHT : 0) + finalTotalsHeight,
-        employee,
-      );
       const start = localTimestamp(new Date(row.clockIn), input.timeZone);
       const end = localTimestamp(new Date(row.clockOut), input.timeZone);
       const status =
@@ -366,12 +378,32 @@ export async function renderWorkingTimePdf(
           : row.status === 'Pending'
             ? text.pending
             : text.open;
+      const evidence = row.terminalBreakEvidence;
+      const details: string[] = [status];
+      if (evidence) {
+        if (evidence.recordedMinutes > 0)
+          details.push(
+            `${text.recordedBreak} ${duration(seconds(evidence.recordedMinutes))}`,
+          );
+        if (evidence.correctedMinutes > 0)
+          details.push(
+            `${text.correctedBreak} ${duration(seconds(evidence.correctedMinutes))}`,
+          );
+        if (evidence.incomplete) details.push(text.incompleteBreak);
+      } else if (row.breakMinutes > 0) {
+        details.push(text.automaticBreak);
+      }
+      const rowHeight = Math.max(ROW_HEIGHT, 9 + details.length * 12);
+      ensureSpace(
+        rowHeight + (lastOfDay ? TOTAL_HEIGHT : 0) + finalTotalsHeight,
+        employee,
+      );
       const values = [
         calendarDate(row.date, input.locale),
         `${calendarDate(start[0], input.locale)}\n${start[1]}`,
         `${calendarDate(end[0], input.locale)}\n${end[1]}`,
         ...rowAmounts(row).map(duration),
-        status,
+        details.join('\n'),
       ];
       let x = MARGIN;
       values.forEach((value, columnIndex) => {
@@ -387,7 +419,7 @@ export async function renderWorkingTimePdf(
           });
         x += column.width;
       });
-      y += ROW_HEIGHT;
+      y += rowHeight;
       doc
         .moveTo(MARGIN, y)
         .lineTo(MARGIN + contentWidth, y)

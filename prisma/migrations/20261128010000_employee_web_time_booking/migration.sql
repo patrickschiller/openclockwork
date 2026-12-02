@@ -1,0 +1,1 @@
+ALTER TABLE "Employee" ADD COLUMN "allowWebTimeBooking" BOOLEAN NOT NULL DEFAULT true;

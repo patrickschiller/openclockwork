@@ -88,8 +88,9 @@ switch succeeds.
    against representative contractual cases before operational use.
 5. **Create projects and orders.** Set planned hours, assign eligible employees,
    and add service orders when required for allocation.
-6. **Configure optional terminals.** Pair a device and set geofencing only if
-   it is needed and justified. Direct PWA booking does not require a terminal.
+6. **Configure terminals as needed.** Pair a device and enable QR or PIN before
+   restricting an employee to terminal booking. Set geofencing only if it is
+   needed and justified.
 7. **Run a pilot.** Test bookings, requests, manager/HR decisions, reports,
    backups, restore, and the chosen mobile devices with non-sensitive data.
 
@@ -108,22 +109,36 @@ cosmetic preference.
 
 ## Employee workday
 
-An employee can clock in/out in the PWA, optionally select GPS and an assigned
-active project, and add a customer-facing activity description. Active service
-orders become the required booking level for projects that use them. Employees
-can review completed entries, adjust their allocation, split work, and use the
-supported retroactive-range assignment workflow.
+With direct web time booking enabled, an employee can clock in and out in the
+PWA, optionally select GPS and an assigned active project, and add a
+customer-facing activity description. Active service orders become the required
+booking level for projects that use them. Employees can review completed
+entries, adjust their allocation, split work, and use the supported
+retroactive-range assignment workflow.
+
+In **Employees**, an HR administrator can set **Allow direct web time booking**
+when creating or editing a record. The setting is enabled by default for new
+and existing employees. Turn it off to require an authorised QR or PIN
+terminal for clock-in and clock-out. In the browser and the installed PWA,
+the **Booking** page then links to **Terminal**. The server applies the
+current setting on every direct web booking request, including requests from
+employees who are already signed in. A terminal clock-out can close a shift
+started in the web app before the change and preserves the original clock-in.
 
 The dashboard shows the employee's current booking, time and leave accounts,
 open requests, and applicable core-time information. Calendar and absence views
 cover vacation, home office, special leave, sickness, training, and flextime.
 Half-day leave and live balance previews help the employee review a request
-before submitting it.
+before submitting it. The dashboard, booking history, and leave and time
+requests remain available with terminal-only booking. Project allocation for
+recorded work, approved corrections, and authorised proxy bookings retain
+their usual rules.
 
-If HR explicitly enables direct daily-target booking for an employee, the
-employee can create a completed daily-target block instead of a live timer.
-Schedule, date, holiday, absence, overlap, frame, and break checks still apply;
-this shortcut is not permission to bypass those rules.
+An employee can create a completed daily-target block when both
+**Allow direct web time booking** and **Allow direct daily-block booking**
+are enabled. Terminal-only booking disables direct daily blocks. Re-enabling
+web time booking restores access according to the saved daily-block setting.
+Schedule, date, holiday, absence, overlap, frame, and break checks still apply.
 
 The PWA is online-first. Confirm server responses before treating a booking or
 request as saved. An offline device is not a second independent time clock, and

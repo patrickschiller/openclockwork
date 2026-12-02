@@ -25,7 +25,7 @@ Nur abgeschlossene Buchungen gehen in die Summen ein. Abgelehnte und stornierte 
 
 Der PDF-Nachweis wählt Buchungen anhand ihres lokalen Startdatums aus. Die Tabelle unter **Arbeitszeiten**, der CSV-Export und der Soll/Ist-Vergleich berücksichtigen die Zeitanteile im gewählten Zeitraum und teilen Buchungen an Mitternacht. Bei Buchungen über eine Zeitraumgrenze können daher unterschiedliche Summen entstehen.
 
-Die Pausenwerte bilden regelbasierte Abzüge aus den gespeicherten Regel-Snapshots ab. Automatische Abzüge belegen nicht, dass Pausen tatsächlich genommen wurden; tatsächliche Pausenlagen werden nicht dokumentiert. Der Arbeitgeber muss die zutreffende Erfassung und die Einhaltung der Pausenregeln sicherstellen. Im PDF werden Brutto und Netto auf Sekunden gerundet und der angezeigte Pausenabzug als Differenz daraus gebildet. Tages- und Zeitraumssummen addieren diese angezeigten Werte.
+Die Spalte Pausenabzug zeigt die bewertete Dauer. Bei Terminalpausen gibt der Nachweis zusätzlich die gestempelte Dauer sowie gegebenenfalls ein nachgetragenes oder fehlendes Ende an. Buchungen ohne Pausenstempel verwenden den für die Buchung gespeicherten automatischen Abzug, der im Nachweis als solcher gekennzeichnet ist. Die bewertete Zeit kann bei einer aktiven Terminalregel von den angezeigten Zeitpunkten abweichen. Im PDF werden Brutto und Netto auf Sekunden gerundet und der angezeigte Pausenabzug als Differenz daraus gebildet. Tages- und Zeitraumssummen addieren diese angezeigten Werte.
 
 ## Berechtigung und Grenzen
 

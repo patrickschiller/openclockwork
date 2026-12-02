@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
+import { TerminalCaptureDto } from '../time-entries/time-entries.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -118,6 +119,12 @@ export class WorkingTimeReportRowDto {
 
   @ApiPropertyOptional({ type: WorkingTimeReportLocationDto, nullable: true })
   clockOutLocation?: WorkingTimeReportLocationDto | null;
+
+  @ApiPropertyOptional({ type: TerminalCaptureDto })
+  terminalCapture?: TerminalCaptureDto;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  terminalRevision?: number;
 }
 
 export class WorkingTimeReportTotalsDto {

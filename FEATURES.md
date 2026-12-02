@@ -410,14 +410,6 @@ in this release.
 - Nx targets for lint, type-check, build, unit, integration, E2E, and browser
   tests
 
-## Voluntary support
-
-The complete application and tablet terminal are Apache-2.0 software. A
-one-time optional support prompt may appear to HR after the first terminal
-activation; dismissing it never changes functionality. `SUPPORT_URL` can point
-to another trusted HTTPS page or be empty. No payment state, entitlement, or
-installation identity is sent back to OpenClockwork.
-
 ## Explore the project
 
 - [Main README and installation guide](README.md)

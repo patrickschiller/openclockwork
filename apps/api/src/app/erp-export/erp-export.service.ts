@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { summarize, parseBreakRules } from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { loadCaptureSummaries } from '../time-entries/capture-summary';
 
 export interface ErpTimeEntryDto {
   id: string;
@@ -32,6 +33,7 @@ export class ErpExportService {
     const where: Prisma.TimeEntryWhereInput = {
       status: 'Approved',
       clockOut: { not: null },
+      voidedAt: null,
     };
     if (from || to) {
       where.clockIn = {};
@@ -49,21 +51,24 @@ export class ErpExportService {
       skip,
       take,
     });
+    const terminalSummaries = await loadCaptureSummaries(
+      this.prisma,
+      rows.filter((entry) => entry.terminalCapture),
+    );
     return rows
       .filter((r) => r.clockOut !== null)
       .map((r) => {
-        const summary = summarize(
-          r.clockIn,
-          r.clockOut,
-          parseBreakRules(r.breakRules),
-        );
+        const netMinutes = r.terminalCapture
+          ? (terminalSummaries.get(r.id)?.netMinutes ?? 0)
+          : summarize(r.clockIn, r.clockOut, parseBreakRules(r.breakRules))
+              .netMinutes;
         return {
           id: r.id,
           employeeId: r.employeeId,
           personalNo: r.employee.personalNo,
           clockIn: r.clockIn.toISOString(),
           clockOut: (r.clockOut as Date).toISOString(),
-          netMinutes: summary.netMinutes,
+          netMinutes,
           projectCode: r.project?.code ?? null,
           projectName: r.project?.name ?? null,
           orderNo: r.serviceOrder?.orderNo ?? null,

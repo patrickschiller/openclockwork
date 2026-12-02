@@ -4,20 +4,23 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type {
-  TimeModel,
-  WorkSchedule,
-  WorkScheduleCoreTime,
+import {
+  Prisma,
+  type TimeModel,
+  type WorkSchedule,
+  type WorkScheduleCoreTime,
 } from '@prisma/client';
 import {
   DEFAULT_FRAME,
   WEEKDAYS_MON_TO_FRI,
   holidayProviderForCalendar,
   parseBreakRules,
+  parseTerminalRules,
   type BreakRule,
   type CoreTimeWindow,
   type FrameTimeRule,
   type HolidayProvider,
+  type TerminalRules,
 } from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -38,6 +41,9 @@ export interface ResolvedSchedule {
   holidayProvider: HolidayProvider;
   holidayCalendar: string;
   breakRules: BreakRule[];
+  terminalRules: TerminalRules | null;
+  terminalExactStart: boolean;
+  terminalScheduledStart: string | null;
 }
 
 function parseHm(value: string): { hour: number; minute: number } {
@@ -94,6 +100,7 @@ export class WorkSchedulesService {
 
   async create(dto: UpsertWorkScheduleDto): Promise<WorkScheduleResponse> {
     assertValidScheduleTimes(dto);
+    const terminalRules = terminalRuleInput(dto);
     return this.prisma.$transaction(async (tx) => {
       if (dto.isDefault) {
         await tx.workSchedule.updateMany({
@@ -114,6 +121,7 @@ export class WorkSchedulesService {
               dto.breakRules === undefined
                 ? undefined
                 : parseBreakRules(dto.breakRules),
+            terminalRules,
             coreTimes: {
               create: dto.coreTimes.map((c) => ({
                 label: c.label ?? null,
@@ -143,6 +151,7 @@ export class WorkSchedulesService {
   ): Promise<WorkScheduleResponse> {
     await this.findOrThrow(id);
     assertValidScheduleTimes(dto);
+    const terminalRules = terminalRuleInput(dto);
     return this.prisma.$transaction(async (tx) => {
       if (dto.isDefault) {
         await tx.workSchedule.updateMany({
@@ -165,6 +174,7 @@ export class WorkSchedulesService {
               dto.breakRules === undefined
                 ? undefined
                 : parseBreakRules(dto.breakRules),
+            terminalRules,
             coreTimes: {
               create: dto.coreTimes.map((c) => ({
                 label: c.label ?? null,
@@ -253,8 +263,12 @@ export class WorkSchedulesService {
    * 2. The schedule with isDefault = true — fallback
    * 3. Built-in DEFAULT_FRAME with no core windows — final fallback
    */
-  async resolveForEmployee(employeeId: string): Promise<ResolvedSchedule> {
-    const employee = await this.prisma.employee.findUnique({
+  async resolveForEmployee(
+    employeeId: string,
+    db: Pick<Prisma.TransactionClient, 'employee' | 'workSchedule'> = this
+      .prisma,
+  ): Promise<ResolvedSchedule> {
+    const employee = await db.employee.findUnique({
       where: { id: employeeId },
       include: {
         workSchedule: { include: { coreTimes: { orderBy: { start: 'asc' } } } },
@@ -270,7 +284,7 @@ export class WorkSchedulesService {
 
     const schedule = employee.workSchedule
       ? employee.workSchedule
-      : await this.prisma.workSchedule.findFirst({
+      : await db.workSchedule.findFirst({
           where: { isDefault: true },
           include: { coreTimes: { orderBy: { start: 'asc' } } },
         });
@@ -284,6 +298,9 @@ export class WorkSchedulesService {
         holidayProvider,
         holidayCalendar,
         breakRules: [],
+        terminalRules: null,
+        terminalExactStart: employee.terminalExactStart,
+        terminalScheduledStart: employee.terminalScheduledStart,
       };
     }
     return {
@@ -295,6 +312,9 @@ export class WorkSchedulesService {
       holidayProvider,
       holidayCalendar,
       breakRules: parseBreakRules(schedule.breakRules),
+      terminalRules: parseTerminalRules(schedule.terminalRules),
+      terminalExactStart: employee.terminalExactStart,
+      terminalScheduledStart: employee.terminalScheduledStart,
     };
   }
 
@@ -305,6 +325,15 @@ export class WorkSchedulesService {
     });
     if (!row) throw new NotFoundException(`WorkSchedule ${id} not found`);
     return row;
+  }
+}
+
+function terminalRuleInput(dto: UpsertWorkScheduleDto) {
+  if (dto.terminalRules === undefined) return undefined;
+  try {
+    return parseTerminalRules(dto.terminalRules) ?? Prisma.DbNull;
+  } catch (err) {
+    throw new BadRequestException((err as Error).message);
   }
 }
 

@@ -422,7 +422,11 @@ describe('Solo working-time actions', () => {
   });
 
   it('serializes duplicate switches and requires timer identity and revision on stop', async () => {
-    const { auth } = await fixture([]);
+    const { auth, owner } = await fixture([]);
+    await ctx.prisma.employee.update({
+      where: { id: owner.id },
+      data: { allowWebTimeBooking: false },
+    });
     const started = await ctx.http
       .post('/api/timeentries/clock-in')
       .set('Authorization', auth)
@@ -552,8 +556,12 @@ describe('Solo working-time actions', () => {
     expect(later.body.summary.breakMinutes).toBe(30);
   });
 
-  it('uses personal target settings for daily blocks without requiring the Team employee feature', async () => {
-    const { auth, policy } = await fixture([]);
+  it('uses personal target settings for daily blocks while the Team booking options are disabled', async () => {
+    const { auth, owner, policy } = await fixture([]);
+    await ctx.prisma.employee.update({
+      where: { id: owner.id },
+      data: { allowWebTimeBooking: false },
+    });
     await ctx.prisma.soloPolicy.update({
       where: { id: policy.id },
       data: {

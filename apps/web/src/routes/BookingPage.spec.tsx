@@ -1,7 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { ApiError } from '../api/client';
 import { renderWithProviders } from '../test-utils';
 
+const employeeMock = vi.fn();
 const timeEntriesMock = vi.fn().mockResolvedValue([]);
 const timeEntryApprovalsMock = vi.fn().mockResolvedValue([]);
 const approvalHistoryMock = vi.fn().mockResolvedValue([]);
@@ -15,8 +17,10 @@ const splitTimeEntryMock = vi.fn();
 const bookProjectRangeMock = vi.fn();
 const violationsMock = vi.fn().mockResolvedValue([]);
 
-vi.mock('../api/client', () => ({
+vi.mock('../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/client')>()),
   api: {
+    employee: (...args: unknown[]) => employeeMock(...args),
     timeEntries: (...args: unknown[]) => timeEntriesMock(...args),
     timeEntryApprovals: (...args: unknown[]) => timeEntryApprovalsMock(...args),
     timeEntryApprovalHistory: (...args: unknown[]) =>
@@ -93,6 +97,7 @@ const PROJECTS = [
 
 describe('BookingPage', () => {
   beforeEach(() => {
+    employeeMock.mockReset().mockResolvedValue({ allowWebTimeBooking: true });
     timeEntriesMock.mockClear().mockResolvedValue([]);
     timeEntryApprovalsMock.mockClear().mockResolvedValue([]);
     approvalHistoryMock.mockClear().mockResolvedValue([]);
@@ -196,6 +201,69 @@ describe('BookingPage', () => {
     expect(kommen?.hasAttribute('disabled')).toBe(true);
     expect(gehen?.hasAttribute('disabled')).toBe(true);
   });
+
+  it('shows the terminal link and keeps booking history available with direct booking disabled', async () => {
+    employeeMock.mockResolvedValue({ allowWebTimeBooking: false });
+    timeEntriesMock.mockResolvedValue([
+      entryFixture({ source: 'Terminal', activity: 'Abnahme vorbereitet' }),
+    ]);
+    const { BookingPage } = await import('./BookingPage');
+    renderWithProviders(<BookingPage />);
+
+    expect(await screen.findByText('Zeitbuchung am Terminal')).toBeDefined();
+    expect(
+      screen.getByRole('link', { name: 'Terminal' }).getAttribute('href'),
+    ).toBe('/terminal');
+    expect(screen.queryByRole('button', { name: 'Kommen' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Gehen' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Tagesblock buchen' }),
+    ).toBeNull();
+    expect(await screen.findByText('Abnahme vorbereitet')).toBeDefined();
+  });
+
+  it.each([
+    {
+      action: 'Kommen',
+      entries: [],
+      status: 'Nicht eingestempelt',
+      request: clockInMock,
+    },
+    {
+      action: 'Gehen',
+      entries: [
+        entryFixture({ clockOut: null, status: 'Open', summary: null }),
+      ],
+      status: 'Eingestempelt',
+      request: clockOutMock,
+    },
+  ])(
+    'rolls back $action and reloads the setting if HR requires terminal booking during the session',
+    async ({ action, entries, status, request }) => {
+      timeEntriesMock.mockResolvedValue(entries);
+      request.mockRejectedValueOnce(
+        new ApiError(
+          403,
+          'Web time booking is disabled',
+          'WEB_TIME_BOOKING_DISABLED',
+        ),
+      );
+      const { BookingPage } = await import('./BookingPage');
+      renderWithProviders(<BookingPage />);
+      const actionButton = await screen.findByRole('button', { name: action });
+      await waitFor(() =>
+        expect(actionButton.hasAttribute('disabled')).toBe(false),
+      );
+
+      employeeMock.mockResolvedValue({ allowWebTimeBooking: false });
+      fireEvent.click(actionButton);
+
+      expect(await screen.findByText('Zeitbuchung am Terminal')).toBeDefined();
+      expect(screen.getByText(status, { exact: true })).toBeDefined();
+      expect(screen.queryByRole('button', { name: action })).toBeNull();
+      await waitFor(() => expect(employeeMock).toHaveBeenCalledTimes(2));
+    },
+  );
 
   it('sends project, service order, and activity with clock-in', async () => {
     bookableProjectsMock.mockResolvedValue(PROJECTS);
@@ -308,6 +376,40 @@ describe('BookingPage', () => {
         activity: null,
       });
     });
+  });
+
+  it('closes the daily-block dialog and shows the terminal hint after a booking setting change', async () => {
+    dailyBlockOptionMock.mockResolvedValue({
+      enabled: true,
+      dailyNetMinutes: 480,
+      grossMinutes: 510,
+      breakMinutes: 30,
+      workdayCount: 5,
+    });
+    createDailyBlockMock.mockRejectedValueOnce(
+      new ApiError(
+        403,
+        'Web time booking is disabled',
+        'WEB_TIME_BOOKING_DISABLED',
+      ),
+    );
+    const { BookingPage } = await import('./BookingPage');
+    renderWithProviders(<BookingPage />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Tagesblock buchen' }),
+    );
+    employeeMock.mockResolvedValue({ allowWebTimeBooking: false });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Block verbindlich buchen' }),
+    );
+
+    expect(await screen.findByText('Zeitbuchung am Terminal')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Tagesblock buchen' }),
+    ).toBeNull();
+    await waitFor(() => expect(employeeMock).toHaveBeenCalledTimes(2));
   });
 
   it('shows an existing-entry conflict in German', async () => {
