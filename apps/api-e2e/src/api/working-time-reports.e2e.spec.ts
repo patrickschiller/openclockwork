@@ -418,6 +418,127 @@ describe('Project-independent working-time reports', () => {
     }
   });
 
+  it('uses the same assessed minutes after a split and preserves original pause durations for the PDF', async () => {
+    const { hr, report } = await fixture();
+    await ctx.prisma.workSchedule.create({
+      data: {
+        name: 'Early frame for synthetic terminal entries',
+        frameStart: '06:00',
+        frameEnd: '23:59',
+        employees: { connect: { id: report.id } },
+      },
+    });
+    const hrToken = await login(ctx.http, hr.email);
+    const employeeToken = await login(ctx.http, report.email);
+    const accountPath = `/api/accounts/${report.id}`;
+    const before = await ctx.http
+      .get(accountPath)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .expect(200);
+    const day = new Date();
+    const at = (hour: number, minute: number) =>
+      new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute);
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    const clockIn = at(6, 48);
+    const clockOut = at(15, 47);
+    const { id } = await ctx.prisma.timeEntry.create({
+      data: {
+        clockIn,
+        clockOut,
+        employeeId: report.id,
+        status: 'Approved',
+        source: 'Terminal',
+        captureGroupId: randomUUID(),
+        breakRules: [{ afterMinutes: 361, breakMinutes: 30 }],
+        terminalCapture: {
+          rules: {
+            startTimes: ['07:00'],
+            fixedBreaks: [],
+            earlyStartMinutes: 15,
+            breakStartToleranceMinutes: 3,
+            breakEndToleranceMinutes: 2,
+            shortBreakMinutes: 15,
+          },
+          originalClockIn: clockIn.toISOString(),
+          originalClockOut: clockOut.toISOString(),
+          assessedClockIn: at(7, 0).toISOString(),
+          startFinding: null,
+          pauses: [
+            {
+              originalStart: at(14, 42).toISOString(),
+              originalEnd: at(14, 55).toISOString(),
+              correctedEnd: null,
+              assessedStart: at(14, 42).toISOString(),
+              assessedEnd: at(14, 57).toISOString(),
+              kind: 'short',
+              outsideTolerance: false,
+            },
+          ],
+        },
+      },
+    });
+    await ctx.http
+      .post(`/api/timeentries/${id}/split`)
+      .set('Authorization', `Bearer ${employeeToken}`)
+      .send({ at: at(14, 50).toISOString() })
+      .expect(201);
+
+    const range = `from=${date}&to=${date}&employeeId=${report.id}`;
+    const result = await ctx.http
+      .get(`/api/reports/working-times?${range}`)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .expect(200);
+    expect(result.body.totals).toEqual({
+      grossMinutes: 527,
+      breakMinutes: 15,
+      netMinutes: 512,
+    });
+    expect(
+      result.body.rows.map((row: { breakMinutes: number }) => row.breakMinutes),
+    ).toEqual([8, 7]);
+    const exported = await ctx.http
+      .get('/api/erp/timeentries')
+      .set('X-Api-Key', 'e2e-erp-key')
+      .expect(200);
+    expect(
+      exported.body.reduce(
+        (sum: number, row: { netMinutes: number }) => sum + row.netMinutes,
+        0,
+      ),
+    ).toBe(512);
+    const after = await ctx.http
+      .get(accountPath)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .expect(200);
+    expect(after.body.overtimeMinutes - before.body.overtimeMinutes).toBe(512);
+
+    const render = jest.mocked(renderWorkingTimePdf);
+    render.mockClear();
+    await ctx.http
+      .get(`/api/reports/working-times.pdf?${range}`)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .expect(200)
+      .expect('Content-Type', 'application/pdf');
+    expect(render.mock.calls[0][0].employees[0].rows).toEqual([
+      expect.objectContaining({
+        breakMinutes: 8,
+        terminalBreakEvidence: {
+          recordedMinutes: 8,
+          correctedMinutes: 0,
+          incomplete: false,
+        },
+      }),
+      expect.objectContaining({
+        breakMinutes: 7,
+        terminalBreakEvidence: {
+          recordedMinutes: 5,
+          correctedMinutes: 0,
+          incomplete: false,
+        },
+      }),
+    ]);
+  });
+
   it('exports complete PDF bookings by start day and clips only the period report', async () => {
     const { hr, manager, report, foreign } = await fixture();
     const token = await login(ctx.http, hr.email);

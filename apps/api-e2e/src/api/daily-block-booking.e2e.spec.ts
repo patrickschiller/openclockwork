@@ -157,6 +157,55 @@ describe('TimeEntries — direct daily-block booking', () => {
       .expect(400);
   });
 
+  it('suppresses direct daily blocks during terminal-only booking and restores their previous option', async () => {
+    const { employee, token } = await fixture();
+    const hr = await seedEmployee(ctx.prisma, {
+      personalNo: 'HR-BLOCK',
+      firstName: 'Hannah',
+      lastName: 'Administrator',
+      email: 'hr-block@test.local',
+      role: 'HRAdmin',
+    });
+    const hrToken = await login(ctx.http, hr.email);
+    const date = localDateValue(recentWeekday([1, 2, 3, 4]));
+
+    const disabled = await ctx.http
+      .put(`/api/employees/${employee.id}`)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .send({ allowWebTimeBooking: false })
+      .expect(200);
+    expect(disabled.body.allowDailyBlockBooking).toBe(true);
+
+    const unavailable = await ctx.http
+      .get('/api/timeentries/daily-block/option')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(unavailable.body.enabled).toBe(false);
+    const denied = await ctx.http
+      .post('/api/timeentries/daily-block')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ date, start: '08:00' })
+      .expect(403);
+    expect(denied.body.code).toBe('WEB_TIME_BOOKING_DISABLED');
+    expect(await ctx.prisma.timeEntry.count()).toBe(0);
+
+    await ctx.http
+      .put(`/api/employees/${employee.id}`)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .send({ allowWebTimeBooking: true })
+      .expect(200);
+    const available = await ctx.http
+      .get('/api/timeentries/daily-block/option')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(available.body.enabled).toBe(true);
+    await ctx.http
+      .post('/api/timeentries/daily-block')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ date, start: '08:00' })
+      .expect(201);
+  });
+
   it('rejects a day that already contains tracked time', async () => {
     const { employee, token } = await fixture();
     const day = recentWeekday([1, 2, 3, 4]);

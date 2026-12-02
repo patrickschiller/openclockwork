@@ -5,7 +5,11 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Prisma, type Request, type TimeEntry } from '@prisma/client';
-import { parseBreakRules, requiresSpecialApproval } from 'shared';
+import {
+  parseBreakRules,
+  readTerminalCapture,
+  requiresSpecialApproval,
+} from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
 import { calculateCaptureSummaries } from '../time-entries/capture-summary';
@@ -89,6 +93,7 @@ export class TimeAdjustmentsService {
       : [entry];
     const summaries = calculateCaptureSummaries(group);
     const summary = summaries.get(entry.id);
+    const capture = readTerminalCapture(entry.terminalCapture);
     const captureSummary = [...summaries.values()].reduce(
       (sum, item) => ({
         grossMinutes: sum.grossMinutes + item.grossMinutes,
@@ -110,6 +115,7 @@ export class TimeAdjustmentsService {
       note: entry.note,
       billable: entry.billable,
       breakRules: parseBreakRules(entry.breakRules),
+      ...(capture ? { terminalCapture: capture } : {}),
       captureGroupId: entry.captureGroupId,
       approvalMode: entry.approvalMode,
       requiresApproval: entry.requiresApproval,
@@ -239,6 +245,28 @@ export class TimeAdjustmentsService {
         where: { id: request.targetTimeEntryId },
       });
       before = await this.snapshot(tx, target);
+      const capture = readTerminalCapture(target.terminalCapture);
+      const earlierSegment =
+        capture && target.captureGroupId && +target.clockIn !== +request.from
+          ? await tx.timeEntry.findFirst({
+              where: {
+                employeeId: target.employeeId,
+                captureGroupId: target.captureGroupId,
+                clockIn: { lt: target.clockIn },
+                voidedAt: null,
+                status: { not: 'Rejected' },
+              },
+              select: { id: true },
+            })
+          : null;
+      const correctedCapture =
+        capture && !earlierSegment && +target.clockIn !== +request.from
+          ? {
+              ...capture,
+              assessedClockIn: request.from.toISOString(),
+              startFinding: null,
+            }
+          : undefined;
       const changed = await tx.timeEntry.updateMany({
         where: {
           id: target.id,
@@ -251,6 +279,7 @@ export class TimeAdjustmentsService {
         data: {
           clockIn: request.from,
           clockOut: request.to,
+          terminalCapture: correctedCapture,
           revision: { increment: 1 },
           status: 'Approved',
           requiresApproval,
@@ -263,6 +292,32 @@ export class TimeAdjustmentsService {
         throw new ConflictException(
           'Correction target changed before application',
         );
+      if (correctedCapture && target.captureGroupId) {
+        const siblings = {
+          employeeId: target.employeeId,
+          captureGroupId: target.captureGroupId,
+          id: { not: target.id },
+          voidedAt: null,
+          status: { not: 'Rejected' as const },
+        };
+        const data = {
+          terminalCapture: correctedCapture,
+          revision: { increment: 1 },
+        };
+        await tx.timeEntry.updateMany({
+          where: { ...siblings, requiresApproval: false },
+          data,
+        });
+        await tx.timeEntry.updateMany({
+          where: { ...siblings, requiresApproval: true },
+          data: {
+            ...data,
+            status: 'Pending',
+            frameApproverId: null,
+            frameApprovedRevision: null,
+          },
+        });
+      }
       row = await tx.timeEntry.findUniqueOrThrow({ where: { id: target.id } });
     } else {
       const schedule = await this.schedules.resolveForEmployee(

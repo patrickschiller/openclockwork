@@ -16,7 +16,12 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { WorkSchedule, WorkScheduleCoreTime } from '@prisma/client';
-import { parseBreakRules, type BreakRule } from 'shared';
+import {
+  parseBreakRules,
+  parseTerminalRules,
+  type BreakRule,
+  type TerminalRules,
+} from 'shared';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const HHMM_PATTERN = '^([01]\\d|2[0-3]):[0-5]\\d$';
@@ -70,6 +75,62 @@ export class BreakRuleDto implements BreakRule {
   breakMinutes!: number;
 }
 
+export class FixedTerminalBreakDto {
+  @ApiProperty({ pattern: HHMM_PATTERN, example: '13:00' })
+  @Matches(HHMM)
+  start!: string;
+
+  @ApiProperty({ pattern: HHMM_PATTERN, example: '13:30' })
+  @Matches(HHMM)
+  end!: string;
+}
+
+export class TerminalRulesDto implements TerminalRules {
+  @ApiProperty({
+    type: [String],
+    example: ['07:00', '08:00', '09:00', '09:30'],
+  })
+  @IsArray()
+  @ArrayMaxSize(24)
+  @Matches(HHMM, { each: true })
+  startTimes!: string[];
+
+  @ApiProperty({ type: [FixedTerminalBreakDto] })
+  @IsArray()
+  @ArrayMaxSize(12)
+  @ValidateNested({ each: true })
+  @Type(() => FixedTerminalBreakDto)
+  fixedBreaks!: FixedTerminalBreakDto[];
+
+  @ApiProperty({ minimum: 0, maximum: 60 })
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  earlyStartMinutes!: number;
+
+  @ApiProperty({ minimum: 0, maximum: 60 })
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  breakStartToleranceMinutes!: number;
+
+  @ApiProperty({ minimum: 0, maximum: 60 })
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  breakEndToleranceMinutes!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    maximum: 180,
+    description: '0 disables short-break rounding.',
+  })
+  @IsInt()
+  @Min(0)
+  @Max(180)
+  shortBreakMinutes!: number;
+}
+
 export class UpsertWorkScheduleDto {
   @ApiProperty({ maxLength: 120 })
   @IsString()
@@ -121,6 +182,17 @@ export class UpsertWorkScheduleDto {
   @Type(() => BreakRuleDto)
   breakRules?: BreakRuleDto[];
 
+  @ApiPropertyOptional({
+    type: TerminalRulesDto,
+    nullable: true,
+    description:
+      'Null disables terminal breaks. Omission preserves the rule on update.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TerminalRulesDto)
+  terminalRules?: TerminalRulesDto | null;
+
   @ApiProperty({ type: [CoreTimeWindowDto] })
   @IsArray()
   @ValidateNested({ each: true })
@@ -152,26 +224,44 @@ export class BulkAssignDto {
   overrideExisting?: boolean;
 }
 
-export interface CoreTimeWindowResponse {
-  id: string;
-  label: string | null;
-  start: string;
-  end: string;
-  weekdays: number;
+export class CoreTimeWindowResponse {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+  @ApiProperty({ type: String, nullable: true })
+  label!: string | null;
+  @ApiProperty({ pattern: HHMM_PATTERN })
+  start!: string;
+  @ApiProperty({ pattern: HHMM_PATTERN })
+  end!: string;
+  @ApiProperty({ minimum: 0, maximum: 127 })
+  weekdays!: number;
 }
 
-export interface WorkScheduleResponse {
-  id: string;
-  name: string;
-  description: string | null;
-  frameStart: string;
-  frameEnd: string;
-  isDefault: boolean;
-  workingDays: number;
-  breakRules: BreakRule[];
-  coreTimes: CoreTimeWindowResponse[];
-  employeeCount: number;
-  updatedAt: string;
+export class WorkScheduleResponse {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+  @ApiProperty()
+  name!: string;
+  @ApiProperty({ type: String, nullable: true })
+  description!: string | null;
+  @ApiProperty({ pattern: HHMM_PATTERN })
+  frameStart!: string;
+  @ApiProperty({ pattern: HHMM_PATTERN })
+  frameEnd!: string;
+  @ApiProperty()
+  isDefault!: boolean;
+  @ApiProperty({ minimum: 0, maximum: 127 })
+  workingDays!: number;
+  @ApiProperty({ type: [BreakRuleDto] })
+  breakRules!: BreakRule[];
+  @ApiProperty({ type: TerminalRulesDto, nullable: true })
+  terminalRules!: TerminalRules | null;
+  @ApiProperty({ type: [CoreTimeWindowResponse] })
+  coreTimes!: CoreTimeWindowResponse[];
+  @ApiProperty({ minimum: 0 })
+  employeeCount!: number;
+  @ApiProperty({ format: 'date-time' })
+  updatedAt!: string;
 }
 
 export function toScheduleResponse(
@@ -187,6 +277,7 @@ export function toScheduleResponse(
     isDefault: schedule.isDefault,
     workingDays: schedule.workingDays,
     breakRules: parseBreakRules(schedule.breakRules),
+    terminalRules: parseTerminalRules(schedule.terminalRules),
     coreTimes: schedule.coreTimes.map((c) => ({
       id: c.id,
       label: c.label,

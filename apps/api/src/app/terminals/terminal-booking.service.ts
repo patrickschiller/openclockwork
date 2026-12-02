@@ -9,7 +9,17 @@ import type {
   TerminalChallenge,
   TimeEntry,
 } from '@prisma/client';
-import { requiresSpecialApproval } from 'shared';
+import { randomUUID } from 'node:crypto';
+import {
+  availableTerminalPause,
+  closeTerminalCapture,
+  createTerminalCapture,
+  finishTerminalPause,
+  openTerminalPause,
+  readTerminalCapture,
+  requiresSpecialApproval,
+  type TerminalBookingAction,
+} from 'shared';
 import type { WorkSchedulesService } from '../work-schedules/work-schedules.service';
 
 export type TerminalPosition = {
@@ -32,18 +42,28 @@ export async function bookTerminalTime(
   bookingNow: Date,
   schedule: Awaited<ReturnType<WorkSchedulesService['resolveForEmployee']>>,
   position: TerminalPosition,
-  expectedAction?: 'clock-in' | 'clock-out',
+  expectedAction?: TerminalBookingAction,
+  expectedPause?: { id: string | null; revision: number | null },
 ) {
   const open = await tx.timeEntry.findFirst({
     where: { employeeId, clockOut: null, voidedAt: null },
     orderBy: { clockIn: 'desc' },
   });
-  const action = open ? 'clock-out' : 'clock-in';
-  if (expectedAction && expectedAction !== action) {
+  const defaultAction = open ? 'clock-out' : 'clock-in';
+  const action = expectedAction ?? defaultAction;
+  const isPause = action === 'pause-start' || action === 'pause-end';
+  if (
+    isPause
+      ? !open ||
+        action !== availableTerminalPause(open.terminalCapture) ||
+        expectedPause?.id !== open.id ||
+        expectedPause.revision !== open.revision
+      : action !== defaultAction
+  ) {
     throw new ConflictException({
       code: 'TERMINAL_ACTION_MISMATCH',
-      message: `Current employee state requires ${action}`,
-      action,
+      message: 'The current employee state no longer permits this action',
+      action: defaultAction,
     });
   }
 
@@ -60,6 +80,14 @@ export async function bookTerminalTime(
     if (dailyBlock) {
       throw new ConflictException('Today already has a daily-block booking');
     }
+    const capture = schedule.terminalRules
+      ? createTerminalCapture(
+          schedule.terminalRules,
+          bookingNow,
+          schedule.terminalExactStart,
+          schedule.terminalScheduledStart,
+        )
+      : undefined;
     booked = await tx.timeEntry.create({
       data: {
         employeeId,
@@ -67,6 +95,8 @@ export async function bookTerminalTime(
         source: 'Terminal',
         approvalMode: 'Team',
         breakRules: schedule.breakRules,
+        captureGroupId: capture ? randomUUID() : null,
+        terminalCapture: capture,
         status: 'Open',
         requiresApproval: requiresSpecialApproval(
           bookingNow,
@@ -88,6 +118,29 @@ export async function bookTerminalTime(
       },
       include: ENTRY_INCLUDE,
     });
+  } else if (isPause && open) {
+    const capture = readTerminalCapture(open.terminalCapture);
+    if (!capture) throw new ConflictException('Pausable time entry required');
+    const previousPause = capture.pauses.at(-1);
+    const previousStamp = new Date(
+      previousPause?.originalEnd ??
+        previousPause?.originalStart ??
+        capture.originalClockIn,
+    );
+    if (bookingNow <= previousStamp) {
+      throw new ConflictException('The punch must follow the previous stamp');
+    }
+    booked = await tx.timeEntry.update({
+      where: { id: open.id, clockOut: null, revision: open.revision },
+      data: {
+        terminalCapture:
+          action === 'pause-start'
+            ? openTerminalPause(capture, bookingNow)
+            : finishTerminalPause(capture, bookingNow),
+        revision: { increment: 1 },
+      },
+      include: ENTRY_INCLUDE,
+    });
   } else {
     if (!open) throw new ConflictException('No open entry to close');
     if (bookingNow <= open.clockIn) {
@@ -102,6 +155,7 @@ export async function bookTerminalTime(
       where: { id: open.id, clockOut: null },
       data: {
         clockOut: bookingNow,
+        terminalCapture: closeTerminalCapture(open.terminalCapture, bookingNow),
         revision: { increment: 1 },
         status: requires ? 'Pending' : 'Approved',
         requiresApproval: requires,
@@ -141,7 +195,7 @@ export async function bookTerminalTime(
       action,
     },
   });
-  return { entry: booked, action: action as 'clock-in' | 'clock-out' };
+  return { entry: booked, action };
 }
 
 function localTodayAsUtcDate(now = new Date()): Date {

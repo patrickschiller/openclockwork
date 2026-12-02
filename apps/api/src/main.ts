@@ -38,7 +38,7 @@ async function bootstrap() {
       .setDescription(
         'Self-hostable working-time tracker — REST + WebSocket surface.',
       )
-      .setVersion('2.2.1')
+      .setVersion('2.3.0-beta.1')
       .addBearerAuth()
       .build();
     const document = SwaggerModule.createDocument(app, swaggerConfig);

@@ -172,6 +172,90 @@ describe('Personal employee data read access', () => {
     }
   }
 
+  it('keeps web time booking enabled by default and lets HR configure individual employees', async () => {
+    const hrToken = await login(ctx.http, fixture.hr.email);
+    const employeeToken = await login(ctx.http, fixture.employee.email);
+    const managerToken = await login(ctx.http, fixture.manager.email);
+    const employeeUrl = `/api/employees/${fixture.employee.id}`;
+
+    const profile = await ctx.http
+      .get(employeeUrl)
+      .set('Authorization', `Bearer ${employeeToken}`)
+      .expect(200);
+    expect(profile.body.allowWebTimeBooking).toBe(true);
+
+    const createPayload = {
+      personalNo: 'ACCESS-NEW-1',
+      firstName: 'First',
+      lastName: 'Synthetic',
+      email: 'access.new.1@test.local',
+      password: 'test1234',
+      role: 'Employee',
+      timeModel: 'Vollzeit',
+      weeklyHours: 40,
+      annualLeaveDays: 25,
+      startDate: '2025-01-01',
+    };
+    const created = await ctx.http
+      .post('/api/employees')
+      .set('Authorization', `Bearer ${hrToken}`)
+      .send(createPayload)
+      .expect(201);
+    expect(created.body.allowWebTimeBooking).toBe(true);
+
+    const restricted = await ctx.http
+      .post('/api/employees')
+      .set('Authorization', `Bearer ${hrToken}`)
+      .send({
+        ...createPayload,
+        personalNo: 'ACCESS-NEW-2',
+        email: 'access.new.2@test.local',
+        allowWebTimeBooking: false,
+      })
+      .expect(201);
+    expect(restricted.body.allowWebTimeBooking).toBe(false);
+
+    for (const value of [null, 'false', 0]) {
+      await ctx.http
+        .put(employeeUrl)
+        .set('Authorization', `Bearer ${hrToken}`)
+        .send({ allowWebTimeBooking: value })
+        .expect(400);
+    }
+    const updated = await ctx.http
+      .put(employeeUrl)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .send({ allowWebTimeBooking: false })
+      .expect(200);
+    expect(updated.body.allowWebTimeBooking).toBe(false);
+
+    for (const token of [employeeToken, managerToken]) {
+      await ctx.http
+        .put(employeeUrl)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ allowWebTimeBooking: true })
+        .expect(403);
+    }
+    await ctx.http
+      .put(employeeUrl)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .send({ firstName: 'Emilia' })
+      .expect(200);
+    const current = await ctx.http
+      .get(employeeUrl)
+      .set('Authorization', `Bearer ${employeeToken}`)
+      .expect(200);
+    expect(current.body).toMatchObject({
+      firstName: 'Emilia',
+      allowWebTimeBooking: false,
+    });
+    const other = await ctx.http
+      .get(`/api/employees/${fixture.foreign.id}`)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .expect(200);
+    expect(other.body.allowWebTimeBooking).toBe(true);
+  });
+
   it.each([
     'list',
     'directory',

@@ -6,6 +6,7 @@ import {
   IsDateString,
   IsBoolean,
   IsInt,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -18,7 +19,17 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { TimeEntry } from '@prisma/client';
-import { summarize, parseBreakRules, type TimeSummary } from 'shared';
+import {
+  availableTerminalPause,
+  parseBreakRules,
+  readTerminalCapture,
+  summarize,
+  type TerminalPause,
+  type TerminalPauseAction,
+  type TerminalStartFinding,
+  type TimeSummary,
+} from 'shared';
+import { calculateCaptureSummaries } from './capture-summary';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -372,6 +383,52 @@ export class TimeSummaryDto implements TimeSummary {
   netMinutes!: number;
 }
 
+export class TerminalPauseDto implements TerminalPause {
+  @ApiProperty({ format: 'date-time' })
+  originalStart!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  originalEnd!: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  correctedEnd!: string | null;
+
+  @ApiProperty({ format: 'date-time' })
+  assessedStart!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  assessedEnd!: string | null;
+
+  @ApiProperty({ enum: ['fixed', 'short', 'actual'] })
+  kind!: TerminalPause['kind'];
+
+  @ApiProperty()
+  outsideTolerance!: boolean;
+}
+
+export class TerminalCaptureDto {
+  @ApiProperty({ format: 'date-time' })
+  originalClockIn!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  originalClockOut!: string | null;
+
+  @ApiProperty({ format: 'date-time' })
+  assessedClockIn!: string;
+
+  @ApiProperty({
+    enum: ['early', 'ambiguous', 'late', 'clock-change'],
+    nullable: true,
+  })
+  startFinding!: TerminalStartFinding | null;
+
+  @ApiProperty({ type: [TerminalPauseDto] })
+  pauses!: TerminalPauseDto[];
+
+  @ApiProperty({ enum: ['pause-start', 'pause-end'], nullable: true })
+  pauseAction!: TerminalPauseAction | null;
+}
+
 export class TimeEntryDto {
   @ApiProperty({ type: String, nullable: true })
   note!: string | null;
@@ -517,6 +574,9 @@ export class TimeEntryDto {
 
   @ApiProperty({ type: TimeSummaryDto, nullable: true })
   summary!: TimeSummary | null;
+
+  @ApiPropertyOptional({ type: TerminalCaptureDto })
+  terminalCapture?: TerminalCaptureDto;
 }
 
 export class SplitTimeEntryResult {
@@ -537,7 +597,23 @@ type TimeEntryWithRelations = TimeEntry & {
   serviceOrder?: { orderNo: string; title: string } | null;
 };
 
+export function toTerminalCaptureDto(
+  e: Pick<TimeEntry, 'terminalCapture' | 'clockOut'>,
+): TerminalCaptureDto | undefined {
+  const capture = readTerminalCapture(e.terminalCapture);
+  if (!capture) return undefined;
+  return {
+    originalClockIn: capture.originalClockIn,
+    originalClockOut: capture.originalClockOut,
+    assessedClockIn: capture.assessedClockIn,
+    startFinding: capture.startFinding,
+    pauses: capture.pauses,
+    pauseAction: e.clockOut ? null : availableTerminalPause(capture),
+  };
+}
+
 export function toTimeEntryDto(e: TimeEntryWithRelations): TimeEntryDto {
+  const capture = toTerminalCaptureDto(e);
   return {
     note: e.note ?? null,
     revision: e.revision ?? 0,
@@ -590,9 +666,12 @@ export function toTimeEntryDto(e: TimeEntryWithRelations): TimeEntryDto {
     serviceOrderNo: e.serviceOrder?.orderNo ?? null,
     serviceOrderTitle: e.serviceOrder?.title ?? null,
     activity: e.activity ?? null,
+    ...(capture ? { terminalCapture: capture } : {}),
     summary:
       e.clockOut && !e.voidedAt && e.status !== 'Rejected'
-        ? summarize(e.clockIn, e.clockOut, parseBreakRules(e.breakRules))
+        ? capture
+          ? (calculateCaptureSummaries([e]).get(e.id) ?? null)
+          : summarize(e.clockIn, e.clockOut, parseBreakRules(e.breakRules))
         : null,
   };
 }
@@ -639,6 +718,30 @@ export class VoidTimeEntryDto {
   @Matches(/\S/)
   @MaxLength(500)
   reason!: string;
+}
+
+export class ReviewTerminalCaptureDto {
+  @ApiProperty({ minimum: 0 })
+  @IsInt()
+  @Min(0)
+  revision!: number;
+
+  @ApiProperty({ maxLength: 500 })
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(500)
+  reason!: string;
+
+  @ApiPropertyOptional({ enum: ['use-original', 'confirm-assessed'] })
+  @IsOptional()
+  @IsIn(['use-original', 'confirm-assessed'])
+  startDecision?: 'use-original' | 'confirm-assessed';
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  @Matches(/T.*(?:Z|[+-]\d{2}:\d{2})$/)
+  pauseEnd?: string;
 }
 
 export class SwitchProjectDto extends ClockInDto {

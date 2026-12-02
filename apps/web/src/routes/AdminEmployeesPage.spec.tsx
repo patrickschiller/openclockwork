@@ -38,6 +38,7 @@ const employee = {
   isActive: true,
   managerId: null,
   workScheduleId: null,
+  allowWebTimeBooking: true,
   allowDailyBlockBooking: false,
 };
 
@@ -56,6 +57,13 @@ it('creates an employee without a Germany-specific calendar and saves custom dat
     screen.queryByRole('region', { name: 'Bestätigte Vertragszeiträume' }),
   ).toBeNull();
   expect(contractPeriods).not.toHaveBeenCalled();
+  expect(
+    (
+      screen.getByRole('checkbox', {
+        name: /Direkte Web-Zeitbuchung erlauben/,
+      }) as HTMLInputElement
+    ).checked,
+  ).toBe(true);
   expect(
     (screen.getByLabelText('Feiertagskalender') as HTMLSelectElement).value,
   ).toBe('NONE');
@@ -81,6 +89,7 @@ it('creates an employee without a Germany-specific calendar and saves custom dat
         holidayCalendar: 'NONE',
         holidayDates: ['2026-07-01', '2026-12-25'],
         annualLeaveDays: 0,
+        allowWebTimeBooking: true,
       }),
     ),
   );
@@ -109,6 +118,11 @@ it('updates both the preset calendar and custom dates instead of dropping calend
   fireEvent.change(screen.getByLabelText('Zusätzliche Feiertage'), {
     target: { value: '2026-08-08' },
   });
+  fireEvent.click(
+    screen.getByRole('checkbox', {
+      name: /Direkte Web-Zeitbuchung erlauben/,
+    }),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
   await waitFor(() =>
     expect(updateEmployee).toHaveBeenCalledWith(
@@ -116,8 +130,29 @@ it('updates both the preset calendar and custom dates instead of dropping calend
       expect.objectContaining({
         holidayCalendar: 'DE-BY',
         holidayDates: ['2026-08-08'],
+        allowWebTimeBooking: false,
       }),
     ),
   );
   expect(createContractPeriod).not.toHaveBeenCalled();
+});
+
+it('loads the saved terminal requirement and lets HR re-enable direct web booking', async () => {
+  employees.mockResolvedValue([{ ...employee, allowWebTimeBooking: false }]);
+  renderWithProviders(<AdminEmployeesPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+  const allowWebBooking = screen.getByRole('checkbox', {
+    name: /Direkte Web-Zeitbuchung erlauben/,
+  }) as HTMLInputElement;
+  expect(allowWebBooking.checked).toBe(false);
+
+  fireEvent.click(allowWebBooking);
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+
+  await waitFor(() =>
+    expect(updateEmployee).toHaveBeenCalledWith(
+      employee.id,
+      expect.objectContaining({ allowWebTimeBooking: true }),
+    ),
+  );
 });

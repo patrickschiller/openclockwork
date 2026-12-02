@@ -226,7 +226,11 @@ describe('Team proxy time capture (#44)', () => {
       .expect(201);
   });
 
-  it('creates in-frame closed Team work using the beneficiary schedule and server break snapshot without laundering caller approval fields', async () => {
+  it('creates in-frame closed Team work for a terminal-only employee using their schedule and the server break snapshot', async () => {
+    await ctx.prisma.employee.update({
+      where: { id: worker.id },
+      data: { allowWebTimeBooking: false },
+    });
     const created = (
       await proxy('manual', manager, worker.id, {
         status: 'Rejected',

@@ -424,10 +424,18 @@ function EmployeeEditor({
     holidayDatesText: (seed?.holidayDates ?? []).join(', '),
     managerId: seed?.managerId ?? '',
     workScheduleId: seed?.workScheduleId ?? '',
+    allowWebTimeBooking: seed?.allowWebTimeBooking ?? true,
     allowDailyBlockBooking: seed?.allowDailyBlockBooking ?? false,
+    terminalExactStart: seed?.terminalExactStart ?? false,
+    terminalScheduledStart: seed?.terminalScheduledStart ?? '',
     isActive: seed?.isActive ?? true,
   });
   const [error, setError] = useState<string | null>(null);
+  const terminalRules = schedules.find((schedule) =>
+    draft.workScheduleId
+      ? schedule.id === draft.workScheduleId
+      : schedule.isDefault,
+  )?.terminalRules;
   const holidayDates = [
     ...new Set(draft.holidayDatesText.split(/[\s,;]+/).filter(Boolean)),
   ];
@@ -442,6 +450,16 @@ function EmployeeEditor({
 
   const save = useMutation({
     mutationFn: () => {
+      const terminalStartOptions = terminalRules
+        ? {
+            terminalExactStart: draft.terminalExactStart,
+            terminalScheduledStart: terminalRules.startTimes.includes(
+              draft.terminalScheduledStart,
+            )
+              ? draft.terminalScheduledStart
+              : null,
+          }
+        : {};
       if (isCreate) {
         const payload: CreateEmployeePayload = {
           personalNo: draft.personalNo.trim(),
@@ -460,7 +478,9 @@ function EmployeeEditor({
           holidayDates,
           managerId: draft.managerId || null,
           workScheduleId: draft.workScheduleId || null,
+          allowWebTimeBooking: draft.allowWebTimeBooking,
           allowDailyBlockBooking: draft.allowDailyBlockBooking,
+          ...terminalStartOptions,
         };
         return api.createEmployee(payload);
       }
@@ -480,7 +500,9 @@ function EmployeeEditor({
           Number(draft.overtimeOpeningBalanceMinutes) || 0,
         managerId: draft.managerId || null,
         workScheduleId: draft.workScheduleId || null,
+        allowWebTimeBooking: draft.allowWebTimeBooking,
         allowDailyBlockBooking: draft.allowDailyBlockBooking,
+        ...terminalStartOptions,
         isActive: draft.isActive,
         holidayCalendar: draft.holidayCalendar,
         holidayDates,
@@ -646,12 +668,64 @@ function EmployeeEditor({
           <Select
             label={t('employees.workSchedule')}
             value={draft.workScheduleId}
-            onChange={(v) => setDraft({ ...draft, workScheduleId: v })}
+            onChange={(v) =>
+              setDraft({
+                ...draft,
+                workScheduleId: v,
+                terminalScheduledStart: '',
+              })
+            }
             options={[
               { value: '', label: t('common.default') },
               ...schedules.map((s) => ({ value: s.id, label: s.name })),
             ]}
           />
+          {terminalRules && (
+            <>
+              <Select
+                label={t('terminalBreaks.individualStart')}
+                value={draft.terminalScheduledStart}
+                onChange={(terminalScheduledStart) =>
+                  setDraft({ ...draft, terminalScheduledStart })
+                }
+                options={[
+                  { value: '', label: t('terminalBreaks.automaticStart') },
+                  ...terminalRules.startTimes.map((time) => ({
+                    value: time,
+                    label: time,
+                  })),
+                ]}
+              />
+              <label className="col-span-2 flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={draft.terminalExactStart}
+                  onChange={(e) =>
+                    setDraft({ ...draft, terminalExactStart: e.target.checked })
+                  }
+                />
+                {t('terminalBreaks.exactStart')}
+              </label>
+            </>
+          )}
+          <label className="col-span-2 mt-2 flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4"
+              checked={draft.allowWebTimeBooking}
+              onChange={(e) =>
+                setDraft({ ...draft, allowWebTimeBooking: e.target.checked })
+              }
+            />
+            <span>
+              <span className="block font-medium">
+                {t('employees.webTimeBooking')}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {t('employees.webTimeBookingHint')}
+              </span>
+            </span>
+          </label>
           <label className="col-span-2 mt-2 flex items-start gap-2 text-sm">
             <input
               type="checkbox"

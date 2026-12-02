@@ -1,3 +1,46 @@
+# OpenClockwork v2.3.0-beta.1
+
+## Team terminal booking
+
+- Employees can start and end breaks at an enabled QR or PIN terminal.
+  Configured start times and break tolerances determine the assessed working
+  time. Original punches remain available alongside the assessment.
+  [Discussion #40](https://github.com/patrickschiller/openclockwork/discussions/40)
+- HR can restrict direct web and PWA attendance booking per employee. With
+  terminal-only booking enabled, direct clock-in, clock-out and daily blocks
+  are unavailable. QR and PIN, booking history, the dashboard and requests
+  remain available. Existing and new employees can book on the web by default.
+  [Discussion #54](https://github.com/patrickschiller/openclockwork/discussions/54)
+
+## Local beta
+
+- This local Docker build is based on v2.2.2 with Node.js 24 and nginx 1.30.8.
+- Start matching API and web images after the migration service completes.
+  The local beta kit provides an isolated Compose installation and optional
+  synthetic fixtures for testing.
+
+# OpenClockwork v2.2.2
+
+## Container security update
+
+- Build the application and run the API on Node.js 24 LTS, replacing the
+  end-of-life Node.js 20 base. CI and release checks use the same Node.js version.
+- Serve the web application on the patched nginx 1.30.8 non-root image. The
+  container still listens on port 8080.
+
+## Upgrading from 2.2.1
+
+- Back up your PostgreSQL databases and attachment volumes. Deploy the matching
+  API and web images. If deploying them separately, apply the API image first
+  and check that `/api/health` reports `2.2.2` before replacing the web image.
+- No new database migrations, configuration changes, or seed/reset operations
+  are required for this patch.
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.2.2`
+- `ghcr.io/patrickschiller/openclockwork-web:2.2.2`
+
 # OpenClockwork v2.2.1
 
 ## Requests and approvals in Team mode

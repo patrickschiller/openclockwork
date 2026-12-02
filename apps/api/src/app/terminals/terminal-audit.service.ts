@@ -6,6 +6,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { createHmac, randomUUID } from 'node:crypto';
+import type { TerminalBookingAction } from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   assertTerminalAdmin,
@@ -17,7 +18,7 @@ export interface TerminalAuditInput {
   event: string;
   result: string;
   method?: 'QR' | 'PIN';
-  action?: 'clock-in' | 'clock-out';
+  action?: TerminalBookingAction;
   employeeId?: string;
   actorId?: string;
   terminalId?: string;
@@ -158,13 +159,11 @@ export class TerminalAuditService {
         false,
       );
       return {
-        items: rows
-          .slice(0, limit)
-          .map((row) => ({
-            ...row,
-            sequence: row.sequence.toString(),
-            occurredAt: row.occurredAt.toISOString(),
-          })),
+        items: rows.slice(0, limit).map((row) => ({
+          ...row,
+          sequence: row.sequence.toString(),
+          occurredAt: row.occurredAt.toISOString(),
+        })),
         nextCursor:
           rows.length > limit ? rows[limit - 1].sequence.toString() : null,
       };

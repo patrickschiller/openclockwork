@@ -11,6 +11,7 @@ const scanner = vi.hoisted(() => ({
   destroy: vi.fn(),
 }));
 const bookAtTerminalMock = vi.hoisted(() => vi.fn());
+const timeEntriesMock = vi.hoisted(() => vi.fn());
 
 vi.mock('qr-scanner', () => ({
   default: class MockQrScanner {
@@ -40,12 +41,16 @@ vi.mock('../api/client', () => {
   return {
     api: {
       bookAtTerminal: (...args: unknown[]) => bookAtTerminalMock(...args),
+      timeEntries: (...args: unknown[]) => timeEntriesMock(...args),
     },
     ApiError: MockApiError,
   };
 });
 
 vi.mock('../app/use-online', () => ({ useOnline: () => true }));
+vi.mock('../app/auth', () => ({
+  useCurrentUser: () => ({ id: 'employee-id' }),
+}));
 
 describe('TerminalScanPage', () => {
   beforeEach(() => {
@@ -53,6 +58,39 @@ describe('TerminalScanPage', () => {
     scanner.callback = null;
     scanner.start.mockResolvedValue(undefined);
     bookAtTerminalMock.mockResolvedValue({ action: 'clock-in' });
+    timeEntriesMock.mockResolvedValue([]);
+  });
+
+  it('sends an explicit pause action for the revision shown before scanning', async () => {
+    timeEntriesMock.mockResolvedValue([
+      {
+        id: 'open-entry',
+        revision: 7,
+        clockOut: null,
+        terminalCapture: { pauseAction: 'pause-start' },
+      },
+    ]);
+    renderWithProviders(<TerminalScanPage />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Pause beginnen' }),
+    );
+    expect(timeEntriesMock).toHaveBeenCalledWith('employee-id');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Kamera öffnen und QR-Code scannen' }),
+    );
+    await waitFor(() => expect(scanner.start).toHaveBeenCalledTimes(1));
+    await act(async () =>
+      scanner.callback?.({ data: 'ocw1.n.synthetic-break-challenge' }),
+    );
+    await waitFor(() =>
+      expect(bookAtTerminalMock).toHaveBeenCalledWith({
+        qrPayload: 'ocw1.n.synthetic-break-challenge',
+        action: 'pause-start',
+        pauseEntryId: 'open-entry',
+        pauseRevision: 7,
+      }),
+    );
+    expect(await screen.findByText('Pausenbeginn erfasst')).toBeTruthy();
   });
 
   it('uses a fresh high-accuracy position after scanning', async () => {

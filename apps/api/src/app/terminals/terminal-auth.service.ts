@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Prisma, TerminalBookingGrant } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
+import { availableTerminalPause, type TerminalBookingAction } from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
 import { EventsGateway } from '../events/events.gateway';
@@ -435,6 +436,11 @@ export class TerminalAuthService {
         const expiresAt = new Date(
           Math.min(now.getTime() + 30_000, challenge.expiresAt.getTime()),
         );
+        const open = await tx.timeEntry.findFirst({
+          where: { employeeId: employee.id, clockOut: null, voidedAt: null },
+          select: { id: true, revision: true, terminalCapture: true },
+        });
+        const pauseAction = availableTerminalPause(open?.terminalCapture);
         await tx.terminalBookingGrant.create({
           data: {
             tokenHash: hash(grant),
@@ -446,11 +452,9 @@ export class TerminalAuthService {
             challengeId: challenge.id,
             authConfigVersion: device.terminal.authConfigVersion,
             expiresAt,
+            pauseEntryId: pauseAction ? open?.id : undefined,
+            pauseRevision: pauseAction ? open?.revision : undefined,
           },
-        });
-        const open = await tx.timeEntry.findFirst({
-          where: { employeeId: employee.id, clockOut: null, voidedAt: null },
-          select: { id: true },
         });
         await this.audit.append(tx, {
           ...auditContext,
@@ -462,6 +466,7 @@ export class TerminalAuthService {
           expiresAt: expiresAt.toISOString(),
           displayName: `${employee.firstName} ${Array.from(employee.lastName)[0] ?? ''}.`,
           action: open ? ('clock-out' as const) : ('clock-in' as const),
+          ...(pauseAction ? { pauseAction } : {}),
           requiresLocation: device.terminal.enforceGeofence,
         };
       });
@@ -504,7 +509,7 @@ export class TerminalAuthService {
       throw new ConflictException('Incomplete booking receipt');
     return {
       code: 'TERMINAL_BOOKED',
-      action: grant.action as 'clock-in' | 'clock-out',
+      action: grant.action as TerminalBookingAction,
       bookedAt: grant.bookedAt.toISOString(),
       receiptId: grant.id,
     };
@@ -616,7 +621,10 @@ export class TerminalAuthService {
           device.terminal,
           now,
         );
-        const schedule = await this.schedules.resolveForEmployee(employeeId);
+        const schedule = await this.schedules.resolveForEmployee(
+          employeeId,
+          tx,
+        );
         const booked = await bookTerminalTime(
           tx,
           employeeId,
@@ -625,6 +633,7 @@ export class TerminalAuthService {
           schedule,
           position,
           dto.action,
+          { id: grant.pauseEntryId, revision: grant.pauseRevision },
         );
         const consumed = await tx.terminalBookingGrant.update({
           where: { id: grant.id },

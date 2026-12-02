@@ -89,7 +89,7 @@ export function KioskPinPanel({
   const [pin, setPin] = useState('');
   const [identity, setIdentity] = useState<Pick<
     TerminalIdentifyResult,
-    'displayName' | 'action'
+    'displayName' | 'action' | 'pauseAction'
   > | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<KioskBookingResult | null>(null);
@@ -252,7 +252,11 @@ export function KioskPinPanel({
         return;
       }
       grant.current = next;
-      setIdentity({ displayName: next.displayName, action: next.action });
+      setIdentity({
+        displayName: next.displayName,
+        action: next.action,
+        pauseAction: next.pauseAction,
+      });
       activityAt.current = Date.now();
       setPhase('confirming');
     } catch (caught) {
@@ -275,6 +279,7 @@ export function KioskPinPanel({
       payload = { ...submitted.current };
     } else {
       if (!auth || phaseRef.current !== 'confirming') return;
+      if (action !== auth.action && action !== auth.pauseAction) return;
       if (Date.now() + serverOffsetMs >= Date.parse(auth.expiresAt)) {
         clear('terminalPin.expired');
         return;
@@ -447,6 +452,18 @@ export function KioskPinPanel({
                 : 'terminalPin.clockOut',
             )}
           </Button>
+          {identity.pauseAction && (
+            <Button
+              className="w-full"
+              variant="outline"
+              disabled={!online}
+              onClick={() => {
+                if (identity.pauseAction) void book(identity.pauseAction);
+              }}
+            >
+              {t(`terminalBreaks.action.${identity.pauseAction}`)}
+            </Button>
+          )}
         </div>
       ) : phase === 'uncertain' ? (
         <div className="space-y-4" role="status">
@@ -468,7 +485,9 @@ export function KioskPinPanel({
             {t(
               result.action === 'clock-in'
                 ? 'terminalPin.successIn'
-                : 'terminalPin.successOut',
+                : result.action === 'clock-out'
+                  ? 'terminalPin.successOut'
+                  : `terminalBreaks.success.${result.action}`,
             )}
           </p>
           <p className="text-sm">

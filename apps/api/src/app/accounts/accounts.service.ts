@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { VacationBalanceService } from './vacation-balance.service';
+import { loadCaptureSummaries } from '../time-entries/capture-summary';
 import type { AccountDto } from './accounts.dto';
 
 @Injectable()
@@ -38,11 +39,29 @@ export class AccountsService {
         clockIn: { gte: yearStart },
         clockOut: { not: null },
       },
-      select: { clockIn: true, clockOut: true, breakRules: true },
+      select: {
+        id: true,
+        employeeId: true,
+        clockIn: true,
+        clockOut: true,
+        breakRules: true,
+        terminalCapture: true,
+        captureGroupId: true,
+        status: true,
+        voidedAt: true,
+      },
     });
+    const terminalSummaries = await loadCaptureSummaries(
+      this.prisma,
+      entries.filter((entry) => entry.terminalCapture),
+    );
     let netMinutesYtd = 0;
     for (const e of entries) {
       if (!e.clockOut) continue;
+      if (e.terminalCapture) {
+        netMinutesYtd += terminalSummaries.get(e.id)?.netMinutes ?? 0;
+        continue;
+      }
       const gross = Math.floor(
         (e.clockOut.getTime() - e.clockIn.getTime()) / 60_000,
       );

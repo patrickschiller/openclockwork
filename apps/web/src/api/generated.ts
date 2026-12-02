@@ -836,6 +836,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/timeentries/{id}/terminal-review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['TimeEntriesController_reviewTerminalCapture'];
+    trace?: never;
+  };
   '/api/timeentries/{id}/correct': {
     parameters: {
       query?: never;
@@ -2094,10 +2110,40 @@ export interface components {
       status: string;
       /** @example openclockwork-api */
       service: string;
-      /** @example 2.2.1 */
+      /** @example 2.3.0-beta.1 */
       version: string;
       /** Format: date-time */
       utcTimestamp: string;
+    };
+    EmployeeDto: {
+      /** Format: uuid */
+      id: string;
+      personalNo: string;
+      firstName: string;
+      lastName: string;
+      /** Format: email */
+      email: string;
+      role: string;
+      timeModel: string;
+      weeklyHours: number;
+      annualLeaveDays: number;
+      /** Format: date */
+      startDate: string;
+      overtimeOpeningBalanceMinutes: number;
+      bundesland: string | null;
+      holidayCalendar: string;
+      holidayDates: string[];
+      /** @description Allows direct web time booking in Team mode. */
+      allowWebTimeBooking: boolean;
+      allowDailyBlockBooking: boolean;
+      terminalExactStart: boolean;
+      terminalScheduledStart: string | null;
+      /** Format: uuid */
+      managerId: string | null;
+      /** Format: uuid */
+      workScheduleId: string | null;
+      workScheduleName: string | null;
+      isActive: boolean;
     };
     EmployeeDirectoryDto: {
       /** Format: uuid */
@@ -2201,6 +2247,15 @@ export interface components {
        * @default false
        */
       allowDailyBlockBooking: boolean;
+      /**
+       * @description Allows direct web time booking in Team mode.
+       * @default true
+       */
+      allowWebTimeBooking: boolean;
+      /** @default false */
+      terminalExactStart: boolean;
+      /** @example 09:30 */
+      terminalScheduledStart?: Record<string, never> | null;
       /** Format: uuid */
       managerId?: Record<string, never> | null;
       /** Format: uuid */
@@ -2277,6 +2332,11 @@ export interface components {
       holidayDates?: string[];
       /** @description Allow one self-approved fixed-duration block on a configured working day. */
       allowDailyBlockBooking?: boolean;
+      /** @description Allows direct web time booking in Team mode. */
+      allowWebTimeBooking?: boolean;
+      terminalExactStart?: boolean;
+      /** @example 09:30 */
+      terminalScheduledStart?: Record<string, never> | null;
       /** Format: uuid */
       managerId?: Record<string, never> | null;
       /** Format: uuid */
@@ -2377,6 +2437,53 @@ export interface components {
       /** @description Total deduction in minutes; must not exceed afterMinutes. */
       breakMinutes: number;
     };
+    FixedTerminalBreakDto: {
+      /** @example 13:00 */
+      start: string;
+      /** @example 13:30 */
+      end: string;
+    };
+    TerminalRulesDto: {
+      /**
+       * @example [
+       *       "07:00",
+       *       "08:00",
+       *       "09:00",
+       *       "09:30"
+       *     ]
+       */
+      startTimes: string[];
+      fixedBreaks: components['schemas']['FixedTerminalBreakDto'][];
+      earlyStartMinutes: number;
+      breakStartToleranceMinutes: number;
+      breakEndToleranceMinutes: number;
+      /** @description 0 disables short-break rounding. */
+      shortBreakMinutes: number;
+    };
+    CoreTimeWindowResponse: {
+      /** Format: uuid */
+      id: string;
+      label: string | null;
+      start: string;
+      end: string;
+      weekdays: number;
+    };
+    WorkScheduleResponse: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      description: string | null;
+      frameStart: string;
+      frameEnd: string;
+      isDefault: boolean;
+      workingDays: number;
+      breakRules: components['schemas']['BreakRuleDto'][];
+      terminalRules: components['schemas']['TerminalRulesDto'] | null;
+      coreTimes: components['schemas']['CoreTimeWindowResponse'][];
+      employeeCount: number;
+      /** Format: date-time */
+      updatedAt: string;
+    };
     CoreTimeWindowDto: {
       /** @example Vormittag */
       label?: Record<string, never> | null;
@@ -2406,6 +2513,8 @@ export interface components {
        * @default []
        */
       breakRules: components['schemas']['BreakRuleDto'][];
+      /** @description Null disables terminal breaks. Omission preserves the rule on update. */
+      terminalRules?: components['schemas']['TerminalRulesDto'] | null;
       coreTimes: components['schemas']['CoreTimeWindowDto'][];
     };
     AssignToEmployeeDto: {
@@ -2574,6 +2683,34 @@ export interface components {
       longitude: number | null;
       accuracyMeters: number | null;
     };
+    TerminalPauseDto: {
+      /** Format: date-time */
+      originalStart: string;
+      /** Format: date-time */
+      originalEnd: string | null;
+      /** Format: date-time */
+      correctedEnd: string | null;
+      /** Format: date-time */
+      assessedStart: string;
+      /** Format: date-time */
+      assessedEnd: string | null;
+      /** @enum {string} */
+      kind: 'fixed' | 'short' | 'actual';
+      outsideTolerance: boolean;
+    };
+    TerminalCaptureDto: {
+      /** Format: date-time */
+      originalClockIn: string;
+      /** Format: date-time */
+      originalClockOut: string | null;
+      /** Format: date-time */
+      assessedClockIn: string;
+      /** @enum {string|null} */
+      startFinding: 'early' | 'ambiguous' | 'late' | 'clock-change' | null;
+      pauses: components['schemas']['TerminalPauseDto'][];
+      /** @enum {string|null} */
+      pauseAction: 'pause-start' | 'pause-end' | null;
+    };
     WorkingTimeReportRowDto: {
       /** Format: uuid */
       id: string;
@@ -2597,6 +2734,8 @@ export interface components {
       clockOutLocation?:
         | components['schemas']['WorkingTimeReportLocationDto']
         | null;
+      terminalCapture?: components['schemas']['TerminalCaptureDto'];
+      terminalRevision?: number;
     };
     WorkingTimeReportTotalsDto: {
       grossMinutes: number;
@@ -2686,6 +2825,7 @@ export interface components {
       serviceOrderTitle: string | null;
       activity: string | null;
       summary: components['schemas']['TimeSummaryDto'] | null;
+      terminalCapture?: components['schemas']['TerminalCaptureDto'];
     };
     TimeEntryApprovalDto: {
       entry: components['schemas']['TimeEntryDto'];
@@ -2835,6 +2975,14 @@ export interface components {
        */
       clockOut: string;
     };
+    ReviewTerminalCaptureDto: {
+      revision: number;
+      reason: string;
+      /** @enum {string} */
+      startDecision?: 'use-original' | 'confirm-assessed';
+      /** Format: date-time */
+      pauseEnd?: string;
+    };
     CorrectTimeEntryDto: {
       note?: string | null;
       billable?: boolean;
@@ -2952,12 +3100,14 @@ export interface components {
       displayName: string;
       /** @enum {string} */
       action: 'clock-in' | 'clock-out';
+      /** @enum {string} */
+      pauseAction?: 'pause-start' | 'pause-end';
       requiresLocation: boolean;
     };
     BookTerminalDto: {
       grant: string;
       /** @enum {string} */
-      action: 'clock-in' | 'clock-out';
+      action: 'clock-in' | 'clock-out' | 'pause-start' | 'pause-end';
       latitude?: number;
       longitude?: number;
       accuracyMeters?: number;
@@ -2968,7 +3118,7 @@ export interface components {
       /** @enum {string} */
       code: 'TERMINAL_BOOKED';
       /** @enum {string} */
-      action: 'clock-in' | 'clock-out';
+      action: 'clock-in' | 'clock-out' | 'pause-start' | 'pause-end';
       /** Format: date-time */
       bookedAt: string;
       /** Format: uuid */
@@ -3054,7 +3204,10 @@ export interface components {
       /** @description Opaque QR payload emitted by the kiosk. */
       qrPayload: string;
       /** @enum {string} */
-      action?: 'clock-in' | 'clock-out';
+      action?: 'clock-in' | 'clock-out' | 'pause-start' | 'pause-end';
+      /** Format: uuid */
+      pauseEntryId?: string;
+      pauseRevision?: number;
       latitude?: number;
       longitude?: number;
       accuracyMeters?: number;
@@ -3066,7 +3219,7 @@ export interface components {
     };
     ScanTerminalResultDto: {
       /** @enum {string} */
-      action: 'clock-in' | 'clock-out';
+      action: 'clock-in' | 'clock-out' | 'pause-start' | 'pause-end';
       entry: components['schemas']['TimeEntryDto'];
       distanceMeters?: number | null;
     };
@@ -4180,7 +4333,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'][];
+        };
       };
     };
   };
@@ -4201,7 +4356,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
       };
     };
   };
@@ -4239,7 +4396,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
       };
     };
   };
@@ -4262,7 +4421,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
       };
     };
   };
@@ -4281,7 +4442,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
       };
     };
   };
@@ -4323,7 +4486,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
       };
     };
   };
@@ -4386,7 +4551,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['WorkScheduleResponse'][];
+        };
       };
     };
   };
@@ -4407,7 +4574,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['WorkScheduleResponse'];
+        };
       };
     };
   };
@@ -4426,7 +4595,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['WorkScheduleResponse'];
+        };
       };
     };
   };
@@ -4449,7 +4620,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['WorkScheduleResponse'];
+        };
       };
     };
   };
@@ -5038,6 +5211,13 @@ export interface operations {
           'application/json': components['schemas']['TimeEntryDto'];
         };
       };
+      /** @description Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   TimeEntriesController_clockOut: {
@@ -5060,6 +5240,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['TimeEntryDto'];
         };
+      };
+      /** @description Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -5105,6 +5292,13 @@ export interface operations {
           'application/json': components['schemas']['TimeEntryDto'];
         };
       };
+      /** @description Booking is forbidden. In Team mode, an employee with direct web booking disabled receives WEB_TIME_BOOKING_DISABLED. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   TimeEntriesController_bookProject: {
@@ -5144,6 +5338,31 @@ export interface operations {
     };
     responses: {
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TimeEntryDto'];
+        };
+      };
+    };
+  };
+  TimeEntriesController_reviewTerminalCapture: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReviewTerminalCaptureDto'];
+      };
+    };
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };

@@ -50,6 +50,7 @@ const employee: EmployeeDto = {
   managerId: null,
   workScheduleId: 'schedule-1',
   workScheduleName: 'Current plan',
+  allowWebTimeBooking: true,
   allowDailyBlockBooking: false,
 };
 const schedule: WorkScheduleDto = {
