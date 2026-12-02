@@ -1,23 +1,34 @@
-# OpenClockwork v2.3.0-beta.1
+# OpenClockwork v2.3.0
 
-## Team terminal booking
+## Terminal booking in Team mode
 
-- Employees can start and end breaks at an enabled QR or PIN terminal.
-  Configured start times and break tolerances determine the assessed working
-  time. Original punches remain available alongside the assessment.
+- Employees can start and end breaks at enabled QR and PIN terminals. An
+  optional work schedule defines start times, break windows and tolerances.
+  The original punches remain visible alongside the assessed times. HR and
+  responsible managers can review flagged cases.
   [Discussion #40](https://github.com/patrickschiller/openclockwork/discussions/40)
-- HR can restrict direct web and PWA attendance booking per employee. With
-  terminal-only booking enabled, direct clock-in, clock-out and daily blocks
-  are unavailable. QR and PIN, booking history, the dashboard and requests
-  remain available. Existing and new employees can book on the web by default.
+- HR can disable direct browser and PWA attendance booking per employee.
+  The setting covers clock-in, clock-out and daily blocks. QR and PIN
+  terminal booking, the dashboard, booking history and requests remain
+  available. Direct web booking is enabled by default.
   [Discussion #54](https://github.com/patrickschiller/openclockwork/discussions/54)
+- Saving a new or edited terminal closes the setup editor directly, including
+  when it first activates the terminal.
 
-## Local beta
+## Upgrading from 2.2.2
 
-- This local Docker build is based on v2.2.2 with Node.js 24 and nginx 1.30.8.
-- Start matching API and web images after the migration service completes.
-  The local beta kit provides an isolated Compose installation and optional
-  synthetic fixtures for testing.
+- Back up PostgreSQL and attachment data, then apply both additive
+  migrations with the existing migration service. They add terminal break
+  capture and the employee's web-booking setting. Existing employees keep
+  web booking enabled.
+- Deploy matching API and web images. Keep the installation's existing
+  data and follow the steps in the [upgrade guide](UPGRADING.md).
+  The release retains Node.js 24 LTS and nginx 1.30.8 from v2.2.2.
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.3.0`
+- `ghcr.io/patrickschiller/openclockwork-web:2.3.0`
 
 # OpenClockwork v2.2.2
 

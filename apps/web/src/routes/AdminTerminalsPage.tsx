@@ -2,8 +2,6 @@ import { useState, type InputHTMLAttributes } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Copy,
-  ExternalLink,
-  Heart,
   Link2,
   MapPin,
   Pencil,
@@ -34,7 +32,6 @@ import {
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
 import { useI18n } from '../app/i18n';
-import { supportUrl } from '../app/runtime-config';
 import { getBrowserTimeZone, getTimeZoneOptions } from '../app/time-zones';
 import { TerminalAuditPanel } from './TerminalAuditPanel';
 
@@ -49,7 +46,6 @@ export function AdminTerminalsPage() {
   const authorized = user.role === 'HRAdmin';
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [pairing, setPairing] = useState<TerminalPairingDto | null>(null);
-  const [supportOpen, setSupportOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const terminals = useQuery({
@@ -57,20 +53,6 @@ export function AdminTerminalsPage() {
     queryFn: () => api.terminals(),
     enabled: authorized,
   });
-
-  const maybeShowSupport = async () => {
-    if (!supportUrl()) return;
-    try {
-      const status = await api.terminalSupportPrompt();
-      if (status.shownAt) return;
-      // Mark it as shown independently of either choice. No payment result is
-      // ever sent back to OpenClockwork.
-      setSupportOpen(true);
-      void api.dismissTerminalSupportPrompt().catch(() => undefined);
-    } catch {
-      // A support prompt must never make terminal activation look unsuccessful.
-    }
-  };
 
   const deactivate = useMutation({
     mutationFn: (id: string) => api.deactivateTerminal(id),
@@ -393,10 +375,9 @@ export function AdminTerminalsPage() {
         <TerminalEditor
           terminal={editor.terminal}
           onClose={() => setEditor(null)}
-          onSaved={async (activated) => {
+          onSaved={() => {
             setEditor(null);
-            await queryClient.invalidateQueries({ queryKey: ['terminals'] });
-            if (activated) await maybeShowSupport();
+            return queryClient.invalidateQueries({ queryKey: ['terminals'] });
           }}
         />
       )}
@@ -405,7 +386,6 @@ export function AdminTerminalsPage() {
         <PairingDialog pairing={pairing} onClose={() => setPairing(null)} />
       )}
 
-      <SupportDialog open={supportOpen} onClose={() => setSupportOpen(false)} />
       <TerminalAuditPanel />
     </div>
   );
@@ -418,7 +398,7 @@ function TerminalEditor({
 }: {
   terminal: TerminalDto | null;
   onClose: () => void;
-  onSaved: (activated: boolean) => void | Promise<void>;
+  onSaved: () => Promise<void>;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<UpsertTerminalPayload>({
@@ -437,7 +417,6 @@ function TerminalEditor({
   });
   const [error, setError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
-  const wasActive = terminal?.isActive ?? false;
   const timeZoneOptions = getTimeZoneOptions([draft.timeZone]);
 
   const save = useMutation({
@@ -457,9 +436,7 @@ function TerminalEditor({
         ? api.updateTerminal(terminal.id, payload)
         : api.createTerminal(payload);
     },
-    onSuccess: async () => {
-      await onSaved(draft.isActive && !wasActive);
-    },
+    onSuccess: onSaved,
     onError: (saveError) =>
       setError(
         saveError instanceof Error
@@ -894,53 +871,6 @@ function PairingDialog({
         </div>
         <DialogFooter>
           <Button onClick={onClose}>{t('common.close')}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SupportDialog({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
-  const { t } = useI18n();
-  const href = supportUrl();
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Heart className="h-5 w-5 text-red-500" />
-            {t('terminals.supportTitle')}
-          </DialogTitle>
-          <DialogDescription>
-            {t('terminals.supportDescription')}
-          </DialogDescription>
-        </DialogHeader>
-        <p className="rounded-lg bg-muted p-3 text-sm">
-          {t('terminals.supportNoGate')}
-        </p>
-        <DialogFooter>
-          <Button onClick={onClose}>
-            {t('terminals.continueWithoutSupport')}
-          </Button>
-          {href && (
-            <Button asChild variant="outline">
-              <a
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={onClose}
-              >
-                {t('terminals.supportAction')}
-                <ExternalLink className="h-4 w-4" />
-              </a>
-            </Button>
-          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

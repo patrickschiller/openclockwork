@@ -690,13 +690,6 @@ const de: Catalog = {
   'terminals.copyUrl': 'Kiosk-URL kopieren',
   'terminals.copied': 'URL wurde kopiert.',
   'terminals.pairingExpires': 'Gültig bis {date}.',
-  'terminals.supportTitle': 'OpenClockwork unterstützen?',
-  'terminals.supportDescription':
-    'Wenn das Terminal Ihrem Unternehmen hilft, können Sie die Weiterentwicklung freiwillig einmalig mit 125 € unterstützen.',
-  'terminals.supportNoGate':
-    'Das Terminal ist vollständig kostenlos und bleibt ohne Unterstützung uneingeschränkt nutzbar.',
-  'terminals.continueWithoutSupport': 'Ohne Unterstützung fortfahren',
-  'terminals.supportAction': 'Freiwillig unterstützen',
   'terminals.logoInvalidType':
     'Bitte nur ein PNG-, JPEG- oder WebP-Bild auswählen.',
   'terminals.logoTooLarge': 'Das Logo darf höchstens 60 KiB groß sein.',
@@ -1477,13 +1470,6 @@ const en: Catalog = {
   'terminals.copyUrl': 'Copy kiosk URL',
   'terminals.copied': 'The URL has been copied.',
   'terminals.pairingExpires': 'Valid until {date}.',
-  'terminals.supportTitle': 'Support OpenClockwork?',
-  'terminals.supportDescription':
-    'If the terminal helps your company, you can voluntarily support its continued development once with €125.',
-  'terminals.supportNoGate':
-    'The terminal is completely free and remains fully usable without support.',
-  'terminals.continueWithoutSupport': 'Continue without support',
-  'terminals.supportAction': 'Support voluntarily',
   'terminals.logoInvalidType': 'Please select a PNG, JPEG, or WebP image only.',
   'terminals.logoTooLarge': 'The logo must not be larger than 60 KiB.',
   'terminals.removeLogo': 'Remove logo',

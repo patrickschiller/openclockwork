@@ -11,10 +11,6 @@ Ein-/Aus anschließend ausdrücklich. [PIN-Betrieb und Audit](TERMINAL_AUTH_OPER
 und die [isolierte Docker-PIN-Testversion](LOCAL_PIN_DOCKER_TEST.de.md) ergänzen
 diese bestehende QR-/HTTPS-Anleitung.
 
-Das Terminal-Feature ist vollständig kostenlos. Der einmalige Hinweis auf eine
-freiwillige Unterstützung von ungefähr 125 € schaltet keine Funktion frei
-und verändert die Aktivierung nicht.
-
 ## Sicherheitsmodell in Kürze
 
 - Nur ein `HRAdmin` darf Terminals anlegen, ändern, koppeln, neu koppeln,
@@ -274,10 +270,7 @@ Hinweise stehen in [UPGRADING.md](../UPGRADING.md).
    vermessen werden.
 7. Wählen Sie die IANA-Zeitzone des Montageorts aus der Dropdown-Liste. Sie
    bestimmt den lokalen Tageswechsel für die täglich erneuerte QR-Signatur.
-8. Aktivieren Sie das neu angelegte Terminal. Die Funktion ist zu diesem
-   Zeitpunkt bereits vollständig aktiv. Der anschließend einmalig angebotene
-   Unterstützungslink ist freiwillig und darf geschlossen oder übersprungen
-   werden.
+8. Aktivieren Sie das neu angelegte Terminal.
 9. Wählen Sie **Gerät koppeln** und lassen Sie den einmaligen Pairing-Link bzw.
    Code geöffnet, bis das iPad gekoppelt ist. Veröffentlichen Sie ihn nicht in
    Tickets, Chats oder Screenshots.
