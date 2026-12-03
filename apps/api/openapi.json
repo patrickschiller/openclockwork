@@ -1608,6 +1608,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Project contains activities (PROJECT_HAS_ACTIVITIES), the order number already exists, or the order exceeds the project plan."
           }
         },
         "security": [
@@ -1691,6 +1694,187 @@
         "responses": {
           "204": {
             "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["projects"]
+      }
+    },
+    "/api/projects/{id}/activities": {
+      "get": {
+        "operationId": "ProjectsController_listActivities",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full project catalog, including inactive activities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["projects"]
+      },
+      "post": {
+        "operationId": "ProjectsController_createActivity",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertActivityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found."
+          },
+          "409": {
+            "description": "Project contains service orders (PROJECT_HAS_SERVICE_ORDERS) or the activity name already exists."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["projects"]
+      }
+    },
+    "/api/projects/{id}/activities/{activityId}": {
+      "put": {
+        "operationId": "ProjectsController_updateActivity",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertActivityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Activity not found in this project."
+          },
+          "409": {
+            "description": "Activity name already exists in this project."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["projects"]
+      },
+      "delete": {
+        "operationId": "ProjectsController_removeActivity",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "Activity not found in this project."
+          },
+          "409": {
+            "description": "Activity is referenced by a time entry."
           }
         },
         "security": [
@@ -2759,6 +2943,52 @@
         "tags": ["time-entries"]
       }
     },
+    "/api/timeentries/{id}/activity-options": {
+      "get": {
+        "operationId": "TimeEntriesController_activityOptions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Proposed booking project; defaults to the entry’s project."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimeEntryActivityOptionDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["time-entries"]
+      }
+    },
     "/api/timeentries/{id}/split": {
       "post": {
         "operationId": "TimeEntriesController_split",
@@ -2847,6 +3077,74 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IdentifyTerminalResultDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["terminal-auth"]
+      }
+    },
+    "/api/terminals/kiosk/activity-state": {
+      "post": {
+        "operationId": "TerminalAuthController_activityState",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskGrantDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KioskActivityStateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["terminal-auth"]
+      }
+    },
+    "/api/terminals/kiosk/activity": {
+      "post": {
+        "operationId": "TerminalAuthController_selectActivity",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectKioskActivityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectKioskActivityResultDto"
                 }
               }
             }
@@ -7029,6 +7327,10 @@
               "$ref": "#/components/schemas/ServiceOrderDto"
             }
           },
+          "activityCount": {
+            "type": "number",
+            "description": "Number of active and inactive activities."
+          },
           "assignedEmployeeCount": {
             "type": "number"
           },
@@ -7049,6 +7351,7 @@
           "defaultBillable",
           "bookedMinutes",
           "serviceOrders",
+          "activityCount",
           "assignedEmployeeCount",
           "updatedAt"
         ]
@@ -7181,6 +7484,71 @@
           }
         },
         "required": ["orderNo", "title"]
+      },
+      "ActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "hasBookings": {
+            "type": "boolean",
+            "description": "A referenced activity can be deactivated but not deleted."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "name",
+          "isActive",
+          "sortOrder",
+          "hasBookings",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "UpsertActivityDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Defaults to true on creation; omitted values stay unchanged on update."
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Defaults to 0 on creation; omitted values stay unchanged on update."
+          }
+        },
+        "required": ["name"]
       },
       "SoloReportRowDto": {
         "type": "object",
@@ -7896,6 +8264,15 @@
             "type": "string",
             "nullable": true
           },
+          "activityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "catalogActivityName": {
+            "type": "string",
+            "nullable": true
+          },
           "summary": {
             "nullable": true,
             "type": "object",
@@ -7948,6 +8325,8 @@
           "serviceOrderNo",
           "serviceOrderTitle",
           "activity",
+          "activityId",
+          "catalogActivityName",
           "summary"
         ]
       },
@@ -8611,8 +8990,27 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Active catalog activity of the effective project. Null clears it; omission preserves it unless the project changes."
           }
         }
+      },
+      "TimeEntryActivityOptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name"]
       },
       "SplitTimeEntryDto": {
         "type": "object",
@@ -8716,15 +9114,98 @@
           "requiresLocation"
         ]
       },
-      "BookTerminalDto": {
+      "KioskGrantDto": {
         "type": "object",
         "properties": {
           "grant": {
+            "type": "string",
+            "description": "Short-lived grant returned by kiosk identification.",
+            "writeOnly": true
+          }
+        },
+        "required": ["grant"]
+      },
+      "KioskActivityProjectDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
             "type": "string"
           },
-          "action": {
+          "name": {
+            "type": "string"
+          },
+          "unavailableReason": {
             "type": "string",
-            "enum": ["clock-in", "clock-out", "pause-start", "pause-end"]
+            "enum": [
+              "SERVICE_ORDERS",
+              "NO_ACTIVE_ACTIVITIES",
+              "ARCHIVED_CUSTOMER"
+            ],
+            "nullable": true
+          }
+        },
+        "required": ["id", "code", "name", "unavailableReason"]
+      },
+      "KioskActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "projectCode": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "projectId", "projectName", "projectCode"]
+      },
+      "KioskActivityStateDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskActivityProjectDto"
+            }
+          },
+          "activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KioskActivityDto"
+            }
+          },
+          "selectedActivityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": ["enabled", "projects", "activities", "selectedActivityId"]
+      },
+      "SelectKioskActivityDto": {
+        "type": "object",
+        "properties": {
+          "grant": {
+            "type": "string",
+            "description": "Short-lived grant returned by kiosk identification.",
+            "writeOnly": true
           },
           "latitude": {
             "type": "number",
@@ -8743,6 +9224,60 @@
           "positionTimestamp": {
             "type": "string",
             "format": "date-time"
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Eligible activity to remember or switch to."
+          }
+        },
+        "required": ["grant", "activityId"]
+      },
+      "SelectKioskActivityResultDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": ["remembered", "switched", "unchanged"],
+            "description": "Successful selection consumes the PIN grant and challenge."
+          }
+        },
+        "required": ["outcome"]
+      },
+      "BookTerminalDto": {
+        "type": "object",
+        "properties": {
+          "grant": {
+            "type": "string",
+            "description": "Short-lived grant returned by kiosk identification.",
+            "writeOnly": true
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "accuracyMeters": {
+            "type": "number",
+            "minimum": 0
+          },
+          "positionTimestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "action": {
+            "type": "string",
+            "enum": ["clock-in", "clock-out", "pause-start", "pause-end"]
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Eligible catalog activity for clock-in only. Omit for plain booking."
           }
         },
         "required": ["grant", "action"]
@@ -9180,6 +9715,9 @@
           "isActive": {
             "type": "boolean"
           },
+          "activitySelectionEnabled": {
+            "type": "boolean"
+          },
           "isPaired": {
             "type": "boolean"
           },
@@ -9221,6 +9759,7 @@
           "enforceGeofence",
           "timeZone",
           "isActive",
+          "activitySelectionEnabled",
           "isPaired",
           "deviceCount",
           "devices",
@@ -9299,6 +9838,10 @@
           "isActive": {
             "type": "boolean",
             "default": false
+          },
+          "activitySelectionEnabled": {
+            "type": "boolean",
+            "description": "Allow activity selection at this terminal. Defaults to false."
           }
         },
         "required": ["name", "displayText", "locationLabel"]
@@ -9374,6 +9917,10 @@
           "isActive": {
             "type": "boolean",
             "default": false
+          },
+          "activitySelectionEnabled": {
+            "type": "boolean",
+            "description": "Allow activity selection at this terminal. Omit to leave unchanged."
           }
         }
       },

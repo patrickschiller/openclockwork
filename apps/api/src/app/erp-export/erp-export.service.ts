@@ -40,41 +40,52 @@ export class ErpExportService {
       if (from) (where.clockIn as Prisma.DateTimeFilter).gte = from;
       if (to) (where.clockIn as Prisma.DateTimeFilter).lte = to;
     }
-    const rows = await this.prisma.timeEntry.findMany({
-      where,
-      orderBy: { clockIn: 'asc' },
-      include: {
-        employee: { select: { personalNo: true } },
-        project: { select: { code: true, name: true } },
-        serviceOrder: { select: { orderNo: true, title: true } },
+    return this.prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.timeEntry.findMany({
+          where,
+          orderBy: { clockIn: 'asc' },
+          include: {
+            employee: { select: { personalNo: true } },
+            project: { select: { code: true, name: true } },
+            serviceOrder: { select: { orderNo: true, title: true } },
+          },
+          skip,
+          take,
+        });
+        // A date filter, page limit or pending approval must not start a new
+        // break calculation for the otherwise eligible segments.
+        const grouped = await loadCaptureSummaries(
+          tx,
+          rows.filter(
+            (entry) => entry.captureGroupId || entry.terminalCapture,
+          ),
+        );
+        return rows.flatMap((r) => {
+          if (!r.clockOut) return [];
+          const netMinutes =
+            r.captureGroupId || r.terminalCapture
+              ? (grouped.get(r.id)?.netMinutes ?? 0)
+              : summarize(r.clockIn, r.clockOut, parseBreakRules(r.breakRules))
+                  .netMinutes;
+          return [
+            {
+              id: r.id,
+              employeeId: r.employeeId,
+              personalNo: r.employee.personalNo,
+              clockIn: r.clockIn.toISOString(),
+              clockOut: r.clockOut.toISOString(),
+              netMinutes,
+              projectCode: r.project?.code ?? null,
+              projectName: r.project?.name ?? null,
+              orderNo: r.serviceOrder?.orderNo ?? null,
+              orderTitle: r.serviceOrder?.title ?? null,
+              activity: r.activity,
+            },
+          ];
+        });
       },
-      skip,
-      take,
-    });
-    const terminalSummaries = await loadCaptureSummaries(
-      this.prisma,
-      rows.filter((entry) => entry.terminalCapture),
+      { isolationLevel: 'RepeatableRead' },
     );
-    return rows
-      .filter((r) => r.clockOut !== null)
-      .map((r) => {
-        const netMinutes = r.terminalCapture
-          ? (terminalSummaries.get(r.id)?.netMinutes ?? 0)
-          : summarize(r.clockIn, r.clockOut, parseBreakRules(r.breakRules))
-              .netMinutes;
-        return {
-          id: r.id,
-          employeeId: r.employeeId,
-          personalNo: r.employee.personalNo,
-          clockIn: r.clockIn.toISOString(),
-          clockOut: (r.clockOut as Date).toISOString(),
-          netMinutes,
-          projectCode: r.project?.code ?? null,
-          projectName: r.project?.name ?? null,
-          orderNo: r.serviceOrder?.orderNo ?? null,
-          orderTitle: r.serviceOrder?.title ?? null,
-          activity: r.activity,
-        };
-      });
   }
 }

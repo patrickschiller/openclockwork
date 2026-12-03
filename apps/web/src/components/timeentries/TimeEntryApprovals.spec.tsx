@@ -52,6 +52,8 @@ const entry: TimeEntryDto = {
   serviceOrderNo: null,
   serviceOrderTitle: null,
   activity: null,
+  activityId: null,
+  catalogActivityName: null,
   summary: { grossMinutes: 720, breakMinutes: 45, netMinutes: 675 },
 };
 function approval(

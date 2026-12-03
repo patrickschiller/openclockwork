@@ -10,7 +10,10 @@ import type { TimeSummary } from 'shared';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
-import { toTimeEntryDto } from './time-entries.dto';
+import {
+  TIME_ENTRY_ALLOCATION_INCLUDE,
+  toTimeEntryDto,
+} from './time-entries.dto';
 import { loadCaptureSummaries } from './capture-summary';
 import {
   type DecideTimeEntryApprovalDto,
@@ -20,8 +23,7 @@ import {
 } from './time-entry-approvals.dto';
 
 const APPROVAL_INCLUDE = {
-  project: { select: { code: true, name: true } },
-  serviceOrder: { select: { orderNo: true, title: true } },
+  ...TIME_ENTRY_ALLOCATION_INCLUDE,
   employee: {
     select: {
       id: true,
@@ -44,8 +46,19 @@ const APPROVAL_INCLUDE = {
 type ReviewEntry = Prisma.TimeEntryGetPayload<{
   include: typeof APPROVAL_INCLUDE;
 }>;
+type ReviewStateInput = Pick<
+  ReviewEntry,
+  | 'voidedAt'
+  | 'clockOut'
+  | 'status'
+  | 'employee'
+  | 'employeeId'
+  | 'frameApproverId'
+  | 'frameApprovedRevision'
+  | 'revision'
+>;
 
-function validManager(row: ReviewEntry): boolean {
+function validManager(row: ReviewStateInput): boolean {
   const manager = row.employee.manager;
   return (
     !!manager?.isActive &&
@@ -54,7 +67,7 @@ function validManager(row: ReviewEntry): boolean {
   );
 }
 
-export function frameApprovalState(row: ReviewEntry): EntryApprovalState {
+export function frameApprovalState(row: ReviewStateInput): EntryApprovalState {
   if (row.voidedAt) return 'Voided';
   if (!row.clockOut || row.status === 'Open') return 'Open';
   if (row.status === 'Approved') return 'Approved';

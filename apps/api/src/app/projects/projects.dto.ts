@@ -1,14 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
+  Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
-import type { Project, ServiceOrder } from '@prisma/client';
+import type { Activity, Project, ServiceOrder } from '@prisma/client';
 
 export class UpsertProjectDto {
   @ApiProperty({ maxLength: 40, example: 'PRJ-001' })
@@ -105,6 +110,77 @@ export class ServiceOrderDto {
   bookedNetMinutes?: number;
 }
 
+const MAX_SORT_ORDER = 2_147_483_647;
+
+export class UpsertActivityDto {
+  @ApiProperty({ minLength: 1, maxLength: 200 })
+  @Transform(({ obj }) => obj.name)
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(200)
+  name!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Defaults to true on creation; omitted values stay unchanged on update.',
+  })
+  // Implicit conversion would turn the string "false" into true.
+  @Transform(({ obj }) => obj.isActive)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  isActive?: boolean;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 0,
+    maximum: MAX_SORT_ORDER,
+    description:
+      'Defaults to 0 on creation; omitted values stay unchanged on update.',
+  })
+  @Transform(({ obj }) => obj.sortOrder)
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_SORT_ORDER)
+  sortOrder?: number;
+}
+
+export class ActivityDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+  @ApiProperty({ format: 'uuid' })
+  projectId!: string;
+  @ApiProperty()
+  name!: string;
+  @ApiProperty()
+  isActive!: boolean;
+  @ApiProperty({ type: 'integer' })
+  sortOrder!: number;
+  @ApiProperty({
+    description: 'A referenced activity can be deactivated but not deleted.',
+  })
+  hasBookings!: boolean;
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+  @ApiProperty({ format: 'date-time' })
+  updatedAt!: string;
+}
+
+export function toActivityDto(
+  activity: Activity & { _count: { timeEntries: number } },
+): ActivityDto {
+  return {
+    id: activity.id,
+    projectId: activity.projectId,
+    name: activity.name,
+    isActive: activity.isActive,
+    sortOrder: activity.sortOrder,
+    hasBookings: activity._count.timeEntries > 0,
+    createdAt: activity.createdAt.toISOString(),
+    updatedAt: activity.updatedAt.toISOString(),
+  };
+}
+
 export class ProjectDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -132,6 +208,8 @@ export class ProjectDto {
   bookedMinutes!: number;
   @ApiProperty({ type: [ServiceOrderDto] })
   serviceOrders!: ServiceOrderDto[];
+  @ApiProperty({ description: 'Number of active and inactive activities.' })
+  activityCount!: number;
   @ApiProperty()
   assignedEmployeeCount!: number;
   @ApiProperty({ format: 'date-time' })
@@ -231,8 +309,8 @@ export function toProjectDto(
   p: Project & {
     serviceOrders: ServiceOrder[];
     customer?: { name: string } | null;
+    _count: { activities: number; assignments: number };
   },
-  assignedEmployeeCount: number,
   stats: ProjectIstStats = EMPTY_IST_STATS,
 ): ProjectDto {
   return {
@@ -257,7 +335,8 @@ export function toProjectDto(
           (stats.netMinutes === undefined ? undefined : 0),
       ),
     ),
-    assignedEmployeeCount,
+    activityCount: p._count.activities,
+    assignedEmployeeCount: p._count.assignments,
     updatedAt: p.updatedAt.toISOString(),
   };
 }

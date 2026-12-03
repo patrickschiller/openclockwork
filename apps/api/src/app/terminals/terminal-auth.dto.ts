@@ -18,6 +18,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 // Preserve lexical credentials even with the application's implicit conversion.
@@ -62,16 +63,47 @@ export class IdentifyTerminalResultDto {
   pauseAction?: TerminalPauseAction;
   @ApiProperty() requiresLocation!: boolean;
 }
-export class BookTerminalDto {
-  @ApiProperty()
+export class KioskGrantDto {
+  @ApiProperty({
+    description: 'Short-lived grant returned by kiosk identification.',
+    writeOnly: true,
+  })
   @exactString()
   @IsString()
   @MinLength(32)
   @MaxLength(256)
   grant!: string;
-  @ApiProperty({ enum: TERMINAL_BOOKING_ACTIONS })
-  @IsIn(TERMINAL_BOOKING_ACTIONS)
-  action!: TerminalBookingAction;
+}
+export class KioskActivityDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ format: 'uuid' }) projectId!: string;
+  @ApiProperty() projectName!: string;
+  @ApiProperty() projectCode!: string;
+}
+const KIOSK_PROJECT_UNAVAILABLE_REASONS = [
+  'SERVICE_ORDERS',
+  'NO_ACTIVE_ACTIVITIES',
+  'ARCHIVED_CUSTOMER',
+] as const;
+
+export class KioskActivityProjectDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() code!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ enum: KIOSK_PROJECT_UNAVAILABLE_REASONS, nullable: true })
+  unavailableReason!: (typeof KIOSK_PROJECT_UNAVAILABLE_REASONS)[number] | null;
+}
+
+export class KioskActivityStateDto {
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty({ type: [KioskActivityProjectDto] })
+  projects!: KioskActivityProjectDto[];
+  @ApiProperty({ type: [KioskActivityDto] }) activities!: KioskActivityDto[];
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  selectedActivityId!: string | null;
+}
+class KioskPositionedGrantDto extends KioskGrantDto {
   @ApiPropertyOptional({ minimum: -90, maximum: 90 })
   @IsOptional()
   @IsNumber()
@@ -93,6 +125,39 @@ export class BookTerminalDto {
   @IsOptional()
   @IsDateString()
   positionTimestamp?: string;
+}
+
+export class BookTerminalDto extends KioskPositionedGrantDto {
+  @ApiProperty({ enum: TERMINAL_BOOKING_ACTIONS })
+  @IsIn(TERMINAL_BOOKING_ACTIONS)
+  action!: TerminalBookingAction;
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Eligible catalog activity for clock-in only. Omit for plain booking.',
+  })
+  @exactString()
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsUUID()
+  activityId?: string;
+}
+
+export class SelectKioskActivityDto extends KioskPositionedGrantDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Eligible activity to remember or switch to.',
+  })
+  @exactString()
+  @IsUUID()
+  activityId!: string;
+}
+
+export class SelectKioskActivityResultDto {
+  @ApiProperty({
+    enum: ['remembered', 'switched', 'unchanged'],
+    description: 'Successful selection consumes the PIN grant and challenge.',
+  })
+  outcome!: 'remembered' | 'switched' | 'unchanged';
 }
 export class BookTerminalResultDto {
   @ApiProperty({ enum: ['TERMINAL_BOOKED'] }) code!: 'TERMINAL_BOOKED';

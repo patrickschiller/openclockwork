@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   api,
+  ApiError,
   type EmployeeDirectoryDto,
   type ProjectAssignmentDto,
   type ProjectDto,
@@ -25,6 +26,7 @@ import {
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
 import { useI18n } from '../app/i18n';
+import { ProjectActivityCatalog } from './ProjectActivityCatalog';
 
 interface ProjectDraft {
   code: string;
@@ -217,7 +219,7 @@ interface ProjectCardProps {
   project: ProjectDto;
   onEdit: () => void;
   onReport: () => void;
-  onChanged: () => void;
+  onChanged: () => Promise<void>;
 }
 
 function ProjectCard({
@@ -270,7 +272,8 @@ function ProjectCard({
           </Alert>
         )}
 
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <ProjectActivityCatalog project={project} />
           <Button variant="ghost" size="sm" onClick={onReport}>
             <FileBarChart className="mr-1 h-4 w-4" /> {t('projects.report')}
           </Button>
@@ -300,11 +303,13 @@ function ServiceOrderList({
   onChanged,
 }: {
   project: ProjectDto;
-  onChanged: () => void;
+  onChanged: () => Promise<void>;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState({ orderNo: '', title: '', planHours: '' });
-  const [error, setError] = useState<string | null>(null);
+  const createBlocked = project.activityCount > 0;
+  const createBlockedMessage = t('projects.serviceOrderBlockedByActivities');
+  const blockingHintId = 'so-create-blocked-' + project.id;
 
   const create = useMutation({
     mutationFn: () =>
@@ -315,12 +320,16 @@ function ServiceOrderList({
       }),
     onSuccess: () => {
       setDraft({ orderNo: '', title: '', planHours: '' });
-      setError(null);
-      onChanged();
+      return onChanged();
     },
-    onError: (e) =>
-      setError(e instanceof Error ? e.message : t('projects.createFailed')),
+    onError: async (error) => {
+      if (error instanceof ApiError && error.code === 'PROJECT_HAS_ACTIVITIES')
+        await onChanged();
+    },
   });
+  const blockedConflict =
+    create.error instanceof ApiError &&
+    create.error.code === 'PROJECT_HAS_ACTIVITIES';
 
   return (
     <div className="rounded-md border bg-muted/30 p-3">
@@ -343,7 +352,16 @@ function ServiceOrderList({
           ))}
         </ul>
       )}
-      <div className="mt-3 flex flex-wrap items-end gap-2">
+      {createBlocked && (
+        <p id={blockingHintId} className="mt-2 text-sm text-muted-foreground">
+          {createBlockedMessage}
+        </p>
+      )}
+      <fieldset
+        className="mt-3 flex flex-wrap items-end gap-2"
+        disabled={createBlocked}
+        aria-describedby={createBlocked ? blockingHintId : undefined}
+      >
         <div>
           <Label htmlFor={`so-no-${project.id}`} className="text-xs">
             {t('projects.orderNo')}
@@ -385,16 +403,25 @@ function ServiceOrderList({
           size="sm"
           variant="outline"
           disabled={
-            !draft.orderNo.trim() || !draft.title.trim() || create.isPending
+            createBlocked ||
+            !draft.orderNo.trim() ||
+            !draft.title.trim() ||
+            create.isPending
           }
           onClick={() => create.mutate()}
         >
           <Plus className="mr-1 h-4 w-4" /> {t('common.add')}
         </Button>
-      </div>
-      {error && (
+      </fieldset>
+      {create.isError && !(blockedConflict && createBlocked) && (
         <Alert variant="destructive" className="mt-2">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {blockedConflict
+              ? createBlockedMessage
+              : create.error instanceof Error
+                ? create.error.message
+                : t('projects.createFailed')}
+          </AlertDescription>
         </Alert>
       )}
     </div>
@@ -408,7 +435,7 @@ function ServiceOrderRow({
 }: {
   projectId: string;
   order: ServiceOrderDto;
-  onChanged: () => void;
+  onChanged: () => Promise<void>;
 }) {
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);

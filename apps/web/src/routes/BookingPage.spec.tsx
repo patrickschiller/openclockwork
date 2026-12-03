@@ -1,6 +1,6 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { ApiError } from '../api/client';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { ApiError, type EmployeeRole } from '../api/client';
 import { renderWithProviders } from '../test-utils';
 
 const employeeMock = vi.fn();
@@ -12,6 +12,7 @@ const clockOutMock = vi.fn();
 const dailyBlockOptionMock = vi.fn();
 const createDailyBlockMock = vi.fn();
 const bookableProjectsMock = vi.fn().mockResolvedValue([]);
+const activityOptionsMock = vi.fn();
 const updateTimeEntryMock = vi.fn();
 const splitTimeEntryMock = vi.fn();
 const bookProjectRangeMock = vi.fn();
@@ -30,6 +31,8 @@ vi.mock('../api/client', async (importOriginal) => ({
     dailyBlockOption: (...args: unknown[]) => dailyBlockOptionMock(...args),
     createDailyBlock: (...args: unknown[]) => createDailyBlockMock(...args),
     bookableProjects: (...args: unknown[]) => bookableProjectsMock(...args),
+    timeEntryActivityOptions: (...args: unknown[]) =>
+      activityOptionsMock(...args),
     updateTimeEntry: (...args: unknown[]) => updateTimeEntryMock(...args),
     splitTimeEntry: (...args: unknown[]) => splitTimeEntryMock(...args),
     bookProjectRange: (...args: unknown[]) => bookProjectRangeMock(...args),
@@ -37,13 +40,14 @@ vi.mock('../api/client', async (importOriginal) => ({
   },
 }));
 
+let currentRole: EmployeeRole = 'Employee';
 vi.mock('../app/auth', () => ({
   useCurrentUser: () => ({
     id: 'emp-1',
     email: 'e@test',
     firstName: 'Test',
     lastName: 'User',
-    role: 'Employee',
+    role: currentRole,
   }),
   useAuth: () => ({
     user: null,
@@ -77,6 +81,8 @@ function entryFixture(overrides: Record<string, unknown> = {}) {
     serviceOrderNo: null,
     serviceOrderTitle: null,
     activity: null,
+    activityId: null,
+    catalogActivityName: null,
     summary: { grossMinutes: 480, breakMinutes: 30, netMinutes: 450 },
     ...overrides,
   };
@@ -97,6 +103,7 @@ const PROJECTS = [
 
 describe('BookingPage', () => {
   beforeEach(() => {
+    currentRole = 'Employee';
     employeeMock.mockReset().mockResolvedValue({ allowWebTimeBooking: true });
     timeEntriesMock.mockClear().mockResolvedValue([]);
     timeEntryApprovalsMock.mockClear().mockResolvedValue([]);
@@ -118,12 +125,15 @@ describe('BookingPage', () => {
         entryFixture({ source: 'DailyBlock', status: 'Approved' }),
       );
     bookableProjectsMock.mockClear().mockResolvedValue([]);
-    updateTimeEntryMock.mockClear();
+    activityOptionsMock.mockReset().mockResolvedValue([]);
+    updateTimeEntryMock.mockReset().mockResolvedValue(entryFixture());
     splitTimeEntryMock.mockClear();
     bookProjectRangeMock.mockClear();
     violationsMock.mockClear().mockResolvedValue([]);
     onlineState = true;
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   it('makes own approval status, next reviewer and history discoverable beside bookings', async () => {
     timeEntryApprovalsMock.mockResolvedValue([
@@ -277,6 +287,8 @@ describe('BookingPage', () => {
     fireEvent.change(screen.getByLabelText(/Tätigkeit/i), {
       target: { value: 'Daten migriert' },
     });
+    expect(screen.queryByLabelText('Tätigkeit aus dem Katalog')).toBeNull();
+    expect(activityOptionsMock).not.toHaveBeenCalled();
 
     const kommen = screen
       .getAllByRole('button')
@@ -293,6 +305,7 @@ describe('BookingPage', () => {
         }),
       );
     });
+    expect(clockInMock.mock.calls[0][0]).not.toHaveProperty('activityId');
   });
 
   it('disables "Kommen" until the mandatory service order is chosen', async () => {
@@ -514,6 +527,225 @@ describe('BookingPage', () => {
     expect(screen.getByRole('button', { name: 'Projekt' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Aufteilen' })).toBeDefined();
   });
+
+  it('changes only the catalog reference on an approved booking with a historical missing service order', async () => {
+    const original = entryFixture({
+      status: 'Approved',
+      requiresApproval: true,
+      projectId: 'p-2',
+      projectCode: 'PRJ-002',
+      projectName: 'ERP-Einführung',
+      activityId: 'old',
+      catalogActivityName: 'Pflügen',
+      activity: '  Historisch erfasster Text  ',
+    });
+    bookableProjectsMock.mockResolvedValue(PROJECTS);
+    timeEntriesMock.mockResolvedValue([original]);
+    activityOptionsMock.mockResolvedValue([{ id: 'new', name: 'Sortieren' }]);
+    updateTimeEntryMock.mockImplementation(async () => {
+      const corrected = {
+        ...original,
+        activityId: 'new',
+        catalogActivityName: 'Sortieren',
+      };
+      timeEntriesMock.mockResolvedValue([corrected]);
+      return corrected;
+    });
+    const { BookingPage } = await import('./BookingPage');
+    renderWithProviders(<BookingPage />);
+    const row = (await screen.findByText('Genehmigt')).closest('li');
+    const before = row?.textContent;
+    fireEvent.click(await screen.findByRole('button', { name: 'Projekt' }));
+    const dialog = within(
+      screen.getByRole('dialog', { name: 'Buchung bearbeiten' }),
+    );
+    const picker = dialog.getByLabelText<HTMLSelectElement>(
+      'Tätigkeit aus dem Katalog',
+    );
+    expect(picker.value).toBe('old');
+    expect(
+      dialog.getByLabelText<HTMLInputElement>(
+        'Tätigkeit (für die Kundenauswertung)',
+      ).value,
+    ).toBe(original.activity);
+    expect(
+      dialog.getByLabelText<HTMLSelectElement>('Service-Auftrag').value,
+    ).toBe('');
+    expect(
+      screen.getByRole('dialog').querySelector('input[type="datetime-local"]'),
+    ).toBeNull();
+    expect(
+      (dialog.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await dialog.findByRole('option', { name: 'Sortieren' });
+    expect(activityOptionsMock).toHaveBeenCalledExactlyOnceWith('t-1', 'p-2');
+    fireEvent.change(picker, { target: { value: 'new' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }));
+
+    await waitFor(() =>
+      expect(updateTimeEntryMock).toHaveBeenCalledExactlyOnceWith('t-1', {
+        activityId: 'new',
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      (await screen.findByText('Genehmigt')).closest('li')?.textContent,
+    ).toBe(before);
+  });
+
+  it('scopes the English picker to the new project without carrying the old activity or bypassing its required order', async () => {
+    vi.spyOn(window, 'localStorage', 'get').mockReturnValue({
+      length: 1,
+      clear: vi.fn(),
+      getItem: (key) => (key === 'openclockwork.locale' ? 'en' : null),
+      key: () => 'openclockwork.locale',
+      removeItem: vi.fn(),
+      setItem: vi.fn(),
+    });
+    bookableProjectsMock.mockResolvedValue(PROJECTS);
+    timeEntriesMock.mockResolvedValue([
+      entryFixture({
+        projectId: 'p-1',
+        projectCode: 'PRJ-001',
+        activityId: 'old',
+        catalogActivityName: 'Old project activity',
+      }),
+    ]);
+    activityOptionsMock.mockImplementation(async (_id, projectId) =>
+      projectId === 'p-1'
+        ? [{ id: 'old', name: 'Old project activity' }]
+        : [{ id: 'new-project-activity', name: 'Rollout' }],
+    );
+    const { BookingPage } = await import('./BookingPage');
+    renderWithProviders(<BookingPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Project' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Edit booking' }));
+    await dialog.findByRole('option', { name: 'Old project activity' });
+
+    fireEvent.change(dialog.getByLabelText('Project'), {
+      target: { value: 'p-2' },
+    });
+    await dialog.findByRole('option', { name: 'Rollout' });
+    expect(
+      dialog.queryByRole('option', { name: 'Old project activity' }),
+    ).toBeNull();
+    const picker = dialog.getByLabelText<HTMLSelectElement>('Catalog activity');
+    expect(picker.value).toBe('');
+    fireEvent.change(picker, { target: { value: 'new-project-activity' } });
+    const save = dialog.getByRole<HTMLButtonElement>('button', {
+      name: 'Save',
+    });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(dialog.getByLabelText('Service order (required)'), {
+      target: { value: 'so-1' },
+    });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+
+    expect(activityOptionsMock.mock.calls).toEqual([
+      ['t-1', 'p-1'],
+      ['t-1', 'p-2'],
+    ]);
+    await waitFor(() =>
+      expect(updateTimeEntryMock).toHaveBeenCalledExactlyOnceWith('t-1', {
+        projectId: 'p-2',
+        serviceOrderId: 'so-1',
+        activityId: 'new-project-activity',
+      }),
+    );
+  });
+
+  it('shows a historical activity and allows explicitly removing it if the catalog fails to load', async () => {
+    timeEntriesMock.mockResolvedValue([
+      entryFixture({
+        projectId: 'historical-project',
+        projectName: 'Altes Projekt',
+        activityId: 'archived',
+        catalogActivityName: 'Archivierte Tätigkeit',
+        activity: 'Freier Text',
+      }),
+    ]);
+    activityOptionsMock.mockRejectedValue(new Error('network error'));
+    const { BookingPage } = await import('./BookingPage');
+    renderWithProviders(<BookingPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Projekt' }));
+    const dialog = within(
+      screen.getByRole('dialog', { name: 'Buchung bearbeiten' }),
+    );
+    expect(
+      await dialog.findByText(
+        'Katalogtätigkeiten konnten nicht geladen werden.',
+      ),
+    ).toBeDefined();
+    expect(dialog.getByLabelText<HTMLSelectElement>('Projekt').value).toBe(
+      'historical-project',
+    );
+    const picker = dialog.getByLabelText<HTMLSelectElement>(
+      'Tätigkeit aus dem Katalog',
+    );
+    expect(picker.value).toBe('archived');
+    expect(
+      dialog.getByRole('option', { name: 'Archivierte Tätigkeit (aktuell)' }),
+    ).toBeDefined();
+    fireEvent.change(picker, { target: { value: '' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }));
+
+    await waitFor(() =>
+      expect(updateTimeEntryMock).toHaveBeenCalledExactlyOnceWith('t-1', {
+        activityId: null,
+      }),
+    );
+  });
+
+  it('does not offer the editor or load catalog options for another employee’s entry as an employee', async () => {
+    timeEntriesMock.mockResolvedValue([
+      entryFixture({ employeeId: 'someone-else' }),
+    ]);
+    const { BookingPage } = await import('./BookingPage');
+    renderWithProviders(<BookingPage />);
+
+    await screen.findByText(/8h 00min/);
+    expect(screen.queryByRole('button', { name: 'Projekt' })).toBeNull();
+    expect(activityOptionsMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['Manager', 'HRAdmin'] as const)(
+    'uses the entry-scoped catalog when a %s edits a supplied foreign entry',
+    async (role) => {
+      currentRole = role;
+      timeEntriesMock.mockResolvedValue([
+        entryFixture({
+          employeeId: 'someone-else',
+          projectId: 'owner-project',
+        }),
+      ]);
+      activityOptionsMock.mockResolvedValue([
+        { id: 'owner-activity', name: 'Tätigkeit des Projekts' },
+      ]);
+      const { BookingPage } = await import('./BookingPage');
+      renderWithProviders(<BookingPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Projekt' }));
+      const dialog = within(
+        screen.getByRole('dialog', { name: 'Buchung bearbeiten' }),
+      );
+      await dialog.findByRole('option', { name: 'Tätigkeit des Projekts' });
+      fireEvent.change(dialog.getByLabelText('Tätigkeit aus dem Katalog'), {
+        target: { value: 'owner-activity' },
+      });
+      fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }));
+
+      expect(activityOptionsMock).toHaveBeenCalledExactlyOnceWith(
+        't-1',
+        'owner-project',
+      );
+      await waitFor(() =>
+        expect(updateTimeEntryMock).toHaveBeenCalledExactlyOnceWith('t-1', {
+          activityId: 'owner-activity',
+        }),
+      );
+    },
+  );
 
   it('books a retroactive range through the Nachtrag dialog', async () => {
     bookableProjectsMock.mockResolvedValue(PROJECTS);

@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ApiError, type TerminalBookingAction } from '../api/client';
+import { ApiError } from '../api/client';
 import {
   bookAtKiosk,
   createKioskChallenge,
   identifyAtKiosk,
+  loadKioskActivityState,
+  selectKioskActivity,
+  type KioskActivitySelectionPayload,
+  type KioskActivitySelectionResult,
+  type KioskActivityState,
   type KioskBookingPayload,
   type KioskBookingResult,
   type TerminalIdentifyResult,
@@ -21,10 +27,87 @@ type Phase =
   | 'confirming'
   | 'locating'
   | 'submitting'
+  | 'applying-activity'
   | 'uncertain'
   | 'success';
 const IDLE_MS = 30_000;
 const RETRY_MS = 120_000;
+
+type ActivityProject = KioskActivityState['projects'][number] & {
+  activities: KioskActivityState['activities'];
+};
+
+type ProjectSelection = {
+  project: ActivityProject;
+  activityId: string | null;
+  chosen: boolean;
+};
+
+type ActivityOptions =
+  | { state: 'loading' | 'failed' }
+  | {
+      state: 'ready';
+      projects: ActivityProject[];
+      rememberedActivityId: string | null;
+      selection: ProjectSelection | null;
+    };
+
+function groupActivityProjects(
+  state: KioskActivityState,
+  languageTag: string,
+): ActivityProject[] {
+  const groups = new Map<string, ActivityProject>(
+    state.projects.map((project) => [
+      project.id,
+      { ...project, activities: [] },
+    ]),
+  );
+  for (const activity of state.activities) {
+    groups.get(activity.projectId)?.activities.push(activity);
+  }
+  const { compare } = new Intl.Collator(languageTag);
+  return [...groups.values()].sort(
+    (a, b) => compare(a.name, b.name) || compare(a.code, b.code),
+  );
+}
+
+function openActivityProject(
+  project: ActivityProject,
+  rememberedActivityId: string | null,
+): ProjectSelection {
+  const remembered = project.activities.find(
+    ({ id }) => id === rememberedActivityId,
+  );
+  return {
+    project: remembered
+      ? {
+          ...project,
+          activities: [
+            remembered,
+            ...project.activities.filter(({ id }) => id !== remembered.id),
+          ],
+        }
+      : project,
+    activityId: remembered?.id ?? null,
+    chosen: false,
+  };
+}
+
+type Submission =
+  | { kind: 'booking'; payload: KioskBookingPayload }
+  | { kind: 'activity'; payload: KioskActivitySelectionPayload };
+
+type Result =
+  | { kind: 'booking'; receipt: KioskBookingResult }
+  | { kind: 'activity'; outcome: KioskActivitySelectionResult['outcome'] };
+
+function interruptedMessage(
+  submission: Submission | null,
+  fallback: string | null = null,
+) {
+  if (submission?.kind === 'activity') return 'terminalPin.activityUncertain';
+  return submission ? 'terminalPin.abandoned' : fallback;
+}
 
 function locate(): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
@@ -82,7 +165,7 @@ export function KioskPinPanel({
   authConfigVersion?: number;
   onDeviceRevoked: () => void;
 }) {
-  const { t, formatDateTime } = useI18n();
+  const { t, formatDateTime, languageTag } = useI18n();
   const [phase, setPhaseState] = useState<Phase>('idle');
   const phaseRef = useRef<Phase>('idle');
   const [personalNo, setPersonalNo] = useState('');
@@ -92,11 +175,14 @@ export function KioskPinPanel({
     'displayName' | 'action' | 'pauseAction'
   > | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<KioskBookingResult | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [activityOptions, setActivityOptions] =
+    useState<ActivityOptions | null>(null);
   const grant = useRef<TerminalIdentifyResult | null>(null);
-  const submitted = useRef<KioskBookingPayload | null>(null);
+  const submitted = useRef<Submission | null>(null);
   const epoch = useRef(0);
   const controller = useRef<AbortController | null>(null);
+  const activityController = useRef<AbortController | null>(null);
   const activityAt = useRef(Date.now());
   const submittedAt = useRef(0);
   const successAt = useRef(0);
@@ -112,6 +198,12 @@ export function KioskPinPanel({
     setPhaseState(next);
   }, []);
 
+  const forgetActivityOptions = useCallback(() => {
+    activityController.current?.abort();
+    activityController.current = null;
+    setActivityOptions(null);
+  }, []);
+
   const clear = useCallback(
     (message: string | null = null) => {
       epoch.current += 1;
@@ -120,6 +212,7 @@ export function KioskPinPanel({
       grant.current = null;
       submitted.current = null;
       busy.current = false;
+      forgetActivityOptions();
       setPersonalNo('');
       setPin('');
       setIdentity(null);
@@ -127,12 +220,11 @@ export function KioskPinPanel({
       setError(message);
       setPhase('idle');
     },
-    [setPhase],
+    [forgetActivityOptions, setPhase],
   );
 
   useEffect(() => {
-    const forget = () =>
-      clear(submitted.current ? 'terminalPin.abandoned' : null);
+    const forget = () => clear(interruptedMessage(submitted.current));
     const visibility = () => {
       if (document.hidden) forget();
     };
@@ -148,6 +240,7 @@ export function KioskPinPanel({
       window.removeEventListener('pageshow', pageshow);
       epoch.current += 1;
       controller.current?.abort();
+      activityController.current?.abort();
       grant.current = null;
       submitted.current = null;
     };
@@ -170,9 +263,7 @@ export function KioskPinPanel({
         Date.now() - activityAt.current >= IDLE_MS ||
         (submitted.current && Date.now() - submittedAt.current >= RETRY_MS)
       ) {
-        clear(
-          submitted.current ? 'terminalPin.abandoned' : 'terminalPin.expired',
-        );
+        clear(interruptedMessage(submitted.current, 'terminalPin.expired'));
       }
     }, 500);
     return () => window.clearInterval(timer);
@@ -180,26 +271,25 @@ export function KioskPinPanel({
 
   useEffect(() => {
     if (online) return;
-    if (submitted.current) {
+    if (submitted.current?.kind === 'booking') {
       // Losing connectivity after dispatch does not establish a failed booking.
       // Invalidate the old response and retain only this request for explicit retry.
       epoch.current += 1;
       controller.current?.abort();
       busy.current = false;
       grant.current = null;
+      forgetActivityOptions();
       setIdentity(null);
       setPhase('uncertain');
     } else {
-      clear('terminalPin.offline');
+      clear(interruptedMessage(submitted.current, 'terminalPin.offline'));
     }
-  }, [online, clear, setPhase]);
+  }, [online, clear, forgetActivityOptions, setPhase]);
 
   useEffect(() => {
     if (version.current !== authConfigVersion) {
       version.current = authConfigVersion;
-      clear(
-        submitted.current ? 'terminalPin.abandoned' : 'terminalPin.expired',
-      );
+      clear(interruptedMessage(submitted.current, 'terminalPin.expired'));
     }
   }, [authConfigVersion, clear]);
 
@@ -215,6 +305,55 @@ export function KioskPinPanel({
   const revoked = (caught: unknown) => {
     if (caught instanceof ApiError && caught.code === 'TERMINAL_DEVICE_REVOKED')
       onDeviceRevoked();
+  };
+
+  const loadActivityOptions = async (auth: TerminalIdentifyResult) => {
+    if (Date.now() + serverOffsetMs >= Date.parse(auth.expiresAt)) {
+      clear('terminalPin.expired');
+      return;
+    }
+    activityController.current?.abort();
+    const request = new AbortController();
+    activityController.current = request;
+    setActivityOptions({ state: 'loading' });
+    const isCurrent = () => grant.current === auth && !request.signal.aborted;
+    try {
+      const state = await loadKioskActivityState(
+        deviceToken,
+        auth.grant,
+        request.signal,
+      );
+      if (!isCurrent()) return;
+      if (
+        !state.enabled ||
+        (auth.action === 'clock-out' && !state.projects.length)
+      ) {
+        setActivityOptions(null);
+        return;
+      }
+      setActivityOptions({
+        state: 'ready',
+        projects: groupActivityProjects(state, languageTag),
+        rememberedActivityId: state.selectedActivityId,
+        selection: null,
+      });
+    } catch (caught) {
+      if (!isCurrent()) return;
+      const message = errorKey(caught);
+      if (
+        message === 'terminalPin.revoked' ||
+        message === 'terminalPin.expired'
+      ) {
+        clear(message);
+        revoked(caught);
+      } else {
+        // The optional catalog is not needed for either physical booking.
+        setActivityOptions({ state: 'failed' });
+      }
+    } finally {
+      if (activityController.current === request)
+        activityController.current = null;
+    }
   };
 
   const identify = async () => {
@@ -259,6 +398,7 @@ export function KioskPinPanel({
       });
       activityAt.current = Date.now();
       setPhase('confirming');
+      if (next.pauseAction !== 'pause-end') void loadActivityOptions(next);
     } catch (caught) {
       if (epoch.current !== currentEpoch) return;
       clear(errorKey(caught));
@@ -270,21 +410,53 @@ export function KioskPinPanel({
     }
   };
 
-  const book = async (action: TerminalBookingAction, retry = false) => {
+  const submit = async (
+    intent?:
+      | {
+          kind: 'booking';
+          action: KioskBookingPayload['action'];
+          activityId?: string | null;
+        }
+      | { kind: 'activity'; activityId: string },
+  ) => {
     if (busy.current || !online) return;
     const auth = grant.current;
-    let payload: KioskBookingPayload;
-    if (retry) {
-      if (!submitted.current || phaseRef.current !== 'uncertain') return;
-      payload = { ...submitted.current };
+    let request: Submission;
+    if (!intent) {
+      if (
+        submitted.current?.kind !== 'booking' ||
+        phaseRef.current !== 'uncertain'
+      )
+        return;
+      request = submitted.current;
     } else {
       if (!auth || phaseRef.current !== 'confirming') return;
-      if (action !== auth.action && action !== auth.pauseAction) return;
+      if (intent.kind === 'booking') {
+        if (intent.action !== auth.action && intent.action !== auth.pauseAction)
+          return;
+      } else if (auth.pauseAction === 'pause-end') {
+        return;
+      }
       if (Date.now() + serverOffsetMs >= Date.parse(auth.expiresAt)) {
         clear('terminalPin.expired');
         return;
       }
-      payload = { grant: auth.grant, action };
+      request =
+        intent.kind === 'booking'
+          ? {
+              kind: 'booking',
+              payload: {
+                grant: auth.grant,
+                action: intent.action,
+                ...(intent.action === 'clock-in' && intent.activityId
+                  ? { activityId: intent.activityId }
+                  : {}),
+              },
+            }
+          : {
+              kind: 'activity',
+              payload: { grant: auth.grant, activityId: intent.activityId },
+            };
     }
     busy.current = true;
     const currentEpoch = ++epoch.current;
@@ -293,7 +465,7 @@ export function KioskPinPanel({
     activityAt.current = Date.now();
     setError(null);
     try {
-      if (!retry && auth?.requiresLocation) {
+      if (intent && auth?.requiresLocation) {
         setPhase('locating');
         let position: GeolocationPosition;
         try {
@@ -306,24 +478,45 @@ export function KioskPinPanel({
           return;
         }
         if (epoch.current !== currentEpoch || signal.aborted) return;
-        payload = {
-          ...payload,
+        const location = {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           accuracyMeters: position.coords.accuracy,
           positionTimestamp: new Date(position.timestamp).toISOString(),
         };
+        request.payload = { ...request.payload, ...location };
       }
       if (epoch.current !== currentEpoch || signal.aborted) return;
-      if (!retry) submittedAt.current = Date.now();
-      submitted.current = payload;
-      setPhase('submitting');
-      const receipt = await bookAtKiosk(deviceToken, payload, signal);
+      if (activityController.current) {
+        activityController.current.abort();
+        activityController.current = null;
+        setActivityOptions((previous) =>
+          previous?.state === 'loading' ? null : previous,
+        );
+      }
+      if (intent) submittedAt.current = Date.now();
+      submitted.current = request;
+      setPhase(request.kind === 'booking' ? 'submitting' : 'applying-activity');
+      const completed: Result =
+        request.kind === 'booking'
+          ? {
+              kind: 'booking',
+              receipt: await bookAtKiosk(deviceToken, request.payload, signal),
+            }
+          : {
+              kind: 'activity',
+              ...(await selectKioskActivity(
+                deviceToken,
+                request.payload,
+                signal,
+              )),
+            };
       if (epoch.current !== currentEpoch || signal.aborted) return;
       grant.current = null;
       submitted.current = null;
+      forgetActivityOptions();
       setIdentity(null);
-      setResult(receipt);
+      setResult(completed);
       successAt.current = Date.now();
       setPhase('success');
     } catch (caught) {
@@ -337,12 +530,27 @@ export function KioskPinPanel({
         auth.requiresLocation = true;
         setError('terminalPin.locationRequired');
         setPhase('confirming');
+      } else if (
+        caught instanceof ApiError &&
+        (caught.code === 'TERMINAL_ACTIVITY_DISABLED' ||
+          caught.code === 'TERMINAL_ACTIVITY_UNAVAILABLE') &&
+        auth
+      ) {
+        submitted.current = null;
+        setError('terminalPin.activityChanged');
+        setPhase('confirming');
+        void loadActivityOptions(auth);
       } else if (!(caught instanceof ApiError) || caught.status >= 500) {
-        // A transport/proxy failure cannot prove whether the transaction committed.
-        // Keep the exact request, with no visible identity or reusable PIN.
-        grant.current = null;
-        setIdentity(null);
-        setPhase('uncertain');
+        if (request.kind === 'activity') {
+          // Unlike booking, a switch has no replayable receipt. Don't retry it.
+          clear('terminalPin.activityUncertain');
+        } else {
+          // Keep the exact booking for receipt retry, with no visible identity.
+          grant.current = null;
+          forgetActivityOptions();
+          setIdentity(null);
+          setPhase('uncertain');
+        }
       } else {
         clear(errorKey(caught));
         revoked(caught);
@@ -354,8 +562,40 @@ export function KioskPinPanel({
 
   const cancel = () => {
     restoreFocus.current = true;
-    clear(submitted.current ? 'terminalPin.abandoned' : null);
+    clear(interruptedMessage(submitted.current));
   };
+
+  const updateActivityOptions = (
+    update: (
+      options: Extract<ActivityOptions, { state: 'ready' }>,
+    ) => ActivityOptions,
+  ) => {
+    if (!online || busy.current || phaseRef.current !== 'confirming') return;
+    setActivityOptions((previous) =>
+      previous?.state === 'ready' ? update(previous) : previous,
+    );
+  };
+
+  const clockIn = identity?.action === 'clock-in';
+  const selection =
+    activityOptions?.state === 'ready' ? activityOptions.selection : null;
+  const selectedActivityId = selection?.activityId ?? null;
+  const pauseAction = identity?.pauseAction;
+  const bookingButton = identity && (
+    <Button
+      className="min-h-14 w-full text-base"
+      disabled={!online}
+      onClick={() =>
+        void submit({
+          kind: 'booking',
+          action: identity.action,
+          activityId: selectedActivityId,
+        })
+      }
+    >
+      {t(clockIn ? 'terminalPin.clockIn' : 'terminalPin.clockOut')}
+    </Button>
+  );
 
   return (
     <div
@@ -441,28 +681,84 @@ export function KioskPinPanel({
           <p className="text-sm text-slate-600">
             {t('terminalPin.confirmHint')}
           </p>
-          <Button
-            className="w-full"
-            disabled={!online}
-            onClick={() => void book(identity.action)}
-          >
-            {t(
-              identity.action === 'clock-in'
-                ? 'terminalPin.clockIn'
-                : 'terminalPin.clockOut',
-            )}
-          </Button>
-          {identity.pauseAction && (
+          {bookingButton}
+          {pauseAction && (
             <Button
-              className="w-full"
+              className="min-h-14 w-full text-base"
               variant="outline"
               disabled={!online}
-              onClick={() => {
-                if (identity.pauseAction) void book(identity.pauseAction);
-              }}
+              onClick={() =>
+                void submit({ kind: 'booking', action: pauseAction })
+              }
             >
-              {t(`terminalBreaks.action.${identity.pauseAction}`)}
+              {t(`terminalBreaks.action.${pauseAction}`)}
             </Button>
+          )}
+          {activityOptions?.state === 'loading' && (
+            <p className="text-sm text-slate-600" role="status">
+              {t('terminalPin.activityLoading')}
+            </p>
+          )}
+          {activityOptions?.state === 'failed' && (
+            <p className="text-sm text-slate-600" role="status">
+              {t('terminalPin.activityUnavailable')}
+            </p>
+          )}
+          {activityOptions?.state === 'ready' && (
+            <KioskActivityPicker
+              options={activityOptions}
+              clockIn={clockIn}
+              onOpenProject={(project) =>
+                updateActivityOptions((previous) => ({
+                  ...previous,
+                  selection:
+                    project && !project.unavailableReason
+                      ? openActivityProject(
+                          project,
+                          previous.rememberedActivityId,
+                        )
+                      : null,
+                }))
+              }
+              onChoose={(activityId) =>
+                updateActivityOptions((previous) =>
+                  previous.selection
+                    ? {
+                        ...previous,
+                        selection: {
+                          ...previous.selection,
+                          activityId,
+                          chosen: true,
+                        },
+                      }
+                    : previous,
+                )
+              }
+            />
+          )}
+          {selection?.chosen && selectedActivityId && (
+            <div className="space-y-2">
+              <Button
+                className="min-h-14 w-full text-base"
+                variant="outline"
+                disabled={!online}
+                onClick={() =>
+                  void submit({
+                    kind: 'activity',
+                    activityId: selectedActivityId,
+                  })
+                }
+              >
+                {t(
+                  clockIn
+                    ? 'terminalPin.activityApply'
+                    : 'terminalPin.activitySwitch',
+                )}
+              </Button>
+              <p className="text-sm text-slate-600">
+                {t('terminalPin.activityApplyHint')}
+              </p>
+            </div>
           )}
         </div>
       ) : phase === 'uncertain' ? (
@@ -471,10 +767,7 @@ export function KioskPinPanel({
           <Button
             className="w-full"
             disabled={!online}
-            onClick={() => {
-              const previous = submitted.current;
-              if (previous) void book(previous.action, true);
-            }}
+            onClick={() => void submit()}
           >
             {t('terminalPin.retry')}
           </Button>
@@ -483,18 +776,22 @@ export function KioskPinPanel({
         <div role="status" className="space-y-2 text-center">
           <p className="text-xl font-semibold">
             {t(
-              result.action === 'clock-in'
-                ? 'terminalPin.successIn'
-                : result.action === 'clock-out'
-                  ? 'terminalPin.successOut'
-                  : `terminalBreaks.success.${result.action}`,
+              result.kind === 'activity'
+                ? `terminalPin.activityOutcome.${result.outcome}`
+                : result.receipt.action === 'clock-in'
+                  ? 'terminalPin.successIn'
+                  : result.receipt.action === 'clock-out'
+                    ? 'terminalPin.successOut'
+                    : `terminalBreaks.success.${result.receipt.action}`,
             )}
           </p>
-          <p className="text-sm">
-            {t('terminalPin.successTime', {
-              time: formatDateTime(result.bookedAt),
-            })}
-          </p>
+          {result.kind === 'booking' && (
+            <p className="text-sm">
+              {t('terminalPin.successTime', {
+                time: formatDateTime(result.receipt.bookedAt),
+              })}
+            </p>
+          )}
         </div>
       ) : (
         <p role="status">
@@ -503,7 +800,9 @@ export function KioskPinPanel({
               ? 'terminalPin.identifying'
               : phase === 'locating'
                 ? 'terminalPin.locating'
-                : 'terminalPin.submitting',
+                : phase === 'applying-activity'
+                  ? 'terminalPin.activitySubmitting'
+                  : 'terminalPin.submitting',
           )}
         </p>
       )}
@@ -515,6 +814,126 @@ export function KioskPinPanel({
           onClick={cancel}
         >
           {t('terminalPin.cancel')}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function KioskActivityPicker({
+  options,
+  clockIn,
+  onOpenProject,
+  onChoose,
+}: {
+  options: Extract<ActivityOptions, { state: 'ready' }>;
+  clockIn: boolean;
+  onOpenProject: (project: ActivityProject | null) => void;
+  onChoose: (id: string | null) => void;
+}) {
+  const { t } = useI18n();
+  const { projects, selection } = options;
+  const showProjects = projects.length > 0 && !selection;
+  const selectedActivityId = selection?.activityId ?? null;
+  const label = t(
+    showProjects
+      ? 'terminalPin.chooseProject'
+      : clockIn
+        ? 'terminalPin.activityOptionsIn'
+        : 'terminalPin.activityOptionsOut',
+  );
+  const choiceClass =
+    'h-auto min-h-14 w-full justify-between whitespace-normal text-left aria-pressed:border-slate-800 aria-pressed:bg-slate-100 aria-pressed:text-slate-950';
+  const listClass = 'max-h-56 space-y-2 overflow-y-auto p-1';
+  return (
+    <div className="space-y-2" role="group" aria-label={label}>
+      {selection && (
+        <Button
+          className="min-h-12 w-full"
+          type="button"
+          variant="outline"
+          onClick={() => onOpenProject(null)}
+        >
+          {t('terminalPin.backToProjects')}
+        </Button>
+      )}
+      <p className="text-sm font-medium">{label}</p>
+      {showProjects && (
+        <div className={listClass}>
+          {projects.map((project) => {
+            const reason = project.unavailableReason;
+            const reasonId = 'kiosk-project-reason-' + project.id;
+            return (
+              <Button
+                key={project.id}
+                type="button"
+                variant="outline"
+                className={
+                  choiceClass + ' disabled:bg-slate-50 disabled:opacity-100'
+                }
+                disabled={!!reason}
+                aria-label={project.code + ' ' + project.name}
+                aria-describedby={reason ? reasonId : undefined}
+                onClick={() => onOpenProject(project)}
+              >
+                <span className="min-w-0 break-words">
+                  <span className="block text-sm font-normal">
+                    {project.code}
+                  </span>
+                  <span className="block text-base">{project.name}</span>
+                  {reason && (
+                    <span
+                      id={reasonId}
+                      className="block text-sm font-normal text-slate-600"
+                    >
+                      {t('terminalPin.projectUnavailable.' + reason)}
+                    </span>
+                  )}
+                </span>
+              </Button>
+            );
+          })}
+        </div>
+      )}
+      {selection && (
+        <p className="break-words text-sm text-slate-600">
+          {selection.project.code} · {selection.project.name}
+        </p>
+      )}
+      {selection && (
+        <div className={listClass}>
+          {selection.project.activities.map((activity) => (
+            <Button
+              key={activity.id}
+              type="button"
+              variant="outline"
+              className={choiceClass}
+              aria-pressed={selectedActivityId === activity.id}
+              onClick={() => onChoose(activity.id)}
+            >
+              <span className="min-w-0 break-words">
+                <span className="block text-base">{activity.name}</span>
+                <span className="block text-sm font-normal">
+                  {activity.projectName}
+                </span>
+              </span>
+              {selectedActivityId === activity.id && (
+                <Check aria-hidden="true" />
+              )}
+            </Button>
+          ))}
+        </div>
+      )}
+      {clockIn && (
+        <Button
+          type="button"
+          variant="outline"
+          className={choiceClass}
+          aria-pressed={selectedActivityId === null}
+          onClick={() => onChoose(null)}
+        >
+          {t('terminalPin.activityNone')}
+          {selectedActivityId === null && <Check aria-hidden="true" />}
         </Button>
       )}
     </div>

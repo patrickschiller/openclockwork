@@ -1,10 +1,8 @@
-# OpenClockwork 2.2.1 mit PIN lokal im Docker testen
+# OpenClockwork mit PIN lokal im Docker testen
 
-Version 2.2.1 enthält weiterhin die in 2.1.0 eingeführte QR/PIN-Implementierung
-von Inkrement A. API und Web
-verwenden die zusammen gebauten Images `openclockwork-api:2.2.1-pin-local` und
-`openclockwork-web:2.2.1-pin-local`. Nach dem Neubau muss die API unter
-`/api/health` Version `2.2.1` melden.
+Docker Compose baut API und Web aus demselben Checkout. Die Image-Tags stehen
+in `docker-compose.pin-test.yml`. Nach dem Neubau muss die API unter
+`/api/health` die Version aus `package.json` des gebauten Checkouts melden.
 
 Die lokale PIN-Abnahme und die Release-Freigabe für 2.1.0 wurden am 11.10.2026
 vom Nutzer bestätigt. Damit ist keine zusätzliche Zielgeräte-/OS-
@@ -35,7 +33,8 @@ docker compose -p openclockwork-pin-test -f docker-compose.pin-test.yml run --rm
 HR: `hannah.roth@openclockwork.test`, Passwort `openclockwork`.
 Die Mitarbeiterliste enthält weitere synthetische Konten und Personalnummern.
 HR konfiguriert QR/PIN und vergibt einen PIN; er wird bei jeder Vergabe zufällig
-erzeugt und einmal angezeigt. Unter `/kiosk/pair` mit dem HR-Pairing-Code koppeln.
+erzeugt und einmal angezeigt. Die von HR erzeugte Kiosk-URL öffnen oder den
+Kopplungscode unter `/kiosk` eingeben.
 Zum Desktoptest den Geofence bewusst ausschalten; für GPS/Tablet-Abnahme einen
 vertrauenswürdigen HTTPS-Ursprung mit passender CORS-Konfiguration verwenden.
 
@@ -47,6 +46,34 @@ In HR ist der Audit-Verlauf sichtbar. Die Zugriffsbeschränkungen aus 2.0.1
 bleiben aktiv: Mitarbeiter sehen eigene Personaldaten, Manager ihr direktes
 Team und HR alle Mitarbeiter; PIN-Verwaltung bleibt HR vorbehalten.
 Details zu Grenzen und Betrieb: [QR/PIN-Betriebsanleitung](TERMINAL_AUTH_OPERATIONS.de.md).
+
+## Projekt und Tätigkeit am PIN-Terminal
+
+1. In der Projektverwaltung zwei aktive Projekte mit je einer aktiven
+   Tätigkeit anlegen und beide demselben synthetischen Mitarbeiter über die
+   Zuweisungsmatrix zuordnen. Damit ein Projekt am Kiosk buchbar ist, braucht es
+   mindestens eine aktive Tätigkeit, einen aktiven oder keinen Kunden und eine
+   leere Auftragsliste. Unter **Projekte** lassen sich für ein Projekt
+   entweder Service-Aufträge oder Tätigkeiten anlegen. Deaktivierte Einträge
+   zählen mit. Bei älteren gemischten Projekten sind Neuanlagen in beiden
+   Katalogen gesperrt. Bestehende Einträge bleiben verwaltbar.
+2. In der Terminalverwaltung **Tätigkeitsauswahl am Terminal erlauben**
+   aktivieren. Nach der Anmeldung per PIN erscheint zuerst die Liste der
+   zugewiesenen aktiven Projekte mit Name und Code. Das gilt auch bei einem
+   einzigen buchbaren Projekt. Projekte mit Service-Aufträgen, ohne
+   aktive Tätigkeit oder mit archiviertem Kunden erscheinen ausgegraut und
+   zeigen den Grund. Erst nach Wahl eines buchbaren Projekts erscheinen dessen
+   Tätigkeiten. **Zurück zur Projektauswahl** öffnet die Projektliste erneut.
+3. Die Tätigkeit wählen und **Jetzt einstempeln** bestätigen. Für einen Wechsel
+   erneut per PIN anmelden, das zweite Projekt und dessen Tätigkeit wählen und
+   **Tätigkeit wechseln** bestätigen. **Jetzt ausstempeln** bleibt nach PIN
+   direkt erreichbar. **Ohne Tätigkeit** ist beim Einstempeln verfügbar.
+4. In **Arbeitszeiten** den Mitarbeiter und Testtag auswählen. Das Ende des
+   ersten Abschnitts muss dem Beginn des zweiten entsprechen. In **Projekte**
+   für beide Projekte die **Auswertung** und **CSV herunterladen** prüfen.
+   Jeder Bericht enthält die Tätigkeit und den Abschnitt seines Projekts.
+
+## Audit-Export
 
 Audit-Testadapter im separaten Exportvolume. Bei jeder Wiederholung frische
 Dateinamen für Export und Anker wählen: Die Werkzeuge überschreiben keine

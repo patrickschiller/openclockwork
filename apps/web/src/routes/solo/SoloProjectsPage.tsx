@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { api } from '../../api/client';
+import { api, ApiError } from '../../api/client';
 import {
   soloApi,
   type SoloProject,
@@ -164,6 +164,12 @@ export function SoloProjectsPage() {
                   <Button
                     size="sm"
                     variant="outline"
+                    disabled={project.activityCount > 0}
+                    aria-describedby={
+                      project.activityCount > 0
+                        ? 'so-create-blocked-' + project.id
+                        : undefined
+                    }
                     onClick={() => setOrderEdit({ project, order: null })}
                   >
                     {t('solo.orderNew')}
@@ -184,6 +190,14 @@ export function SoloProjectsPage() {
                     </Button>
                   )}
                 </div>
+                {project.activityCount > 0 && (
+                  <p
+                    id={'so-create-blocked-' + project.id}
+                    className="text-sm text-muted-foreground"
+                  >
+                    {t('projects.serviceOrderBlockedByActivities')}
+                  </p>
+                )}
                 {project.serviceOrders.length > 0 && (
                   <div className="space-y-2 border-t pt-3">
                     <h3 className="text-sm font-medium">{t('solo.orders')}</h3>
@@ -261,7 +275,14 @@ export function SoloProjectsPage() {
         />
       )}
       {orderEdit && (
-        <OrderEditor {...orderEdit} close={() => setOrderEdit(null)} />
+        <OrderEditor
+          project={
+            projects.data?.find(({ id }) => id === orderEdit.project.id) ??
+            orderEdit.project
+          }
+          order={orderEdit.order}
+          close={() => setOrderEdit(null)}
+        />
       )}
       {deleting && (
         <SoloConfirmDialog
@@ -409,6 +430,8 @@ function OrderEditor({
 }) {
   const { t } = useI18n();
   const action = useSoloAction();
+  const queryClient = useQueryClient();
+  const createBlocked = !order && project.activityCount > 0;
   const [orderNo, setOrderNo] = useState(order?.orderNo ?? '');
   const [title, setTitle] = useState(order?.title ?? '');
   const [plan, setPlan] = useState(order?.planHours?.toString() ?? '');
@@ -433,20 +456,35 @@ function OrderEditor({
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            void action.run(
-              () =>
-                soloApi.saveOrder(project.id, order?.id ?? null, {
+            if (createBlocked) return;
+            void action.run(async () => {
+              try {
+                return await soloApi.saveOrder(project.id, order?.id ?? null, {
                   orderNo: orderNo.trim(),
                   title: title.trim(),
                   planHours: plan === '' ? null : Number(plan),
                   isActive: order?.isActive ?? true,
                   defaultBillable: billable === '' ? null : billable === 'true',
-                }),
-              close,
-            );
+                });
+              } catch (error) {
+                if (
+                  error instanceof ApiError &&
+                  error.code === 'PROJECT_HAS_ACTIVITIES'
+                )
+                  await queryClient.invalidateQueries({
+                    queryKey: ['solo-projects'],
+                  });
+                throw error;
+              }
+            }, close);
           }}
         >
           <Feedback action={action} />
+          {createBlocked && !action.error && (
+            <p className="text-sm text-muted-foreground">
+              {t('projects.serviceOrderBlockedByActivities')}
+            </p>
+          )}
           <Field label={t('projects.orderNo')}>
             <Input
               required
@@ -487,7 +525,9 @@ function OrderEditor({
             <Button variant="outline" type="button" onClick={close}>
               {t('common.cancel')}
             </Button>
-            <Button disabled={action.pending || !action.online}>
+            <Button
+              disabled={createBlocked || action.pending || !action.online}
+            >
               {t('common.save')}
             </Button>
           </div>

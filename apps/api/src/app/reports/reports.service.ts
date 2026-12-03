@@ -711,7 +711,8 @@ export class ReportsService {
     tx: Prisma.TransactionClient,
   ) {
     const terminalGroups = entries.flatMap((entry) =>
-      entry.terminalCapture && entry.captureGroupId
+      (entry.terminalCapture || entry.source === 'Terminal') &&
+      entry.captureGroupId
         ? [entry.captureGroupId]
         : [],
     );

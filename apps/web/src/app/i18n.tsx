@@ -413,6 +413,14 @@ const de: Catalog = {
   'booking.serviceOrderRequired': 'Service-Auftrag (Pflicht)',
   'booking.activityForReport': 'Tätigkeit (für die Kundenauswertung)',
   'booking.activityPlaceholder': 'z. B. Konzept für Startseite erstellt',
+  'booking.catalogActivity': 'Tätigkeit aus dem Katalog',
+  'booking.noCatalogActivity': '— ohne Katalogtätigkeit —',
+  'booking.currentCatalogActivity': '{name} (aktuell)',
+  'booking.unavailableCatalogActivity': 'Nicht verfügbare Katalogtätigkeit',
+  'booking.catalogActivitiesEmpty':
+    'Keine aktiven Katalogtätigkeiten verfügbar.',
+  'booking.catalogActivitiesFailed':
+    'Katalogtätigkeiten konnten nicht geladen werden.',
   'booking.dailyBlockHint':
     'Alternativ kannst du dein Tages-Soll von {net} als abgeschlossenen Block buchen.',
   'booking.dailyBlockAction': 'Tagesblock buchen',
@@ -544,6 +552,33 @@ const de: Catalog = {
   'projects.overbooked': 'Überbucht',
   'projects.serviceOrders': 'Service-Aufträge',
   'projects.noServiceOrders': 'Keine Service-Aufträge.',
+  'projects.serviceOrderBlockedByActivities':
+    'Neue Service-Aufträge sind erst möglich, wenn alle Tätigkeiten gelöscht sind.',
+  'projects.activityBlockedByServiceOrders':
+    'Neue Tätigkeiten sind erst möglich, wenn alle Service-Aufträge gelöscht sind.',
+  'projects.activities': 'Tätigkeiten',
+  'projects.activityCatalog': 'Tätigkeiten – {project}',
+  'projects.activityCatalogHint':
+    'Verwalte den Tätigkeitskatalog für dieses Projekt.',
+  'projects.noActivities': 'Noch keine Tätigkeiten angelegt.',
+  'projects.activityName': 'Name der Tätigkeit',
+  'projects.addActivity': 'Tätigkeit hinzufügen',
+  'projects.renameActivity': '{name} umbenennen',
+  'projects.activateActivity': '{name} aktivieren',
+  'projects.deactivateActivity': '{name} deaktivieren',
+  'projects.deleteActivity': '{name} löschen',
+  'projects.deleteActivityConfirm': '„{name}“ dauerhaft löschen?',
+  'projects.activityHasBookings':
+    'Hat Zeitbuchungen und kann nicht gelöscht werden.',
+  'projects.activityDeleteConflict':
+    'Diese Tätigkeit hat Zeitbuchungen und kann nicht gelöscht werden. Deaktiviere sie stattdessen.',
+  'projects.activityDuplicate':
+    'In diesem Projekt gibt es bereits eine Tätigkeit mit diesem Namen.',
+  'projects.activitiesLoadFailed':
+    'Der Tätigkeitskatalog konnte nicht geladen werden.',
+  'projects.activitiesRetry': 'Tätigkeiten neu laden',
+  'projects.activitySaved': 'Tätigkeit gespeichert.',
+  'projects.activityDeleted': 'Tätigkeit gelöscht.',
   'projects.edit': 'Projekt bearbeiten',
   'projects.editorDescription':
     'Der Projekt-Code ist eindeutig und erscheint im ERP-Export. Die PLAN-Zeit deckelt die Summe der Auftrags-PLAN-Zeiten.',
@@ -633,6 +668,9 @@ const de: Catalog = {
   'terminals.locationLabel': 'Angezeigter Ort',
   'terminals.displayText': 'Anzeigetext',
   'terminals.logoUrl': 'Logo (PNG, JPEG oder WebP, maximal 60 KiB)',
+  'terminals.activitySelection': 'Tätigkeitsauswahl am Terminal erlauben',
+  'terminals.activitySelectionHint':
+    'Mitarbeitende können beim Einstempeln eine verfügbare Projekttätigkeit auswählen.',
   'terminals.geofence': 'Standortprüfung',
   'terminals.enforceGeofence': 'GPS-Standort beim Scannen prüfen',
   'terminals.geofenceHint':
@@ -1193,6 +1231,12 @@ const en: Catalog = {
   'booking.serviceOrderRequired': 'Service order (required)',
   'booking.activityForReport': 'Activity (for the customer report)',
   'booking.activityPlaceholder': 'e.g. created homepage concept',
+  'booking.catalogActivity': 'Catalog activity',
+  'booking.noCatalogActivity': '— no catalog activity —',
+  'booking.currentCatalogActivity': '{name} (current)',
+  'booking.unavailableCatalogActivity': 'Unavailable catalog activity',
+  'booking.catalogActivitiesEmpty': 'No active catalog activities available.',
+  'booking.catalogActivitiesFailed': 'Catalog activities could not be loaded.',
   'booking.dailyBlockHint':
     'Alternatively, book your daily target of {net} as one completed block.',
   'booking.dailyBlockAction': 'Book daily block',
@@ -1324,6 +1368,31 @@ const en: Catalog = {
   'projects.overbooked': 'Overbooked',
   'projects.serviceOrders': 'Service orders',
   'projects.noServiceOrders': 'No service orders.',
+  'projects.serviceOrderBlockedByActivities':
+    'To add a service order, delete all activities for this project first.',
+  'projects.activityBlockedByServiceOrders':
+    'To add an activity, delete all service orders for this project first.',
+  'projects.activities': 'Activities',
+  'projects.activityCatalog': 'Activities – {project}',
+  'projects.activityCatalogHint':
+    'Manage the activity catalog for this project.',
+  'projects.noActivities': 'No activities yet.',
+  'projects.activityName': 'Activity name',
+  'projects.addActivity': 'Add activity',
+  'projects.renameActivity': 'Rename {name}',
+  'projects.activateActivity': 'Activate {name}',
+  'projects.deactivateActivity': 'Deactivate {name}',
+  'projects.deleteActivity': 'Delete {name}',
+  'projects.deleteActivityConfirm': 'Permanently delete “{name}”?',
+  'projects.activityHasBookings': 'Has time entries and cannot be deleted.',
+  'projects.activityDeleteConflict':
+    'This activity has time entries and cannot be deleted. Deactivate it instead.',
+  'projects.activityDuplicate':
+    'An activity with this name already exists in this project.',
+  'projects.activitiesLoadFailed': 'The activity catalog could not be loaded.',
+  'projects.activitiesRetry': 'Reload activities',
+  'projects.activitySaved': 'Activity saved.',
+  'projects.activityDeleted': 'Activity deleted.',
   'projects.edit': 'Edit project',
   'projects.editorDescription':
     'The project code is unique and appears in the ERP export. Planned project time limits the total planned service-order time.',
@@ -1413,6 +1482,9 @@ const en: Catalog = {
   'terminals.locationLabel': 'Displayed location',
   'terminals.displayText': 'Display text',
   'terminals.logoUrl': 'Logo (PNG, JPEG, or WebP; no more than 60 KiB)',
+  'terminals.activitySelection': 'Allow activity selection at this terminal',
+  'terminals.activitySelectionHint':
+    'Employees can select an available project activity when clocking in.',
   'terminals.geofence': 'Location check',
   'terminals.enforceGeofence': 'Check GPS location when scanning',
   'terminals.geofenceHint':

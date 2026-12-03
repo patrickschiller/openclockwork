@@ -16,7 +16,9 @@ import {
 import { calculateCaptureSummaries } from '../time-entries/capture-summary';
 import type { JwtUser } from '../auth/jwt.strategy';
 import {
+  type ActivityDto,
   EMPTY_IST_STATS,
+  toActivityDto,
   toProjectDto,
   toServiceOrderDto,
   type BookableProjectDto,
@@ -25,9 +27,20 @@ import {
   type ProjectIstStats,
   type ProjectReportDto,
   type ServiceOrderDto,
+  type UpsertActivityDto,
   type UpsertProjectDto,
   type UpsertServiceOrderDto,
 } from './projects.dto';
+
+const PROJECT_DTO_INCLUDE = {
+  customer: { select: { name: true } },
+  serviceOrders: { orderBy: { orderNo: 'asc' } },
+  _count: { select: { assignments: true, activities: true } },
+} as const satisfies Prisma.ProjectInclude;
+
+const ACTIVITY_BOOKING_COUNT = {
+  _count: { select: { timeEntries: true } },
+} as const;
 
 interface IstRow {
   projectId: string;
@@ -54,27 +67,19 @@ export class ProjectsService {
       this.prisma.project.findMany({
         where: includeInactive ? undefined : { isActive: true },
         orderBy: { code: 'asc' },
-        include: {
-          customer: { select: { name: true } },
-          serviceOrders: { orderBy: { orderNo: 'asc' } },
-          _count: { select: { assignments: true } },
-        },
+        include: PROJECT_DTO_INCLUDE,
       }),
       this.loadIstStats(),
     ]);
     return rows.map((r) =>
-      toProjectDto(r, r._count.assignments, stats.get(r.id) ?? EMPTY_IST_STATS),
+      toProjectDto(r, stats.get(r.id) ?? EMPTY_IST_STATS),
     );
   }
 
   async getById(id: string): Promise<ProjectDto> {
     const row = await this.findOrThrow(id);
     const stats = await this.loadIstStats(id);
-    return toProjectDto(
-      row,
-      row._count.assignments,
-      stats.get(id) ?? EMPTY_IST_STATS,
-    );
+    return toProjectDto(row, stats.get(id) ?? EMPTY_IST_STATS);
   }
 
   async create(dto: UpsertProjectDto, actor: JwtUser): Promise<ProjectDto> {
@@ -96,16 +101,12 @@ export class ProjectsService {
               ? { create: { employeeId: actor.id } }
               : undefined,
           },
-          include: {
-            serviceOrders: true,
-            customer: { select: { name: true } },
-          },
+          include: PROJECT_DTO_INCLUDE,
         });
       });
       this.broadcast(created.id);
       return toProjectDto(
         created,
-        solo ? 1 : 0,
         solo
           ? { ...EMPTY_IST_STATS, netMinutes: 0, netByOrder: new Map() }
           : EMPTY_IST_STATS,
@@ -177,20 +178,12 @@ export class ProjectsService {
             customerId: dto.customerId,
             defaultBillable: dto.defaultBillable,
           },
-          include: {
-            customer: { select: { name: true } },
-            serviceOrders: { orderBy: { orderNo: 'asc' } },
-            _count: { select: { assignments: true } },
-          },
+          include: PROJECT_DTO_INCLUDE,
         });
       });
       this.broadcast(id);
       const stats = await this.loadIstStats(id);
-      return toProjectDto(
-        updated,
-        updated._count.assignments,
-        stats.get(id) ?? EMPTY_IST_STATS,
-      );
+      return toProjectDto(updated, stats.get(id) ?? EMPTY_IST_STATS);
     } catch (err) {
       if (isUniqueViolation(err)) {
         throw new ConflictException(
@@ -225,6 +218,12 @@ export class ProjectsService {
     try {
       const created = await this.mutate(actor, async (tx) => {
         const project = await this.findOrThrow(projectId, tx);
+        if (project._count.activities > 0) {
+          throw new ConflictException({
+            code: 'PROJECT_HAS_ACTIVITIES',
+            message: 'A project with activities cannot add service orders',
+          });
+        }
         this.assertOrderPlanFits(
           project,
           project.serviceOrders,
@@ -330,6 +329,113 @@ export class ProjectsService {
       }
       await tx.serviceOrder.delete({ where: { id: orderId } });
     });
+    this.broadcast(projectId);
+  }
+
+  /** The management catalog includes inactive entries so they can be reactivated. */
+  async listActivities(projectId: string): Promise<ActivityDto[]> {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: {
+        activities: {
+          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+          include: ACTIVITY_BOOKING_COUNT,
+        },
+      },
+    });
+    if (!project) throw new NotFoundException(`Project ${projectId} not found`);
+    return project.activities.map(toActivityDto);
+  }
+
+  async createActivity(
+    projectId: string,
+    dto: UpsertActivityDto,
+    actor: JwtUser,
+  ): Promise<ActivityDto> {
+    const name = dto.name.trim();
+    try {
+      const activity = await this.mutate(actor, async (tx) => {
+        const project = await tx.project.findUnique({
+          where: { id: projectId },
+          select: { serviceOrders: { select: { id: true }, take: 1 } },
+        });
+        if (!project)
+          throw new NotFoundException(`Project ${projectId} not found`);
+        if (project.serviceOrders.length > 0) {
+          throw new ConflictException({
+            code: 'PROJECT_HAS_SERVICE_ORDERS',
+            message: 'A project with service orders cannot add activities',
+          });
+        }
+        return tx.activity.create({
+          data: {
+            project: { connect: { id: projectId } },
+            name,
+            isActive: dto.isActive,
+            sortOrder: dto.sortOrder,
+          },
+          include: ACTIVITY_BOOKING_COUNT,
+        });
+      });
+      this.broadcast(projectId);
+      return toActivityDto(activity);
+    } catch (err) {
+      if (isUniqueViolation(err)) throw activityNameConflict(name);
+      if (isPrismaError(err, 'P2025') || isPrismaError(err, 'P2003')) {
+        throw new NotFoundException(`Project ${projectId} not found`);
+      }
+      throw err;
+    }
+  }
+
+  async updateActivity(
+    projectId: string,
+    activityId: string,
+    dto: UpsertActivityDto,
+    actor: JwtUser,
+  ): Promise<ActivityDto> {
+    const name = dto.name.trim();
+    try {
+      const activity = await this.mutate(actor, (tx) =>
+        tx.activity.update({
+          where: { projectId_id: { projectId, id: activityId } },
+          data: { name, isActive: dto.isActive, sortOrder: dto.sortOrder },
+          include: ACTIVITY_BOOKING_COUNT,
+        }),
+      );
+      this.broadcast(projectId);
+      return toActivityDto(activity);
+    } catch (err) {
+      if (isUniqueViolation(err)) throw activityNameConflict(name);
+      if (isPrismaError(err, 'P2025'))
+        throw activityNotFound(projectId, activityId);
+      throw err;
+    }
+  }
+
+  async removeActivity(
+    projectId: string,
+    activityId: string,
+    actor: JwtUser,
+  ): Promise<void> {
+    try {
+      // The booking FK decides this atomically, including concurrent inserts.
+      // An employee's last selection is not a booking and is cleared by the DB.
+      await this.mutate(actor, (tx) =>
+        tx.activity.delete({
+          where: { projectId_id: { projectId, id: activityId } },
+        }),
+      );
+    } catch (err) {
+      if (isPrismaError(err, 'P2025'))
+        throw activityNotFound(projectId, activityId);
+      if (isPrismaError(err, 'P2003')) {
+        throw new ConflictException(
+          'Activity has booked time entries and cannot be deleted — deactivate it instead',
+        );
+      }
+      throw err;
+    }
     this.broadcast(projectId);
   }
 
@@ -514,9 +620,15 @@ export class ProjectsService {
     const entries = await this.prisma.timeEntry.findMany({
       where,
       orderBy: { clockIn: 'asc' },
-      include: {
+      select: {
+        clockIn: true,
+        clockOut: true,
+        captureGroupId: true,
+        activity: true,
         employee: { select: { firstName: true, lastName: true } },
         serviceOrder: { select: { orderNo: true, title: true } },
+        // Historical bookings retain their catalog name after deactivation.
+        catalogActivity: { select: { name: true } },
       },
     });
     const rows = entries.map((e) => ({
@@ -524,8 +636,10 @@ export class ProjectsService {
       employeeName: `${e.employee.firstName} ${e.employee.lastName}`,
       orderNo: e.serviceOrder?.orderNo ?? null,
       orderTitle: e.serviceOrder?.title ?? null,
-      grossMinutes: summarize(e.clockIn, e.clockOut as Date).grossMinutes,
-      activity: e.activity,
+      grossMinutes: e.captureGroupId
+        ? ((e.clockOut as Date).getTime() - e.clockIn.getTime()) / 60_000
+        : summarize(e.clockIn, e.clockOut as Date).grossMinutes,
+      activity: e.catalogActivity?.name ?? e.activity,
     }));
     return {
       projectCode: project.code,
@@ -539,7 +653,8 @@ export class ProjectsService {
 
   /**
    * Gross booked minutes per project and service order (closed, non-rejected
-   * entries). FLOOR-per-entry rounding matches summarize() in libs/shared.
+   * entries). Keep legacy minute rounding on ungrouped bookings only; rounding
+   * each new segment would remove time at a fractional-minute switch boundary.
    */
   private async loadIstStats(
     projectId?: string,
@@ -549,7 +664,10 @@ export class ProjectsService {
     const rows = projectId
       ? await this.prisma.$queryRaw<IstRow[]>`
           SELECT "projectId", "serviceOrderId",
-                 COALESCE(SUM(FLOOR(EXTRACT(EPOCH FROM ("clockOut" - "clockIn")) / 60)), 0)::int AS minutes
+                 SUM(CASE WHEN "captureGroupId" IS NULL
+                       THEN FLOOR(EXTRACT(EPOCH FROM ("clockOut" - "clockIn")) / 60)
+                       ELSE EXTRACT(EPOCH FROM ("clockOut" - "clockIn")) / 60
+                     END)::double precision AS minutes
           FROM "TimeEntry"
           WHERE "projectId" = ${projectId}::uuid
             AND "clockOut" IS NOT NULL
@@ -559,7 +677,10 @@ export class ProjectsService {
         `
       : await this.prisma.$queryRaw<IstRow[]>`
           SELECT "projectId", "serviceOrderId",
-                 COALESCE(SUM(FLOOR(EXTRACT(EPOCH FROM ("clockOut" - "clockIn")) / 60)), 0)::int AS minutes
+                 SUM(CASE WHEN "captureGroupId" IS NULL
+                       THEN FLOOR(EXTRACT(EPOCH FROM ("clockOut" - "clockIn")) / 60)
+                       ELSE EXTRACT(EPOCH FROM ("clockOut" - "clockIn")) / 60
+                     END)::double precision AS minutes
           FROM "TimeEntry"
           WHERE "projectId" IS NOT NULL
             AND "clockOut" IS NOT NULL
@@ -676,23 +797,26 @@ export class ProjectsService {
     actor: JwtUser,
     action: (tx: Prisma.TransactionClient, solo: boolean) => Promise<T>,
   ): Promise<T> {
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${INSTALLATION_LOCK})`;
-      const employee = await tx.employee.findUnique({
-        where: { id: actor.id },
-      });
-      if (
-        !employee?.isActive ||
-        !['Manager', 'HRAdmin'].includes(employee.role) ||
-        (actor.authVersion ?? 0) !== employee.authVersion
-      )
-        throw new ForbiddenException(
-          'Project management session is no longer authorized',
-        );
-      const solo = (await this.installation.getSettings(tx)).mode === 'Solo';
-      if (solo) await this.installation.requireOwner(actor.id, tx);
-      return action(tx, solo);
-    });
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${INSTALLATION_LOCK})`;
+        const employee = await tx.employee.findUnique({
+          where: { id: actor.id },
+        });
+        if (
+          !employee?.isActive ||
+          !['Manager', 'HRAdmin'].includes(employee.role) ||
+          (actor.authVersion ?? 0) !== employee.authVersion
+        )
+          throw new ForbiddenException(
+            'Project management session is no longer authorized',
+          );
+        const solo = (await this.installation.getSettings(tx)).mode === 'Solo';
+        if (solo) await this.installation.requireOwner(actor.id, tx);
+        return action(tx, solo);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
   }
 
   private async findOrThrow(
@@ -701,11 +825,7 @@ export class ProjectsService {
   ) {
     const row = await tx.project.findUnique({
       where: { id },
-      include: {
-        customer: { select: { name: true } },
-        serviceOrders: { orderBy: { orderNo: 'asc' } },
-        _count: { select: { assignments: true } },
-      },
+      include: PROJECT_DTO_INCLUDE,
     });
     if (!row) throw new NotFoundException(`Project ${id} not found`);
     return row;
@@ -740,5 +860,26 @@ function isUniqueViolation(err: unknown): boolean {
     typeof err === 'object' &&
     err !== null &&
     (err as { code?: string }).code === 'P2002'
+  );
+}
+
+function isPrismaError(error: unknown, code: string): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError && error.code === code
+  );
+}
+
+function activityNameConflict(name: string): ConflictException {
+  return new ConflictException(
+    `An activity named "${name}" already exists in this project`,
+  );
+}
+
+function activityNotFound(
+  projectId: string,
+  activityId: string,
+): NotFoundException {
+  return new NotFoundException(
+    `Activity ${activityId} not found in project ${projectId}`,
   );
 }

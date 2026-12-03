@@ -3,11 +3,11 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import type {
+import {
   Prisma,
-  Terminal,
-  TerminalChallenge,
-  TimeEntry,
+  type Terminal,
+  type TerminalChallenge,
+  type TimeEntry,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import {
@@ -18,9 +18,16 @@ import {
   openTerminalPause,
   readTerminalCapture,
   requiresSpecialApproval,
+  type FrameTimeRule,
   type TerminalBookingAction,
+  type TerminalCapture,
 } from 'shared';
 import type { WorkSchedulesService } from '../work-schedules/work-schedules.service';
+import {
+  TIME_ENTRY_ALLOCATION_INCLUDE as ENTRY_INCLUDE,
+  type TimeEntryWithAllocation,
+} from '../time-entries/time-entries.dto';
+import type { TerminalActivityTarget } from './terminal-activity-selection';
 
 export type TerminalPosition = {
   latitude: number;
@@ -29,10 +36,94 @@ export type TerminalPosition = {
   positionTimestamp: Date;
   distanceMeters: number;
 } | null;
-const ENTRY_INCLUDE = {
-  project: { select: { code: true, name: true } },
-  serviceOrder: { select: { orderNo: true, title: true } },
-} as const;
+export function findOpenTerminalEntry(
+  tx: Prisma.TransactionClient,
+  employeeId: string,
+) {
+  return tx.timeEntry.findFirst({
+    where: { employeeId, clockOut: null, voidedAt: null },
+    orderBy: { clockIn: 'desc' },
+  });
+}
+
+/** Terminal capture describes the physical attendance shared by its segments. */
+export async function syncTerminalCapture(
+  tx: Prisma.TransactionClient,
+  entry: Pick<TimeEntry, 'id' | 'employeeId' | 'captureGroupId'>,
+  terminalCapture: TerminalCapture | undefined,
+) {
+  if (!terminalCapture || !entry.captureGroupId) return;
+  await tx.timeEntry.updateMany({
+    where: {
+      id: { not: entry.id },
+      employeeId: entry.employeeId,
+      captureGroupId: entry.captureGroupId,
+      voidedAt: null,
+      status: { not: 'Rejected' },
+    },
+    data: { terminalCapture },
+  });
+}
+
+/** A virtual boundary, not two physical terminal bookings. */
+export async function switchTerminalActivity(
+  tx: Prisma.TransactionClient,
+  open: TimeEntry,
+  activity: TerminalActivityTarget,
+  at: Date,
+  frame: FrameTimeRule,
+) {
+  if (at <= open.clockIn)
+    throw new ConflictException({
+      code: 'TERMINAL_ACTIVITY_SWITCH_TOO_EARLY',
+      message: 'Clock has not advanced; retry the activity switch',
+    });
+
+  const captureGroupId = open.captureGroupId ?? randomUUID();
+  const start = open.captureGroupId
+    ? await tx.timeEntry.findFirst({
+        where: { employeeId: open.employeeId, captureGroupId },
+        orderBy: [{ clockIn: 'asc' }, { id: 'asc' }],
+        select: { breakRules: true },
+      })
+    : open;
+  const requiresApproval = requiresSpecialApproval(open.clockIn, at, frame);
+  const closed = await tx.timeEntry.updateMany({
+    where: {
+      id: open.id,
+      clockOut: null,
+      voidedAt: null,
+      revision: open.revision,
+    },
+    data: {
+      captureGroupId,
+      clockOut: at,
+      revision: { increment: 1 },
+      status: requiresApproval ? 'Pending' : 'Approved',
+      requiresApproval,
+      frameApproverId: null,
+      frameApprovedRevision: null,
+    },
+  });
+  if (closed.count !== 1)
+    throw new ConflictException('Time entry was already changed');
+
+  return tx.timeEntry.create({
+    data: {
+      ...activity,
+      employeeId: open.employeeId,
+      clockIn: at,
+      source: 'Terminal',
+      status: 'Open',
+      approvalMode: open.approvalMode,
+      captureGroupId,
+      breakRules: (start ?? open).breakRules ?? Prisma.JsonNull,
+      terminalCapture: readTerminalCapture(open.terminalCapture) ?? undefined,
+      requiresApproval: requiresSpecialApproval(at, null, frame),
+    },
+    select: { id: true },
+  });
+}
 
 /** Shared QR/PIN write path. Caller owns security locks, validation and audit. */
 export async function bookTerminalTime(
@@ -44,11 +135,9 @@ export async function bookTerminalTime(
   position: TerminalPosition,
   expectedAction?: TerminalBookingAction,
   expectedPause?: { id: string | null; revision: number | null },
+  activity?: TerminalActivityTarget,
 ) {
-  const open = await tx.timeEntry.findFirst({
-    where: { employeeId, clockOut: null, voidedAt: null },
-    orderBy: { clockIn: 'desc' },
-  });
+  const open = await findOpenTerminalEntry(tx, employeeId);
   const defaultAction = open ? 'clock-out' : 'clock-in';
   const action = expectedAction ?? defaultAction;
   const isPause = action === 'pause-start' || action === 'pause-end';
@@ -67,10 +156,7 @@ export async function bookTerminalTime(
     });
   }
 
-  let booked: TimeEntry & {
-    project: { code: string; name: string } | null;
-    serviceOrder: { orderNo: string; title: string } | null;
-  };
+  let booked: TimeEntryWithAllocation;
   if (action === 'clock-in') {
     const today = localTodayAsUtcDate(bookingNow);
     const dailyBlock = await tx.timeEntry.findFirst({
@@ -90,6 +176,7 @@ export async function bookTerminalTime(
       : undefined;
     booked = await tx.timeEntry.create({
       data: {
+        ...activity,
         employeeId,
         clockIn: bookingNow,
         source: 'Terminal',
@@ -130,17 +217,19 @@ export async function bookTerminalTime(
     if (bookingNow <= previousStamp) {
       throw new ConflictException('The punch must follow the previous stamp');
     }
+    const terminalCapture =
+      action === 'pause-start'
+        ? openTerminalPause(capture, bookingNow)
+        : finishTerminalPause(capture, bookingNow);
     booked = await tx.timeEntry.update({
       where: { id: open.id, clockOut: null, revision: open.revision },
       data: {
-        terminalCapture:
-          action === 'pause-start'
-            ? openTerminalPause(capture, bookingNow)
-            : finishTerminalPause(capture, bookingNow),
+        terminalCapture,
         revision: { increment: 1 },
       },
       include: ENTRY_INCLUDE,
     });
+    await syncTerminalCapture(tx, open, terminalCapture);
   } else {
     if (!open) throw new ConflictException('No open entry to close');
     if (bookingNow <= open.clockIn) {
@@ -151,11 +240,12 @@ export async function bookTerminalTime(
       bookingNow,
       schedule.frame,
     );
+    const terminalCapture = closeTerminalCapture(open.terminalCapture, bookingNow);
     const updated = await tx.timeEntry.updateMany({
       where: { id: open.id, clockOut: null },
       data: {
         clockOut: bookingNow,
-        terminalCapture: closeTerminalCapture(open.terminalCapture, bookingNow),
+        terminalCapture,
         revision: { increment: 1 },
         status: requires ? 'Pending' : 'Approved',
         requiresApproval: requires,
@@ -180,6 +270,7 @@ export async function bookTerminalTime(
     if (updated.count !== 1) {
       throw new ConflictException('Time entry was already closed');
     }
+    await syncTerminalCapture(tx, open, terminalCapture);
     const row = await tx.timeEntry.findUnique({
       where: { id: open.id },
       include: ENTRY_INCLUDE,

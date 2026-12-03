@@ -62,6 +62,7 @@ const messageKeys: Record<string, string> = {
   'Email is already in use': 'solo.error.emailUsed',
 };
 const codeKeys: Record<string, string> = {
+  PROJECT_HAS_ACTIVITIES: 'projects.serviceOrderBlockedByActivities',
   DAILY_BLOCK_TIME_ENTRY_CONFLICT: 'solo.error.dailyBlockTimeConflict',
   DAILY_BLOCK_ABSENCE_CONFLICT: 'solo.error.dayOverlap',
   DAILY_BLOCK_DISABLED: 'solo.error.dailyBlockDisabled',
