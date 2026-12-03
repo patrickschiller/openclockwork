@@ -82,6 +82,49 @@ const report: WorkingTimeReportDto = {
   totals: { grossMinutes: 480, breakMinutes: 30, netMinutes: 450 },
 };
 
+const csvWorkdayLabels = {
+  creditedGross: 'Anrechenbares Brutto',
+  afterRegularEnd: 'Nach regulärem Ende',
+  workdayNotApplicable: 'Nicht anwendbar',
+};
+
+const scheduledReport: WorkingTimeReportDto = {
+  ...report,
+  rows: [
+    {
+      ...report.rows[0],
+      clockIn: '2026-08-10T04:55:00.000Z',
+      clockOut: '2026-08-10T13:00:00.000Z',
+      grossMinutes: 485,
+      creditedGrossMinutes: 480,
+      breakMinutes: 30,
+      netMinutes: 450,
+      afterRegularEndMinutes: 0,
+    },
+    {
+      ...report.rows[0],
+      id: 'entry-2',
+      clockIn: '2026-08-10T14:00:00.000Z',
+      clockOut: '2026-08-10T14:05:00.000Z',
+      grossMinutes: 5,
+      creditedGrossMinutes: 5,
+      breakMinutes: 0,
+      netMinutes: 5,
+      afterRegularEndMinutes: 5,
+    },
+    {
+      ...report.rows[0],
+      id: 'entry-3',
+      date: '2026-08-11',
+      clockIn: '2026-08-11T07:00:00.000Z',
+      clockOut: '2026-08-11T15:00:00.000Z',
+      creditedGrossMinutes: null,
+      afterRegularEndMinutes: null,
+    },
+  ],
+  totals: { grossMinutes: 970, breakMinutes: 60, netMinutes: 905 },
+};
+
 describe('AdminWorkingTimesPage', () => {
   beforeEach(() => {
     currentUser.role = 'HRAdmin';
@@ -128,6 +171,34 @@ describe('AdminWorkingTimesPage', () => {
     expect(
       screen.queryByRole('columnheader', { name: 'Stempelort Beginn' }),
     ).toBeNull();
+  });
+
+  it('shows original punches, credited time and separate daily time after scheduled end', async () => {
+    const { AdminWorkingTimesPage } = await import('./AdminWorkingTimesPage');
+    workingTimeReportMock.mockResolvedValue(scheduledReport);
+    renderWithProviders(<AdminWorkingTimesPage />);
+
+    const details = within(
+      await screen.findByRole('table', { name: 'Auswertung' }),
+    );
+    expect(
+      details.getByRole('columnheader', { name: 'Anrechenbares Brutto' }),
+    ).toBeTruthy();
+    expect(
+      details.getByRole('columnheader', { name: 'Nach regulärem Ende' }),
+    ).toBeTruthy();
+    const early = within(details.getByRole('row', { name: /06:55/ }));
+    expect(early.getByRole('cell', { name: '8:05' })).toBeTruthy();
+    expect(early.getByRole('cell', { name: '8:00' })).toBeTruthy();
+    expect(
+      early.getByRole('cell', { name: /0:00.*Tagessumme: 0:05/ }),
+    ).toBeTruthy();
+    const late = within(details.getByRole('row', { name: /16:05/ }));
+    expect(late.getAllByRole('cell', { name: '0:05' })).toHaveLength(4);
+    const legacy = within(details.getByRole('row', { name: /2026-08-11/ }));
+    expect(
+      legacy.getAllByRole('cell', { name: 'Nicht anwendbar' }),
+    ).toHaveLength(2);
   });
 
   it('loads and shows clock-in and clock-out locations on demand', async () => {
@@ -663,6 +734,7 @@ describe('AdminWorkingTimesPage', () => {
           net: 'Net',
           status: 'Status',
           total: 'Total',
+          ...csvWorkdayLabels,
         },
         'de-DE',
         (status) => status,
@@ -690,6 +762,7 @@ describe('AdminWorkingTimesPage', () => {
         net: 'Netto',
         status: 'Status',
         total: 'Gesamt',
+        ...csvWorkdayLabels,
       },
       'de-DE',
       (status) => status,
@@ -702,6 +775,36 @@ describe('AdminWorkingTimesPage', () => {
     expect(csv).toContain('2026-08-10;Dora Direct;');
     expect(csv).toContain(';8:00;0:30;7:30;Approved');
     expect(csv).toContain('Gesamt;;;;8:00;0:30;7:30;');
+  });
+
+  it('exports workday contributions and distinguishes zero from non-applicable rows', async () => {
+    const { workingTimeReportToCsv } = await import('./AdminWorkingTimesPage');
+    const csv = workingTimeReportToCsv(
+      scheduledReport,
+      {
+        date: 'Datum',
+        employee: 'Mitarbeiter:in',
+        start: 'Beginn',
+        clockInLocation: 'Stempelort Beginn',
+        end: 'Ende',
+        clockOutLocation: 'Stempelort Ende',
+        gross: 'Brutto',
+        break: 'Pause',
+        net: 'Netto',
+        status: 'Status',
+        total: 'Gesamt',
+        ...csvWorkdayLabels,
+      },
+      'de-DE',
+      (status) => status,
+    );
+    expect(csv).toContain(';Status;Anrechenbares Brutto;Nach regulärem Ende');
+    expect(csv).toContain(
+      '2026-08-10;Dora Direct;06:55;15:00;8:05;0:30;7:30;Approved;8:00;0:00',
+    );
+    expect(csv).toContain(';16:05;0:05;0:00;0:05;Approved;0:05;0:05');
+    expect(csv).toContain(';Approved;Nicht anwendbar;Nicht anwendbar');
+    expect(csv).toContain('Gesamt;;;;16:10;1:00;15:05;;8:05;0:05');
   });
 
   it('adds clocking locations to the CSV only when requested', async () => {
@@ -720,6 +823,7 @@ describe('AdminWorkingTimesPage', () => {
         net: 'Netto',
         status: 'Status',
         total: 'Gesamt',
+        ...csvWorkdayLabels,
       },
       'de-DE',
       (status) => status,
@@ -762,6 +866,7 @@ describe('AdminWorkingTimesPage', () => {
         net: 'Netto',
         status: 'Status',
         total: 'Gesamt',
+        ...csvWorkdayLabels,
       },
       'de-DE',
       (status) => status,

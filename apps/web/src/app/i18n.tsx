@@ -183,6 +183,17 @@ const de: Catalog = {
   'schedules.breakAfter': 'Ab Anwesenheit (Minuten)',
   'schedules.breakMinutes': 'Gesamtabzug (Minuten)',
   'schedules.breakRuleSummary': 'ab {after} min: {deduction} min',
+  'schedules.scheduledWorkday': 'Regulären Arbeitstag berechnen',
+  'schedules.regularStart': 'Regulärer Beginn',
+  'schedules.regularEnd': 'Reguläres Ende',
+  'schedules.dailyBreakRules': 'Pausenabzug pro Arbeitstag',
+  'schedules.dailyBreakRulesHint':
+    'Die größte zutreffende Pause wird einmal auf die angerechnete Dauer des Arbeitstags angewendet. Regeln passend zu Vertrag und örtlichen Vorgaben festlegen.',
+  'schedules.scheduledWorkdayHint':
+    'Der Genehmigungsrahmen gilt separat. Änderungen der Tagesberechnung gelten ab dem nächsten Kalendertag in der Zeitzone der Installation.',
+  'schedules.workdayModes':
+    'Wähle pro Arbeitszeitplan die Tagesberechnung oder das Stempeln von Pausen am Terminal.',
+  'schedules.scheduledWorkdaySummary': 'Regulärer Arbeitstag: {start}–{end}',
   'schedules.frame': 'Rahmen',
   'schedules.frameStart': 'Rahmen Start',
   'schedules.frameEnd': 'Rahmen Ende',
@@ -1006,6 +1017,17 @@ const en: Catalog = {
   'schedules.breakAfter': 'Attendance threshold (minutes)',
   'schedules.breakMinutes': 'Total deduction (minutes)',
   'schedules.breakRuleSummary': 'at {after} min: {deduction} min',
+  'schedules.scheduledWorkday': 'Calculate scheduled workdays',
+  'schedules.regularStart': 'Scheduled start',
+  'schedules.regularEnd': 'Scheduled end',
+  'schedules.dailyBreakRules': 'Daily break deduction',
+  'schedules.dailyBreakRulesHint':
+    'The largest matching break is deducted once from the credited duration of the workday. Set rules according to the contract and local requirements.',
+  'schedules.scheduledWorkdayHint':
+    'The approval frame applies separately. Changes to this calculation take effect on the next calendar day in the installation time zone.',
+  'schedules.workdayModes':
+    'Choose either scheduled workday calculation or terminal break stamping for each work schedule.',
+  'schedules.scheduledWorkdaySummary': 'Scheduled workday: {start}–{end}',
   'schedules.frame': 'Working-time frame',
   'schedules.frameStart': 'Frame start',
   'schedules.frameEnd': 'Frame end',

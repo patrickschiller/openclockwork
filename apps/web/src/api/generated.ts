@@ -2540,6 +2540,14 @@ export interface components {
       /** @description 0 disables short-break rounding. */
       shortBreakMinutes: number;
     };
+    ScheduledWorkdayDto: {
+      /** @example 07:00 */
+      regularStart: string;
+      /** @example 16:00 */
+      regularEnd: string;
+      /** @description Break deductions applied once per local workday. */
+      breakRules: components['schemas']['BreakRuleDto'][];
+    };
     CoreTimeWindowResponse: {
       /** Format: uuid */
       id: string;
@@ -2559,6 +2567,7 @@ export interface components {
       workingDays: number;
       breakRules: components['schemas']['BreakRuleDto'][];
       terminalRules: components['schemas']['TerminalRulesDto'] | null;
+      scheduledWorkday: components['schemas']['ScheduledWorkdayDto'] | null;
       coreTimes: components['schemas']['CoreTimeWindowResponse'][];
       employeeCount: number;
       /** Format: date-time */
@@ -2595,6 +2604,8 @@ export interface components {
       breakRules: components['schemas']['BreakRuleDto'][];
       /** @description Null disables terminal breaks. Omission preserves the rule on update. */
       terminalRules?: components['schemas']['TerminalRulesDto'] | null;
+      /** @description Optional daily assessment, effective from the next local date. Cannot be combined with terminalRules. Null disables; omission preserves. */
+      scheduledWorkday?: components['schemas']['ScheduledWorkdayDto'] | null;
       coreTimes: components['schemas']['CoreTimeWindowDto'][];
     };
     AssignToEmployeeDto: {
@@ -2830,6 +2841,10 @@ export interface components {
       /** @enum {string} */
       status: 'Pending' | 'Approved';
       grossMinutes: number;
+      /** @description Credited gross duration under the optional scheduled workday rule. */
+      creditedGrossMinutes?: number;
+      /** @description Recorded duration after the regular workday end, before any break deduction. */
+      afterRegularEndMinutes?: number;
       breakMinutes: number;
       netMinutes: number;
       clockInLocation?:

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -19,6 +19,7 @@ import {
   api,
   type CoreTimeWindowDto,
   type BreakRuleDto,
+  type ScheduledWorkdayDto,
   type TerminalRulesDto,
   type WorkScheduleDto,
 } from '../api/client';
@@ -56,6 +57,7 @@ interface FormDraft {
   workingDays: number;
   breakRules: BreakRuleDto[];
   terminalRules?: TerminalRulesDto | null;
+  scheduledWorkday?: ScheduledWorkdayDto | null;
   terminalStarts: string;
   cores: CoreDraft[];
 }
@@ -82,6 +84,7 @@ function fromSchedule(s: WorkScheduleDto): FormDraft {
     workingDays: s.workingDays,
     breakRules: s.breakRules ?? [],
     terminalRules: s.terminalRules ?? undefined,
+    scheduledWorkday: s.scheduledWorkday ?? undefined,
     terminalStarts: s.terminalRules?.startTimes.join(', ') ?? '',
     cores: s.coreTimes.map((c) => ({
       label: c.label ?? '',
@@ -127,6 +130,132 @@ function validTerminalRules(rule: TerminalRulesDto, starts: string[]) {
       ([key, , max]) =>
         Number.isInteger(rule[key]) && rule[key] >= 0 && rule[key] <= max,
     )
+  );
+}
+
+function validBreakRules(rules: BreakRuleDto[]) {
+  return (
+    rules.length <= 50 &&
+    rules.every(
+      ({ afterMinutes, breakMinutes }) =>
+        Number.isInteger(afterMinutes) &&
+        afterMinutes >= 0 &&
+        afterMinutes <= 1440 &&
+        Number.isInteger(breakMinutes) &&
+        breakMinutes >= 0 &&
+        breakMinutes <= afterMinutes,
+    )
+  );
+}
+
+function BreakRulesFields({
+  label,
+  hint,
+  rules,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  rules: BreakRuleDto[];
+  onChange: (rules: BreakRuleDto[]) => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <p id={id} className="text-sm font-medium">
+          {label}
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={rules.length >= 50}
+          onClick={() =>
+            onChange([...rules, { afterMinutes: 0, breakMinutes: 0 }])
+          }
+        >
+          <Plus className="mr-1 h-4 w-4" /> {t('schedules.addBreakRule')}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">{hint}</p>
+      {rules.map((rule, index) => (
+        <div
+          key={index}
+          className="grid grid-cols-[1fr_1fr_auto] items-end gap-2"
+        >
+          {(['afterMinutes', 'breakMinutes'] as const).map((field) => (
+            <label className="grid gap-1 text-sm" key={field}>
+              {t(
+                field === 'afterMinutes'
+                  ? 'schedules.breakAfter'
+                  : 'schedules.breakMinutes',
+              )}
+              <Input
+                type="number"
+                min={0}
+                max={field === 'afterMinutes' ? 1440 : rule.afterMinutes}
+                step={1}
+                value={rule[field]}
+                onChange={(event) =>
+                  onChange(
+                    rules.map((current, position) =>
+                      position === index
+                        ? { ...current, [field]: Number(event.target.value) }
+                        : current,
+                    ),
+                  )
+                }
+              />
+            </label>
+          ))}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('common.remove')}
+            onClick={() =>
+              onChange(rules.filter((_, position) => position !== index))
+            }
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ScheduledWorkdayFields({
+  rule,
+  onChange,
+}: {
+  rule: ScheduledWorkdayDto;
+  onChange: (rule: ScheduledWorkdayDto) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        {(['regularStart', 'regularEnd'] as const).map((field) => (
+          <label key={field} className="grid gap-1 text-sm">
+            {t(`schedules.${field}`)}
+            <Input
+              type="time"
+              value={rule[field]}
+              onChange={(event) =>
+                onChange({ ...rule, [field]: event.target.value })
+              }
+            />
+          </label>
+        ))}
+      </div>
+      <BreakRulesFields
+        label={t('schedules.dailyBreakRules')}
+        hint={t('schedules.dailyBreakRulesHint')}
+        rules={rule.breakRules}
+        onChange={(breakRules) => onChange({ ...rule, breakRules })}
+      />
+    </>
   );
 }
 
@@ -392,6 +521,14 @@ function ScheduleCard({
           <span className="font-medium">{t('schedules.frame')}:</span>{' '}
           {schedule.frameStart}–{schedule.frameEnd}
         </p>
+        {schedule.scheduledWorkday && (
+          <p>
+            {t('schedules.scheduledWorkdaySummary', {
+              start: schedule.scheduledWorkday.regularStart,
+              end: schedule.scheduledWorkday.regularEnd,
+            })}
+          </p>
+        )}
         <p>
           <span className="font-medium">{t('schedules.workingDays')}:</span>{' '}
           {weekdayLabel(schedule.workingDays, labels)}
@@ -535,6 +672,9 @@ function ScheduleEditor({ state, onClose, onSaved }: ScheduleEditorProps) {
         isDefault: draft.isDefault,
         workingDays: draft.workingDays,
         breakRules: draft.breakRules,
+        ...(draft.scheduledWorkday !== undefined
+          ? { scheduledWorkday: draft.scheduledWorkday }
+          : {}),
         ...(draft.terminalRules !== undefined
           ? {
               terminalRules: draft.terminalRules
@@ -590,19 +730,17 @@ function ScheduleEditor({ state, onClose, onSaved }: ScheduleEditorProps) {
   const valid = useMemo(() => {
     if (!draft.name.trim()) return false;
     if (draft.frameStart >= draft.frameEnd) return false;
+    if (!validBreakRules(draft.breakRules)) return false;
+    const day = draft.scheduledWorkday;
     if (
-      !draft.breakRules.every(
-        (rule) =>
-          Number.isInteger(rule.afterMinutes) &&
-          rule.afterMinutes >= 0 &&
-          rule.afterMinutes <= 1440 &&
-          Number.isInteger(rule.breakMinutes) &&
-          rule.breakMinutes >= 0 &&
-          rule.breakMinutes <= rule.afterMinutes,
-      )
+      day &&
+      (draft.terminalRules ||
+        !wallTime.test(day.regularStart) ||
+        !wallTime.test(day.regularEnd) ||
+        day.regularStart >= day.regularEnd ||
+        !validBreakRules(day.breakRules))
     )
       return false;
-    if (draft.breakRules.length > 50) return false;
     if (
       draft.terminalRules &&
       !validTerminalRules(
@@ -712,110 +850,56 @@ function ScheduleEditor({ state, onClose, onSaved }: ScheduleEditorProps) {
             </div>
           </div>
 
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium">{t('schedules.breakRules')}</p>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={draft.breakRules.length >= 50}
-                onClick={() =>
+          <BreakRulesFields
+            label={t('schedules.breakRules')}
+            hint={t('schedules.breakRulesHint')}
+            rules={draft.breakRules}
+            onChange={(breakRules) => setDraft({ ...draft, breakRules })}
+          />
+
+          <p className="text-xs text-muted-foreground">
+            {t('schedules.workdayModes')}
+          </p>
+          <fieldset className="space-y-3 rounded-md border p-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.scheduledWorkday)}
+                disabled={Boolean(draft.terminalRules)}
+                onChange={(event) =>
                   setDraft({
                     ...draft,
-                    breakRules: [
-                      ...draft.breakRules,
-                      { afterMinutes: 0, breakMinutes: 0 },
-                    ],
+                    scheduledWorkday: event.target.checked
+                      ? {
+                          regularStart: '07:00',
+                          regularEnd: '16:00',
+                          breakRules: draft.breakRules,
+                        }
+                      : null,
                   })
                 }
-              >
-                <Plus className="mr-1 h-4 w-4" /> {t('schedules.addBreakRule')}
-              </Button>
-            </div>
+              />
+              {t('schedules.scheduledWorkday')}
+            </label>
             <p className="text-xs text-muted-foreground">
-              {t('schedules.breakRulesHint')}
+              {t('schedules.scheduledWorkdayHint')}
             </p>
-            {draft.breakRules.map((rule, index) => (
-              <div
-                key={index}
-                className="grid grid-cols-[1fr_1fr_auto] items-end gap-2"
-              >
-                <div className="space-y-1">
-                  <Label htmlFor={`break-after-${index}`}>
-                    {t('schedules.breakAfter')}
-                  </Label>
-                  <Input
-                    id={`break-after-${index}`}
-                    type="number"
-                    min={0}
-                    max={1440}
-                    step={1}
-                    value={rule.afterMinutes}
-                    onChange={(event) =>
-                      setDraft({
-                        ...draft,
-                        breakRules: draft.breakRules.map((current, i) =>
-                          i === index
-                            ? {
-                                ...current,
-                                afterMinutes: Number(event.target.value),
-                              }
-                            : current,
-                        ),
-                      })
-                    }
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor={`break-minutes-${index}`}>
-                    {t('schedules.breakMinutes')}
-                  </Label>
-                  <Input
-                    id={`break-minutes-${index}`}
-                    type="number"
-                    min={0}
-                    max={rule.afterMinutes}
-                    step={1}
-                    value={rule.breakMinutes}
-                    onChange={(event) =>
-                      setDraft({
-                        ...draft,
-                        breakRules: draft.breakRules.map((current, i) =>
-                          i === index
-                            ? {
-                                ...current,
-                                breakMinutes: Number(event.target.value),
-                              }
-                            : current,
-                        ),
-                      })
-                    }
-                  />
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('common.remove')}
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      breakRules: draft.breakRules.filter(
-                        (_, i) => i !== index,
-                      ),
-                    })
-                  }
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            ))}
-          </div>
+            {draft.scheduledWorkday && (
+              <ScheduledWorkdayFields
+                rule={draft.scheduledWorkday}
+                onChange={(scheduledWorkday) =>
+                  setDraft({ ...draft, scheduledWorkday })
+                }
+              />
+            )}
+          </fieldset>
 
           <fieldset className="space-y-3 rounded-md border p-3">
             <label className="flex items-center gap-2 text-sm font-medium">
               <input
                 type="checkbox"
                 checked={Boolean(draft.terminalRules)}
+                disabled={Boolean(draft.scheduledWorkday)}
                 onChange={(e) =>
                   setDraft({
                     ...draft,

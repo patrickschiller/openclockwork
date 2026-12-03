@@ -108,6 +108,20 @@ export class WorkingTimeReportRowDto {
   @ApiProperty({ minimum: 0 })
   grossMinutes!: number;
 
+  @ApiPropertyOptional({
+    minimum: 0,
+    description:
+      'Credited gross duration under the optional scheduled workday rule.',
+  })
+  creditedGrossMinutes?: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    description:
+      'Recorded duration after the regular workday end, before any break deduction.',
+  })
+  afterRegularEndMinutes?: number;
+
   @ApiProperty({ minimum: 0 })
   breakMinutes!: number;
 

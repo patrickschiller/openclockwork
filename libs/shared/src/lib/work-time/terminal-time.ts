@@ -122,7 +122,10 @@ export function parseTerminalRules(value: unknown): TerminalRules | null {
 }
 
 /** Resolve a unique minute on the same local date in the installation timezone. */
-function localInstant(reference: Date, minute: number): Date | null {
+export function uniqueLocalMinute(
+  reference: Date,
+  minute: number,
+): Date | null {
   const value = new Date(reference);
   value.setHours(0, minute, 0, 0);
   if (localMinutes(value) !== minute) return null;
@@ -170,8 +173,8 @@ export function createTerminalCapture(
   const inWindow =
     upcoming !== undefined && upcoming - minute <= rules.earlyStartMinutes;
   const target = assigned ?? (inWindow ? upcoming : (previous ?? starts[0]));
-  const instant = localInstant(original, target);
-  if (!instant || !localInstant(original, minute)) {
+  const instant = uniqueLocalMinute(original, target);
+  if (!instant || !uniqueLocalMinute(original, minute)) {
     return { ...capture, startFinding: 'clock-change' };
   }
   if (minute > target) return { ...capture, startFinding: 'late' };
@@ -256,8 +259,9 @@ export function finishTerminalPause(
       minute >= wallMinutes(from) - breakStartToleranceMinutes &&
       minute < wallMinutes(to),
   );
-  const targetStart = fixed && localInstant(start, wallMinutes(fixed.start));
-  const targetEnd = fixed && localInstant(start, wallMinutes(fixed.end));
+  const targetStart =
+    fixed && uniqueLocalMinute(start, wallMinutes(fixed.start));
+  const targetEnd = fixed && uniqueLocalMinute(start, wallMinutes(fixed.end));
   const clockChange =
     start.getTimezoneOffset() !== end.getTimezoneOffset() ||
     Boolean(fixed && (!targetStart || !targetEnd));

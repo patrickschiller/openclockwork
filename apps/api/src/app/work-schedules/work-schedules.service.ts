@@ -24,6 +24,11 @@ import {
 } from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  parseScheduledWorkday,
+  prepareScheduledWorkdayVersions,
+  resolveEffectiveTerminalRules,
+} from './scheduled-workday-policy';
+import {
   toScheduleResponse,
   type BulkAssignResult,
   type UpsertWorkScheduleDto,
@@ -100,8 +105,12 @@ export class WorkSchedulesService {
 
   async create(dto: UpsertWorkScheduleDto): Promise<WorkScheduleResponse> {
     assertValidScheduleTimes(dto);
-    const terminalRules = terminalRuleInput(dto);
+    const { terminalRules, scheduledWorkday } = scheduleModeInput(dto);
     return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(7261500)`;
+      const saveVersions = dto.isDefault
+        ? await prepareScheduledWorkdayVersions(tx, { workScheduleId: null })
+        : undefined;
       if (dto.isDefault) {
         await tx.workSchedule.updateMany({
           where: { isDefault: true },
@@ -122,6 +131,7 @@ export class WorkSchedulesService {
                 ? undefined
                 : parseBreakRules(dto.breakRules),
             terminalRules,
+            scheduledWorkday,
             coreTimes: {
               create: dto.coreTimes.map((c) => ({
                 label: c.label ?? null,
@@ -133,6 +143,7 @@ export class WorkSchedulesService {
           },
           include: { coreTimes: { orderBy: { start: 'asc' } } },
         });
+        await saveVersions?.();
         return toScheduleResponse(created, 0);
       } catch (err) {
         if (isUniqueViolation(err)) {
@@ -149,10 +160,20 @@ export class WorkSchedulesService {
     id: string,
     dto: UpsertWorkScheduleDto,
   ): Promise<WorkScheduleResponse> {
-    await this.findOrThrow(id);
     assertValidScheduleTimes(dto);
-    const terminalRules = terminalRuleInput(dto);
     return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(7261500)`;
+      const current = await this.findOrThrow(id, tx);
+      const { terminalRules, scheduledWorkday } = scheduleModeInput(
+        dto,
+        current,
+      );
+      const saveVersions = await prepareScheduledWorkdayVersions(
+        tx,
+        current.isDefault || dto.isDefault
+          ? { OR: [{ workScheduleId: id }, { workScheduleId: null }] }
+          : { workScheduleId: id },
+      );
       if (dto.isDefault) {
         await tx.workSchedule.updateMany({
           where: { isDefault: true, NOT: { id } },
@@ -175,6 +196,7 @@ export class WorkSchedulesService {
                 ? undefined
                 : parseBreakRules(dto.breakRules),
             terminalRules,
+            scheduledWorkday,
             coreTimes: {
               create: dto.coreTimes.map((c) => ({
                 label: c.label ?? null,
@@ -186,6 +208,7 @@ export class WorkSchedulesService {
           },
           include: { coreTimes: { orderBy: { start: 'asc' } } },
         });
+        await saveVersions();
         const count = await tx.employee.count({
           where: { workScheduleId: id },
         });
@@ -202,35 +225,54 @@ export class WorkSchedulesService {
   }
 
   async remove(id: string): Promise<void> {
-    await this.findOrThrow(id);
-    await this.prisma.workSchedule.delete({ where: { id } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(7261500)`;
+      const current = await this.findOrThrow(id, tx);
+      const saveVersions = await prepareScheduledWorkdayVersions(
+        tx,
+        current.isDefault
+          ? { OR: [{ workScheduleId: id }, { workScheduleId: null }] }
+          : { workScheduleId: id },
+      );
+      await tx.workSchedule.delete({ where: { id } });
+      await saveVersions();
+    });
   }
 
   async assignToEmployee(
     scheduleId: string,
     employeeId: string,
   ): Promise<void> {
-    await this.findOrThrow(scheduleId);
-    const employee = await this.prisma.employee.findUnique({
-      where: { id: employeeId },
-    });
-    if (!employee)
-      throw new NotFoundException(`Employee ${employeeId} not found`);
-    await this.prisma.employee.update({
-      where: { id: employeeId },
-      data: { workScheduleId: scheduleId },
-    });
+    await this.setAssignment(employeeId, scheduleId);
   }
 
   async unassignFromEmployee(employeeId: string): Promise<void> {
-    const employee = await this.prisma.employee.findUnique({
-      where: { id: employeeId },
-    });
-    if (!employee)
-      throw new NotFoundException(`Employee ${employeeId} not found`);
-    await this.prisma.employee.update({
-      where: { id: employeeId },
-      data: { workScheduleId: null },
+    await this.setAssignment(employeeId, null);
+  }
+
+  private async setAssignment(
+    employeeId: string,
+    scheduleId: string | null,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(7261500)`;
+      if (scheduleId) await this.findOrThrow(scheduleId, tx);
+      const employee = await tx.employee.findUnique({
+        where: { id: employeeId },
+        select: { workScheduleId: true },
+      });
+      if (!employee)
+        throw new NotFoundException(`Employee ${employeeId} not found`);
+      if (employee.workScheduleId === scheduleId) return;
+
+      const saveVersions = await prepareScheduledWorkdayVersions(tx, {
+        id: employeeId,
+      });
+      await tx.employee.update({
+        where: { id: employeeId },
+        data: { workScheduleId: scheduleId },
+      });
+      await saveVersions();
     });
   }
 
@@ -239,22 +281,27 @@ export class WorkSchedulesService {
     timeModel: TimeModel,
     overrideExisting: boolean,
   ): Promise<BulkAssignResult> {
-    await this.findOrThrow(scheduleId);
-    const where = overrideExisting
-      ? { timeModel, isActive: true }
-      : { timeModel, isActive: true, workScheduleId: null };
-    const result = await this.prisma.employee.updateMany({
-      where,
-      data: { workScheduleId: scheduleId },
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(7261500)`;
+      await this.findOrThrow(scheduleId, tx);
+      const where = overrideExisting
+        ? { timeModel, isActive: true }
+        : { timeModel, isActive: true, workScheduleId: null };
+      const saveVersions = await prepareScheduledWorkdayVersions(tx, where);
+      const result = await tx.employee.updateMany({
+        where,
+        data: { workScheduleId: scheduleId },
+      });
+      await saveVersions();
+      const totalForModel = await tx.employee.count({
+        where: { timeModel, isActive: true },
+      });
+      return {
+        scheduleId,
+        assigned: result.count,
+        skipped: totalForModel - result.count,
+      };
     });
-    const totalForModel = await this.prisma.employee.count({
-      where: { timeModel, isActive: true },
-    });
-    return {
-      scheduleId,
-      assigned: result.count,
-      skipped: totalForModel - result.count,
-    };
   }
 
   /**
@@ -265,8 +312,11 @@ export class WorkSchedulesService {
    */
   async resolveForEmployee(
     employeeId: string,
-    db: Pick<Prisma.TransactionClient, 'employee' | 'workSchedule'> = this
-      .prisma,
+    db: Pick<
+      Prisma.TransactionClient,
+      'employee' | 'workSchedule' | 'scheduledWorkdayPolicyVersion'
+    > = this.prisma,
+    at = new Date(),
   ): Promise<ResolvedSchedule> {
     const employee = await db.employee.findUnique({
       where: { id: employeeId },
@@ -288,6 +338,12 @@ export class WorkSchedulesService {
           where: { isDefault: true },
           include: { coreTimes: { orderBy: { start: 'asc' } } },
         });
+    const terminalRules = await resolveEffectiveTerminalRules(
+      db,
+      employeeId,
+      schedule?.terminalRules,
+      at,
+    );
     if (!schedule) {
       return {
         scheduleId: null,
@@ -298,7 +354,7 @@ export class WorkSchedulesService {
         holidayProvider,
         holidayCalendar,
         breakRules: [],
-        terminalRules: null,
+        terminalRules,
         terminalExactStart: employee.terminalExactStart,
         terminalScheduledStart: employee.terminalScheduledStart,
       };
@@ -312,14 +368,17 @@ export class WorkSchedulesService {
       holidayProvider,
       holidayCalendar,
       breakRules: parseBreakRules(schedule.breakRules),
-      terminalRules: parseTerminalRules(schedule.terminalRules),
+      terminalRules,
       terminalExactStart: employee.terminalExactStart,
       terminalScheduledStart: employee.terminalScheduledStart,
     };
   }
 
-  private async findOrThrow(id: string) {
-    const row = await this.prisma.workSchedule.findUnique({
+  private async findOrThrow(
+    id: string,
+    db: Pick<Prisma.TransactionClient, 'workSchedule'> = this.prisma,
+  ) {
+    const row = await db.workSchedule.findUnique({
       where: { id },
       include: { coreTimes: { orderBy: { start: 'asc' } } },
     });
@@ -328,10 +387,36 @@ export class WorkSchedulesService {
   }
 }
 
-function terminalRuleInput(dto: UpsertWorkScheduleDto) {
-  if (dto.terminalRules === undefined) return undefined;
+function scheduleModeInput(
+  dto: UpsertWorkScheduleDto,
+  current?: Pick<WorkSchedule, 'terminalRules' | 'scheduledWorkday'>,
+) {
   try {
-    return parseTerminalRules(dto.terminalRules) ?? Prisma.DbNull;
+    const terminal = parseTerminalRules(
+      dto.terminalRules === undefined
+        ? current?.terminalRules
+        : dto.terminalRules,
+    );
+    const scheduled = parseScheduledWorkday(
+      dto.scheduledWorkday === undefined
+        ? current?.scheduledWorkday
+        : dto.scheduledWorkday,
+    );
+    if (terminal && scheduled) {
+      throw new Error(
+        'Terminal rules and scheduled workday assessment cannot both be enabled',
+      );
+    }
+    return {
+      terminalRules:
+        dto.terminalRules === undefined
+          ? undefined
+          : (terminal ?? Prisma.DbNull),
+      scheduledWorkday:
+        dto.scheduledWorkday === undefined
+          ? undefined
+          : (scheduled ?? Prisma.DbNull),
+    };
   } catch (err) {
     throw new BadRequestException((err as Error).message);
   }

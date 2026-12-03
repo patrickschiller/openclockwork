@@ -621,6 +621,7 @@ export class TimeEntriesService {
           const schedule = await this.schedules.resolveForEmployee(
             employeeId,
             tx,
+            bookingNow,
           );
           const terminalCapture =
             !policy.isSolo && schedule.terminalRules

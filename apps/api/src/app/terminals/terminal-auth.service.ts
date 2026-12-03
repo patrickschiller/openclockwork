@@ -889,6 +889,7 @@ export class TerminalAuthService {
           const schedule = await this.schedules.resolveForEmployee(
             employeeId,
             tx,
+            now,
           );
           const activity =
             dto.activityId === undefined

@@ -718,6 +718,7 @@ export class TerminalsService {
           const schedule = await this.schedules.resolveForEmployee(
             employeeId,
             tx,
+            bookingNow,
           );
           const booked = await bookTerminalTime(
             tx,

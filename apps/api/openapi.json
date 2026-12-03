@@ -7014,6 +7014,29 @@
           "shortBreakMinutes"
         ]
       },
+      "ScheduledWorkdayDto": {
+        "type": "object",
+        "properties": {
+          "regularStart": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "07:00"
+          },
+          "regularEnd": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "16:00"
+          },
+          "breakRules": {
+            "description": "Break deductions applied once per local workday.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BreakRuleDto"
+            }
+          }
+        },
+        "required": ["regularStart", "regularEnd", "breakRules"]
+      },
       "CoreTimeWindowResponse": {
         "type": "object",
         "properties": {
@@ -7086,6 +7109,15 @@
               }
             ]
           },
+          "scheduledWorkday": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScheduledWorkdayDto"
+              }
+            ]
+          },
           "coreTimes": {
             "type": "array",
             "items": {
@@ -7111,6 +7143,7 @@
           "workingDays",
           "breakRules",
           "terminalRules",
+          "scheduledWorkday",
           "coreTimes",
           "employeeCount",
           "updatedAt"
@@ -7192,6 +7225,16 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/TerminalRulesDto"
+              }
+            ]
+          },
+          "scheduledWorkday": {
+            "nullable": true,
+            "description": "Optional daily assessment, effective from the next local date. Cannot be combined with terminalRules. Null disables; omission preserves.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScheduledWorkdayDto"
               }
             ]
           },
@@ -7944,6 +7987,16 @@
           "grossMinutes": {
             "type": "number",
             "minimum": 0
+          },
+          "creditedGrossMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Credited gross duration under the optional scheduled workday rule."
+          },
+          "afterRegularEndMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Recorded duration after the regular workday end, before any break deduction."
           },
           "breakMinutes": {
             "type": "number",

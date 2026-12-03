@@ -11,6 +11,7 @@ import {
   terminalBreakEvidence,
   terminalSummaryForRange,
 } from '../time-entries/capture-summary';
+import { loadScheduledWorkdaySummaries } from '../time-entries/scheduled-workday';
 import { toTerminalCaptureDto } from '../time-entries/time-entries.dto';
 import {
   type WorkingTimeReportEmployeeDto,
@@ -567,11 +568,10 @@ export class ReportsService {
         }),
       ]);
 
-    const summaries = await this.workingTimeCaptureSummaries(
-      entries,
-      status,
-      tx,
-    );
+    const [summaries, scheduledSummaries] = await Promise.all([
+      this.workingTimeCaptureSummaries(entries, status, tx),
+      loadScheduledWorkdaySummaries(tx, entries),
+    ]);
     const rows: WorkingTimeReportRowDto[] = [];
     for (const entry of entries) {
       const summary = summaries.get(entry.id);
@@ -579,6 +579,7 @@ export class ReportsService {
       const duration = entry.clockOut.getTime() - entry.clockIn.getTime();
       if (duration <= 0) continue;
       const terminalCapture = toTerminalCaptureDto(entry);
+      const scheduledSummary = scheduledSummaries.get(entry.id);
       const clippedEnd = Math.min(
         entry.clockOut.getTime(),
         toExclusive.getTime(),
@@ -605,7 +606,9 @@ export class ReportsService {
         const grossMinutes =
           terminalSummary?.grossMinutes ?? (rowEnd - cursor.getTime()) / 60_000;
         const breakMinutes =
-          terminalSummary?.breakMinutes ?? summary.breakMinutes * ratio;
+          scheduledSummary?.breakMinutes ??
+          terminalSummary?.breakMinutes ??
+          summary.breakMinutes * ratio;
         rows.push({
           id: entry.id,
           employeeId: entry.employeeId,
@@ -645,8 +648,15 @@ export class ReportsService {
               }
             : {}),
           grossMinutes,
+          ...(scheduledSummary
+            ? {
+                creditedGrossMinutes: scheduledSummary.creditedGrossMinutes,
+                afterRegularEndMinutes: scheduledSummary.afterRegularEndMinutes,
+              }
+            : {}),
           breakMinutes,
-          netMinutes: grossMinutes - breakMinutes,
+          netMinutes:
+            scheduledSummary?.netMinutes ?? grossMinutes - breakMinutes,
         });
         cursor = new Date(rowEnd);
       }
