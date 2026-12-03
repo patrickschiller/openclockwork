@@ -9,7 +9,6 @@ WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY nx.json tsconfig.base.json tsconfig.json ./
-COPY vitest.workspace.ts ./
 COPY prisma.config.ts ./
 
 COPY apps ./apps

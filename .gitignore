@@ -70,9 +70,6 @@ backups/
 # --- Docker ---
 docker-compose.override.yml
 
-# --- Generated OpenAPI clients ---
-libs/api-client/generated/
-
 # --- Storybook ---
 storybook-static/
 

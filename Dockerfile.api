@@ -11,7 +11,6 @@ WORKDIR /app
 # survive code changes.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY nx.json tsconfig.base.json tsconfig.json ./
-COPY vitest.workspace.ts ./
 COPY prisma.config.ts ./
 
 # Bring in source. The .dockerignore strips out node_modules / dist / .nx.
