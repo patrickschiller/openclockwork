@@ -302,7 +302,7 @@ const de: Catalog = {
   'shell.installHint':
     'OpenClockwork als App installieren — schneller Zugriff und Offline-Hinweis.',
   'shell.closeInstall': 'Installations-Hinweis schließen',
-  'shell.adminFooter': 'Crafted with ❤️ in Würzburg by Patrick Schiller',
+  'shell.adminFooter': 'Crafted with ❤️ in Würzburg by Patrick & AI',
   'shell.adminVersion': 'OpenClockwork-Version {version}',
   'login.description': 'Anmeldung mit E-Mail und Passwort',
   'login.password': 'Passwort',
@@ -1122,7 +1122,7 @@ const en: Catalog = {
   'shell.installHint':
     'Install OpenClockwork as an app for faster access and offline notices.',
   'shell.closeInstall': 'Close installation notice',
-  'shell.adminFooter': 'Crafted with ❤️ in Würzburg by Patrick Schiller',
+  'shell.adminFooter': 'Crafted with ❤️ in Würzburg by Patrick & AI',
   'shell.adminVersion': 'OpenClockwork version {version}',
   'login.description': 'Sign in with email and password',
   'login.password': 'Password',
