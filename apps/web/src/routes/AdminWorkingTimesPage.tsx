@@ -16,6 +16,7 @@ import {
   api,
   downloadAuthenticated,
   type WorkingTimeReportDto,
+  type WorkingTimeReportRowDto,
   type WorkingTimeReportLocationDto,
   type WorkingTimeComparisonDto,
 } from '../api/client';
@@ -35,6 +36,9 @@ interface CsvLabels {
   net: string;
   status: string;
   total: string;
+  creditedGross: string;
+  afterRegularEnd: string;
+  workdayNotApplicable: string;
 }
 
 function csvEscape(value: string): string {
@@ -53,6 +57,45 @@ function formatMinutes(minutes: number): string {
     .padStart(2, '0');
   const secondPart = totalSeconds % 60;
   return `${hours}:${minutePart}${secondPart ? `:${secondPart.toString().padStart(2, '0')}` : ''}`;
+}
+
+function formatWorkdayMinutes(
+  minutes: number | null | undefined,
+  notApplicable: string,
+): string {
+  return typeof minutes === 'number' ? formatMinutes(minutes) : notApplicable;
+}
+
+function workdayKey(row: WorkingTimeReportRowDto): string {
+  return `${row.employeeId}:${row.date}`;
+}
+
+function summarizeWorkdayMetrics(rows: WorkingTimeReportRowDto[]) {
+  const days = new Map<
+    string,
+    {
+      firstRow: WorkingTimeReportRowDto;
+      rowCount: number;
+      afterRegularEndMinutes: number;
+    }
+  >();
+  let gross = 0;
+  let afterRegularEnd = 0;
+  for (const row of rows) {
+    if (typeof row.afterRegularEndMinutes !== 'number') continue;
+    const key = workdayKey(row);
+    const day = days.get(key) ?? {
+      firstRow: row,
+      rowCount: 0,
+      afterRegularEndMinutes: 0,
+    };
+    day.rowCount += 1;
+    day.afterRegularEndMinutes += row.afterRegularEndMinutes;
+    days.set(key, day);
+    gross += row.creditedGrossMinutes ?? 0;
+    afterRegularEnd += row.afterRegularEndMinutes;
+  }
+  return { days, gross, afterRegularEnd };
 }
 
 function formatTime(
@@ -95,6 +138,8 @@ export function workingTimeReportToCsv(
   statusLabel: (status: string) => string,
   includeLocations = false,
 ): string {
+  const workdays = summarizeWorkdayMetrics(report.rows);
+  const includeWorkdayMetrics = workdays.days.size > 0;
   const header = [
     labels.date,
     labels.employee,
@@ -106,6 +151,9 @@ export function workingTimeReportToCsv(
     labels.break,
     labels.net,
     labels.status,
+    ...(includeWorkdayMetrics
+      ? [labels.creditedGross, labels.afterRegularEnd]
+      : []),
   ];
   const rows = report.rows.map((row) =>
     [
@@ -123,6 +171,18 @@ export function workingTimeReportToCsv(
       formatMinutes(row.breakMinutes),
       formatMinutes(row.netMinutes),
       statusLabel(row.status),
+      ...(includeWorkdayMetrics
+        ? [
+            formatWorkdayMinutes(
+              row.creditedGrossMinutes,
+              labels.workdayNotApplicable,
+            ),
+            formatWorkdayMinutes(
+              row.afterRegularEndMinutes,
+              labels.workdayNotApplicable,
+            ),
+          ]
+        : []),
     ]
       .map(csvEscape)
       .join(';'),
@@ -134,6 +194,9 @@ export function workingTimeReportToCsv(
     formatMinutes(report.totals.breakMinutes),
     formatMinutes(report.totals.netMinutes),
     '',
+    ...(includeWorkdayMetrics
+      ? [formatMinutes(workdays.gross), formatMinutes(workdays.afterRegularEnd)]
+      : []),
   ];
   return '\uFEFF' + [header.join(';'), ...rows, total.join(';')].join('\r\n');
 }
@@ -352,6 +415,11 @@ export function AdminWorkingTimesPage() {
       ),
     enabled: isAuthorized && validRange && validSelection,
   });
+  const workdays = useMemo(
+    () => summarizeWorkdayMetrics(report.data?.rows ?? []),
+    [report.data],
+  );
+  const showWorkdayMetrics = workdays.days.size > 0;
   const canDownload =
     validRange &&
     validSelection &&
@@ -383,6 +451,9 @@ export function AdminWorkingTimesPage() {
         net: t('reports.net'),
         status: t('common.status'),
         total: t('reports.total'),
+        creditedGross: t('reports.creditedGross'),
+        afterRegularEnd: t('reports.afterRegularEnd'),
+        workdayNotApplicable: t('reports.workdayNotApplicable'),
       },
       languageTag,
       enumLabel,
@@ -627,6 +698,9 @@ export function AdminWorkingTimesPage() {
         <CardHeader>
           <CardTitle>{t('reports.result')}</CardTitle>
           <CardDescription>{t('reports.projectIndependent')}</CardDescription>
+          {showWorkdayMetrics && (
+            <CardDescription>{t('reports.workdayMetricsHint')}</CardDescription>
+          )}
         </CardHeader>
         <CardContent>
           {report.isFetching ? (
@@ -644,6 +718,7 @@ export function AdminWorkingTimesPage() {
             <div className="overflow-x-auto">
               <table
                 className={`w-full ${includeLocations ? 'min-w-[1180px]' : 'min-w-[860px]'} text-sm`}
+                aria-label={t('reports.result')}
               >
                 <thead>
                   <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -664,73 +739,116 @@ export function AdminWorkingTimesPage() {
                     <th className="py-2 pr-3 text-right">
                       {t('reports.gross')}
                     </th>
+                    {showWorkdayMetrics && (
+                      <th className="py-2 pr-3 text-right">
+                        {t('reports.creditedGross')}
+                      </th>
+                    )}
                     <th className="py-2 pr-3 text-right">
                       {t('reports.break')}
                     </th>
                     <th className="py-2 pr-3 text-right">{t('reports.net')}</th>
+                    {showWorkdayMetrics && (
+                      <th className="py-2 pr-3 text-right">
+                        {t('reports.afterRegularEnd')}
+                      </th>
+                    )}
                     <th className="py-2">{t('common.status')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {report.data.rows.map((row) => (
-                    <tr
-                      key={`${row.id}:${row.clockIn}`}
-                      className="border-b last:border-0"
-                    >
-                      <td className="whitespace-nowrap py-2 pr-3">
-                        {row.date}
-                      </td>
-                      <td className="py-2 pr-3">{row.employeeName}</td>
-                      <td className="whitespace-nowrap py-2 pr-3">
-                        {formatTime(
-                          row.clockIn,
-                          languageTag,
-                          report.data?.timeZone,
-                        )}
-                      </td>
-                      {includeLocations && (
-                        <td className="py-2 pr-3">
-                          {formatLocation(row.clockInLocation, languageTag)}
+                  {report.data.rows.map((row) => {
+                    const workday = workdays.days.get(workdayKey(row));
+                    return (
+                      <tr
+                        key={`${row.id}:${row.clockIn}`}
+                        className="border-b last:border-0"
+                      >
+                        <td className="whitespace-nowrap py-2 pr-3">
+                          {row.date}
                         </td>
-                      )}
-                      <td className="whitespace-nowrap py-2 pr-3">
-                        {formatTime(
-                          row.clockOut,
-                          languageTag,
-                          report.data?.timeZone,
-                        )}
-                      </td>
-                      {includeLocations && (
-                        <td className="py-2 pr-3">
-                          {formatLocation(row.clockOutLocation, languageTag)}
+                        <td className="py-2 pr-3">{row.employeeName}</td>
+                        <td className="whitespace-nowrap py-2 pr-3">
+                          {formatTime(
+                            row.clockIn,
+                            languageTag,
+                            report.data?.timeZone,
+                          )}
                         </td>
-                      )}
-                      <td className="py-2 pr-3 text-right">
-                        {formatMinutes(row.grossMinutes)}
-                      </td>
-                      <td className="py-2 pr-3 text-right">
-                        {formatMinutes(row.breakMinutes)}
-                      </td>
-                      <td className="py-2 pr-3 text-right">
-                        {formatMinutes(row.netMinutes)}
-                      </td>
-                      <td className="py-2">
-                        {enumLabel(row.status)}
-                        {row.terminalCapture && (
-                          <TerminalCaptureDetails
-                            capture={row.terminalCapture}
-                            timeZone={report.data?.timeZone}
-                            review={
-                              typeof row.terminalRevision === 'number' &&
-                              user.id !== row.employeeId
-                                ? { id: row.id, revision: row.terminalRevision }
-                                : undefined
-                            }
-                          />
+                        {includeLocations && (
+                          <td className="py-2 pr-3">
+                            {formatLocation(row.clockInLocation, languageTag)}
+                          </td>
                         )}
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="whitespace-nowrap py-2 pr-3">
+                          {formatTime(
+                            row.clockOut,
+                            languageTag,
+                            report.data?.timeZone,
+                          )}
+                        </td>
+                        {includeLocations && (
+                          <td className="py-2 pr-3">
+                            {formatLocation(row.clockOutLocation, languageTag)}
+                          </td>
+                        )}
+                        <td className="py-2 pr-3 text-right">
+                          {formatMinutes(row.grossMinutes)}
+                        </td>
+                        {showWorkdayMetrics && (
+                          <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">
+                            {formatWorkdayMinutes(
+                              row.creditedGrossMinutes,
+                              t('reports.workdayNotApplicable'),
+                            )}
+                          </td>
+                        )}
+                        <td className="py-2 pr-3 text-right">
+                          {formatMinutes(row.breakMinutes)}
+                        </td>
+                        <td className="py-2 pr-3 text-right">
+                          {formatMinutes(row.netMinutes)}
+                        </td>
+                        {showWorkdayMetrics && (
+                          <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">
+                            {formatWorkdayMinutes(
+                              row.afterRegularEndMinutes,
+                              t('reports.workdayNotApplicable'),
+                            )}
+                            {workday &&
+                              workday.firstRow === row &&
+                              workday.rowCount > 1 && (
+                                <p className="text-xs text-muted-foreground">
+                                  {t('reports.afterRegularEndDay', {
+                                    duration: formatMinutes(
+                                      workday.afterRegularEndMinutes,
+                                    ),
+                                  })}
+                                </p>
+                              )}
+                          </td>
+                        )}
+                        <td className="py-2">
+                          {enumLabel(row.status)}
+                          {row.terminalCapture && (
+                            <TerminalCaptureDetails
+                              capture={row.terminalCapture}
+                              timeZone={report.data?.timeZone}
+                              review={
+                                typeof row.terminalRevision === 'number' &&
+                                user.id !== row.employeeId
+                                  ? {
+                                      id: row.id,
+                                      revision: row.terminalRevision,
+                                    }
+                                  : undefined
+                              }
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                   <tr className="font-medium">
                     <td
                       className="py-3 pr-3"
@@ -741,12 +859,22 @@ export function AdminWorkingTimesPage() {
                     <td className="py-3 pr-3 text-right">
                       {formatMinutes(report.data.totals.grossMinutes)}
                     </td>
+                    {showWorkdayMetrics && (
+                      <td className="py-3 pr-3 text-right tabular-nums">
+                        {formatMinutes(workdays.gross)}
+                      </td>
+                    )}
                     <td className="py-3 pr-3 text-right">
                       {formatMinutes(report.data.totals.breakMinutes)}
                     </td>
                     <td className="py-3 pr-3 text-right">
                       {formatMinutes(report.data.totals.netMinutes)}
                     </td>
+                    {showWorkdayMetrics && (
+                      <td className="py-3 pr-3 text-right tabular-nums">
+                        {formatMinutes(workdays.afterRegularEnd)}
+                      </td>
+                    )}
                     <td />
                   </tr>
                 </tbody>

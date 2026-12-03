@@ -5,6 +5,12 @@ export const workingTimeDe: Record<string, string> = {
     'Eigene Teammitglieder – der Server begrenzt die Auswahl und Auswertung auf dein zugewiesenes Team.',
   'reports.scope.HRAdmin':
     'Alle Mitarbeiter:innen – HR kann organisationsweit auswerten.',
+  'reports.creditedGross': 'Anrechenbares Brutto',
+  'reports.afterRegularEnd': 'Nach regulärem Ende',
+  'reports.afterRegularEndDay': 'Tagessumme: {duration}',
+  'reports.workdayNotApplicable': 'Nicht anwendbar',
+  'reports.workdayMetricsHint':
+    'Die Zeit nach regulärem Ende ist die erfasste Dauer in diesem Zeitraum. Abzüge und Soll/Ist-Differenzen stehen in eigenen Feldern.',
   'reports.period': 'Zeitraum',
   'reports.week': 'Woche',
   'reports.month': 'Monat',
@@ -92,6 +98,12 @@ export const workingTimeEn: Record<string, string> = {
     'Your team members – the server restricts the selection and report to your assigned team.',
   'reports.scope.HRAdmin':
     'All employees – HR can report across the organisation.',
+  'reports.creditedGross': 'Credited gross time',
+  'reports.afterRegularEnd': 'After scheduled end',
+  'reports.afterRegularEndDay': 'Day total: {duration}',
+  'reports.workdayNotApplicable': 'Not applicable',
+  'reports.workdayMetricsHint':
+    'Time after scheduled end is the duration recorded in that interval. Break deductions and target/actual differences are shown separately.',
   'reports.period': 'Period',
   'reports.week': 'Week',
   'reports.month': 'Month',

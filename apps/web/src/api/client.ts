@@ -565,6 +565,8 @@ export interface WorkingTimeReportRowDto {
   clockOut: string;
   status: EntryStatus;
   grossMinutes: number;
+  creditedGrossMinutes?: number | null;
+  afterRegularEndMinutes?: number | null;
   breakMinutes: number;
   netMinutes: number;
   clockInLocation?: WorkingTimeReportLocationDto | null;
@@ -779,6 +781,12 @@ export interface BreakRuleDto {
   breakMinutes: number;
 }
 
+export interface ScheduledWorkdayDto {
+  regularStart: string;
+  regularEnd: string;
+  breakRules: BreakRuleDto[];
+}
+
 export interface WorkScheduleDto {
   id: string;
   name: string;
@@ -789,6 +797,7 @@ export interface WorkScheduleDto {
   workingDays: number;
   breakRules: BreakRuleDto[];
   terminalRules?: TerminalRulesDto | null;
+  scheduledWorkday?: ScheduledWorkdayDto | null;
   coreTimes: CoreTimeWindowDto[];
   employeeCount: number;
   updatedAt: string;
@@ -803,6 +812,7 @@ export interface UpsertWorkSchedulePayload {
   workingDays: number;
   breakRules: BreakRuleDto[];
   terminalRules?: TerminalRulesDto | null;
+  scheduledWorkday?: ScheduledWorkdayDto | null;
   coreTimes: Array<{
     label: string | null;
     start: string;

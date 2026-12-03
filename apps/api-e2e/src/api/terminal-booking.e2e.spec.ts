@@ -173,6 +173,112 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
     return { id: plan.body.id as string, input };
   }
 
+  it.each([
+    { method: 'web', start: '04:55', end: '14:00', net: 510, late: 0 },
+    { method: 'QR', start: '05:05', end: '14:05', net: 510, late: 5 },
+    { method: 'PIN', start: '05:05', end: '14:00', net: 505, late: 0 },
+  ])(
+    'keeps $method punches and reviews the original interval under a scheduled workday',
+    async ({ method, start, end, net, late }) => {
+      jest.useFakeTimers({
+        doNotFake: ['nextTick', 'setImmediate', 'setInterval', 'setTimeout'],
+      });
+      try {
+        jest.setSystemTime(new Date('2026-08-11T12:00:00Z'));
+        const f = await fixture();
+        const plan = await ctx.http
+          .post('/api/work-schedules')
+          .set('Authorization', `Bearer ${f.hrToken}`)
+          .send({
+            name: 'Scheduled workday',
+            frameStart: '07:00',
+            frameEnd: '16:00',
+            coreTimes: [],
+            scheduledWorkday: {
+              regularStart: '07:00',
+              regularEnd: '16:00',
+              breakRules: [{ afterMinutes: 30, breakMinutes: 30 }],
+            },
+          })
+          .expect(201);
+        await ctx.http
+          .post(`/api/work-schedules/${plan.body.id}/assign`)
+          .set('Authorization', `Bearer ${f.hrToken}`)
+          .send({ employeeId: f.employee.id })
+          .expect(201);
+
+        const punch = async (action: 'clock-in' | 'clock-out') => {
+          if (method === 'PIN') {
+            await book(f.deviceToken, (await grant(f)).grant, action).expect(
+              201,
+            );
+            return;
+          }
+          const employeeToken = await login(ctx.http, f.employee.email);
+          if (method === 'QR') {
+            const kiosk = await ctx.http
+              .get('/api/terminals/kiosk')
+              .set('Authorization', `Bearer ${f.deviceToken}`)
+              .expect(200);
+            await ctx.http
+              .post('/api/terminals/scan')
+              .set('Authorization', `Bearer ${employeeToken}`)
+              .send({ qrPayload: kiosk.body.challenge.payload, action })
+              .expect(201);
+            return;
+          }
+          await ctx.http
+            .post(`/api/timeentries/${action}`)
+            .set('Authorization', `Bearer ${employeeToken}`)
+            .send({})
+            .expect(201);
+        };
+        const clockIn = new Date(`2026-08-12T${start}:00Z`);
+        const clockOut = new Date(`2026-08-12T${end}:00Z`);
+        jest.setSystemTime(clockIn);
+        await punch('clock-in');
+        jest.setSystemTime(new Date('2026-08-12T14:00:00Z'));
+        const timer = await ctx.prisma.timeEntry.findFirstOrThrow({
+          where: { employeeId: f.employee.id },
+        });
+        expect(timer).toMatchObject({ clockIn, clockOut: null });
+        jest.setSystemTime(clockOut);
+        await punch('clock-out');
+        const closed = await ctx.prisma.timeEntry.findUniqueOrThrow({
+          where: { id: timer.id },
+        });
+        expect(closed).toMatchObject({
+          clockIn,
+          clockOut,
+          status: method === 'PIN' ? 'Approved' : 'Pending',
+          terminalCapture: null,
+        });
+
+        const hrToken = await login(ctx.http, f.hr.email);
+        const report = await ctx.http
+          .get('/api/reports/working-times')
+          .query({
+            from: '2026-08-12',
+            to: '2026-08-12',
+            employeeId: f.employee.id,
+          })
+          .set('Authorization', `Bearer ${hrToken}`)
+          .expect(200);
+        expect(report.body.rows).toHaveLength(1);
+        expect(report.body.rows[0]).toMatchObject({
+          clockIn: clockIn.toISOString(),
+          clockOut: clockOut.toISOString(),
+          netMinutes: net,
+          breakMinutes: 30,
+          afterRegularEndMinutes: late,
+          status: closed.status,
+        });
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it('records PIN and QR pause punches atomically and keeps the rules of the open shift', async () => {
     const f = await fixture();
     const secondTerminal = await terminal(f.hrToken);

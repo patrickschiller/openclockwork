@@ -5,6 +5,7 @@ import {
   IsBoolean,
   IsEnum,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -22,6 +23,11 @@ import {
   type BreakRule,
   type TerminalRules,
 } from 'shared';
+
+import {
+  parseScheduledWorkday,
+  type ScheduledWorkday,
+} from './scheduled-workday-policy';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const HHMM_PATTERN = '^([01]\\d|2[0-3]):[0-5]\\d$';
@@ -73,6 +79,26 @@ export class BreakRuleDto implements BreakRule {
   @Min(0)
   @Max(1440)
   breakMinutes!: number;
+}
+
+export class ScheduledWorkdayDto implements ScheduledWorkday {
+  @ApiProperty({ pattern: HHMM_PATTERN, example: '07:00' })
+  @Matches(HHMM)
+  regularStart!: string;
+
+  @ApiProperty({ pattern: HHMM_PATTERN, example: '16:00' })
+  @Matches(HHMM)
+  regularEnd!: string;
+
+  @ApiProperty({
+    type: [BreakRuleDto],
+    description: 'Break deductions applied once per local workday.',
+  })
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => BreakRuleDto)
+  breakRules!: BreakRuleDto[];
 }
 
 export class FixedTerminalBreakDto {
@@ -193,6 +219,18 @@ export class UpsertWorkScheduleDto {
   @Type(() => TerminalRulesDto)
   terminalRules?: TerminalRulesDto | null;
 
+  @ApiPropertyOptional({
+    type: ScheduledWorkdayDto,
+    nullable: true,
+    description:
+      'Optional daily assessment, effective from the next local date. Cannot be combined with terminalRules. Null disables; omission preserves.',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ScheduledWorkdayDto)
+  scheduledWorkday?: ScheduledWorkdayDto | null;
+
   @ApiProperty({ type: [CoreTimeWindowDto] })
   @IsArray()
   @ValidateNested({ each: true })
@@ -256,6 +294,8 @@ export class WorkScheduleResponse {
   breakRules!: BreakRule[];
   @ApiProperty({ type: TerminalRulesDto, nullable: true })
   terminalRules!: TerminalRules | null;
+  @ApiProperty({ type: ScheduledWorkdayDto, nullable: true })
+  scheduledWorkday!: ScheduledWorkday | null;
   @ApiProperty({ type: [CoreTimeWindowResponse] })
   coreTimes!: CoreTimeWindowResponse[];
   @ApiProperty({ minimum: 0 })
@@ -278,6 +318,7 @@ export function toScheduleResponse(
     workingDays: schedule.workingDays,
     breakRules: parseBreakRules(schedule.breakRules),
     terminalRules: parseTerminalRules(schedule.terminalRules),
+    scheduledWorkday: parseScheduledWorkday(schedule.scheduledWorkday),
     coreTimes: schedule.coreTimes.map((c) => ({
       id: c.id,
       label: c.label,

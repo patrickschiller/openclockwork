@@ -107,6 +107,29 @@ accounting. Multiple concurrent employee working timezones are not implemented.
 Treat changing `TZ` after work has been recorded as a migration decision, not a
 cosmetic preference.
 
+### Scheduled workday calculation
+
+In **Work schedules**, enable **Calculate scheduled workdays** for a fixed
+daytime schedule. Set the scheduled start and end separately from the working
+time frame that controls approvals. Changes to this calculation take effect
+on the next calendar day in the installation's working timezone. Previously
+evaluated workdays keep their historical rules.
+
+For a 07:00–16:00 plan, a 06:55 clock-in remains visible and credit begins
+at 07:00. A 07:05 clock-in is credited from 07:05. Employees clock out
+themselves in the web app or at the terminal. Configure a daily break rule such
+as a 30-minute deduction from a threshold of 30 credited minutes to deduct that
+amount once per eligible workday. Gaps between bookings are outside credited
+time. Automatic deductions are calculated and do not document actual pauses.
+Choose the daily calculation or terminal break stamping for each schedule.
+
+The working-time table and CSV show the credited gross time and the recorded
+duration after the scheduled end. The after-end value is separate from the
+break deduction, approval status and target/actual difference. In a report
+with calculated workdays, **Not applicable** identifies rows that use the
+existing calculation, such as overnight bookings and direct target bookings.
+The PDF working-time record keeps its existing calculation.
+
 ## Employee workday
 
 With direct web time booking enabled, an employee can clock in and out in the

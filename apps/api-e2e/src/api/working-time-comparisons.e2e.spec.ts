@@ -188,6 +188,74 @@ describe('Scoped working-time period comparisons', () => {
     });
   });
 
+  it('reports recorded late minutes independently of a balanced credited day', async () => {
+    const { direct, foreign, manager, snapshot, entry, report } =
+      await fixture();
+    await snapshot(direct.id, { weeklyHours: 42.5 });
+    await ctx.prisma.scheduledWorkdayPolicyVersion.create({
+      data: {
+        employeeId: direct.id,
+        effectiveOn: new Date('2026-08-11'),
+        rule: {
+          regularStart: '07:00',
+          regularEnd: '16:00',
+          workingDays: 31,
+          holidayCalendar: 'NONE',
+          holidayDates: [],
+          breakRules: [{ afterMinutes: 30, breakMinutes: 30 }],
+        },
+      },
+    });
+    const first = await entry(
+      direct.id,
+      '2026-08-12T05:05:00Z',
+      '2026-08-12T10:00:00Z',
+    );
+    const second = await entry(
+      direct.id,
+      '2026-08-12T10:00:00Z',
+      '2026-08-12T14:05:00Z',
+      { status: 'Pending' },
+    );
+    await entry(foreign.id, '2026-08-12T06:00:00Z', '2026-08-12T14:00:00Z');
+
+    const single = await report('2026-08-12', '2026-08-12', direct.id);
+    expect(single.comparisons).toMatchObject([
+      { actualMinutes: 510, targetMinutes: 510, differenceMinutes: 0 },
+    ]);
+    expect(single.rows).toMatchObject([
+      {
+        id: first.id,
+        grossMinutes: 295,
+        creditedGrossMinutes: 295,
+        breakMinutes: 30,
+        netMinutes: 265,
+        afterRegularEndMinutes: 0,
+      },
+      {
+        id: second.id,
+        creditedGrossMinutes: 245,
+        breakMinutes: 0,
+        netMinutes: 245,
+        afterRegularEndMinutes: 5,
+        status: 'Pending',
+      },
+    ]);
+    const broader = await report('2026-08-11', '2026-08-13');
+    expect(broader.rows.filter((row) => row.employeeId === direct.id)).toEqual(
+      single.rows,
+    );
+    const legacy = broader.rows.find((row) => row.employeeId === foreign.id);
+    expect(legacy?.grossMinutes).toBe(480);
+    expect(legacy).not.toHaveProperty('afterRegularEndMinutes');
+
+    await ctx.http
+      .get('/api/reports/working-times')
+      .query({ from: '2026-08-12', to: '2026-08-12', employeeId: foreign.id })
+      .set('Authorization', `Bearer ${await login(ctx.http, manager.email)}`)
+      .expect(403);
+  });
+
   it('nulls the whole target/difference on any daily gap but retains actual minutes and known date coverage', async () => {
     const { direct, snapshot, entry, report } = await fixture();
     await snapshot(direct.id, { effectiveTo: new Date('2026-08-11') });

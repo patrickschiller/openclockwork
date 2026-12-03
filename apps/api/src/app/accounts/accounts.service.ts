@@ -11,6 +11,7 @@ import { EmployeesService } from '../employees/employees.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
 import { loadCaptureSummaries } from '../time-entries/capture-summary';
+import { loadScheduledWorkdaySummaries } from '../time-entries/scheduled-workday';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { VacationBalanceService } from './vacation-balance.service';
 import type { AccountDto } from './accounts.dto';
@@ -46,6 +47,7 @@ export class AccountsService {
             employeeId: true,
             clockIn: true,
             clockOut: true,
+            approvalMode: true,
             breakRules: true,
             terminalCapture: true,
             captureGroupId: true,
@@ -53,14 +55,23 @@ export class AccountsService {
             voidedAt: true,
           },
         });
+        const scheduled = await loadScheduledWorkdaySummaries(
+          tx,
+          entries,
+          'account',
+        );
         const grouped = await loadCaptureSummaries(
           tx,
           entries.filter(
-            (entry) => entry.captureGroupId || entry.terminalCapture,
+            (entry) =>
+              !scheduled.has(entry.id) &&
+              (entry.captureGroupId || entry.terminalCapture),
           ),
         );
         return entries.reduce((minutes, entry) => {
           if (!entry.clockOut) return minutes;
+          const daySummary = scheduled.get(entry.id);
+          if (daySummary) return minutes + daySummary.netMinutes;
           if (entry.captureGroupId || entry.terminalCapture)
             return minutes + (grouped.get(entry.id)?.netMinutes ?? 0);
           const gross = Math.floor(

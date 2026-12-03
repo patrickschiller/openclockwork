@@ -161,6 +161,7 @@ model Employee {
   lastTerminalActivity          Activity?                     @relation(fields: [lastTerminalActivityId], references: [id], onDelete: SetNull)
   ownedInstallation             InstallationSettings?
   soloPolicies                  SoloPolicy[]
+  scheduledWorkdayVersions      ScheduledWorkdayPolicyVersion[]
   personalDays                  PersonalDay[]
   timeEntryAudits                TimeEntryAudit[]
   frameApprovedEntries          TimeEntry[]                   @relation("FrameApprover")
@@ -191,10 +192,24 @@ model WorkSchedule {
   /// Configurable total automatic deductions at inclusive attendance thresholds.
   breakRules  Json                   @default("[]")
   terminalRules Json?
+  scheduledWorkday Json?
   coreTimes   WorkScheduleCoreTime[]
   employees   Employee[]
   createdAt   DateTime               @default(now())
   updatedAt   DateTime               @updatedAt
+}
+
+/// Effective-dated rules for the employee's local accounting day. Later
+/// assignment or schedule changes leave already effective versions intact.
+model ScheduledWorkdayPolicyVersion {
+  employeeId            String   @db.Uuid
+  employee              Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  effectiveOn           DateTime @db.Date
+  rule                  Json?
+  /// Terminal rules that still apply on the eve of activation.
+  previousTerminalRules Json?
+
+  @@id([employeeId, effectiveOn])
 }
 
 model WorkScheduleCoreTime {

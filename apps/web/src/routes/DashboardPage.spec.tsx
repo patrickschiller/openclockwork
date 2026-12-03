@@ -26,7 +26,12 @@ vi.mock('../app/auth', () => ({
     lastName: 'User',
     role: 'Employee',
   }),
-  useAuth: () => ({ user: null, login: vi.fn(), logout: vi.fn(), loading: false }),
+  useAuth: () => ({
+    user: null,
+    login: vi.fn(),
+    logout: vi.fn(),
+    loading: false,
+  }),
 }));
 
 describe('DashboardPage', () => {
@@ -88,6 +93,16 @@ describe('DashboardPage', () => {
     await waitFor(() => {
       expect(screen.getByText(/Übertrag verfällt bald/i)).toBeDefined();
     });
+  });
+
+  it('shows seconds in the recorded time-account balance', async () => {
+    accountMock.mockResolvedValueOnce({
+      employeeId: 'emp-1',
+      overtimeMinutes: -(125 + 7 / 60),
+    });
+    const { DashboardPage } = await import('./DashboardPage');
+    renderWithProviders(<DashboardPage />);
+    expect(await screen.findByText('−2h 05min 07s')).toBeDefined();
   });
 
   it('surfaces a destructive alert when core-time violations exist', async () => {

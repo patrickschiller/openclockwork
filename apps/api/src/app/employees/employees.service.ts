@@ -10,6 +10,7 @@ import * as bcrypt from 'bcrypt';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { PrismaService } from '../prisma/prisma.service';
 import { TerminalAuditService } from '../terminals/terminal-audit.service';
+import { prepareScheduledWorkdayVersions } from '../work-schedules/scheduled-workday-policy';
 import {
   toEmployeeDto,
   type CreateEmployeeDto,
@@ -113,7 +114,7 @@ export class EmployeesService {
           throw new ForbiddenException(
             'Enable Team mode before creating another employee',
           );
-        return tx.employee.create({
+        const employee = await tx.employee.create({
           data: {
             personalNo: dto.personalNo,
             firstName: dto.firstName,
@@ -139,6 +140,11 @@ export class EmployeesService {
           },
           include: { workSchedule: true },
         });
+        const saveVersions = await prepareScheduledWorkdayVersions(tx, {
+          id: employee.id,
+        });
+        await saveVersions();
+        return employee;
       });
       return toEmployeeDto(created);
     } catch (err) {
@@ -238,11 +244,20 @@ export class EmployeesService {
               'Cannot remove the last active administrator',
             );
         }
+        const affectsScheduledWorkday =
+          dto.workScheduleId !== undefined ||
+          dto.bundesland !== undefined ||
+          dto.holidayCalendar !== undefined ||
+          dto.holidayDates !== undefined;
+        const saveVersions = affectsScheduledWorkday
+          ? await prepareScheduledWorkdayVersions(tx, { id })
+          : undefined;
         const employee = await tx.employee.update({
           where: { id },
           data,
           include: { workSchedule: true },
         });
+        await saveVersions?.();
         if (
           dto.isActive !== undefined &&
           dto.isActive !== lockedCurrent.isActive

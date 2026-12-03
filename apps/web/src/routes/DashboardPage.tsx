@@ -10,11 +10,15 @@ import { useI18n } from '../app/i18n';
 import { selectUpcomingVacations } from '../util/upcoming-vacations';
 
 function fmtMinutes(min: number): string {
-  const sign = min < 0 ? '−' : '';
-  const abs = Math.abs(min);
-  const h = Math.floor(abs / 60);
-  const m = abs % 60;
-  return `${sign}${h}h ${m.toString().padStart(2, '0')}min`;
+  const totalSeconds = Math.round(Math.abs(min) * 60);
+  const sign = min < 0 && totalSeconds > 0 ? '−' : '';
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const duration = `${sign}${hours}h ${String(minutes).padStart(2, '0')}min`;
+  return seconds
+    ? `${duration} ${String(seconds).padStart(2, '0')}s`
+    : duration;
 }
 
 export function DashboardPage() {

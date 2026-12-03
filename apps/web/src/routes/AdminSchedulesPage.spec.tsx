@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../test-utils';
 import { AdminSchedulesPage } from './AdminSchedulesPage';
 
@@ -71,6 +71,109 @@ it('saves explicitly enabled terminal rules with fixed and short break settings'
           breakEndToleranceMinutes: 2,
           shortBreakMinutes: 15,
         },
+      }),
+    ),
+  );
+});
+
+it('saves scheduled workday hours and deductions separately from the approval frame', async () => {
+  renderWithProviders(<AdminSchedulesPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Neuer Plan' }));
+  fireEvent.change(screen.getByLabelText('Name'), {
+    target: { value: 'Fixed schedule' },
+  });
+  fireEvent.change(screen.getByLabelText('Rahmen Ende'), {
+    target: { value: '23:00' },
+  });
+  const terminal = screen.getByRole<HTMLInputElement>('checkbox', {
+    name: 'Pausen am Terminal stempeln',
+  });
+  const scheduled = screen.getByRole<HTMLInputElement>('checkbox', {
+    name: 'Regulären Arbeitstag berechnen',
+  });
+  fireEvent.click(terminal);
+  expect(scheduled.disabled).toBe(true);
+  fireEvent.click(terminal);
+  fireEvent.click(scheduled);
+  expect(terminal.disabled).toBe(true);
+  expect(screen.getByText(/ab dem nächsten Kalendertag/)).toBeTruthy();
+
+  const regularEnd = screen.getByLabelText('Reguläres Ende');
+  const save = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Speichern',
+  });
+  fireEvent.change(regularEnd, { target: { value: '06:00' } });
+  expect(save.disabled).toBe(true);
+  fireEvent.change(regularEnd, { target: { value: '16:00' } });
+
+  const dayRules = within(
+    screen.getByRole('group', { name: 'Pausenabzug pro Arbeitstag' }),
+  );
+  fireEvent.click(
+    dayRules.getByRole('button', { name: 'Pausenregel hinzufügen' }),
+  );
+  fireEvent.change(dayRules.getByLabelText('Ab Anwesenheit (Minuten)'), {
+    target: { value: '30' },
+  });
+  fireEvent.change(dayRules.getByLabelText('Gesamtabzug (Minuten)'), {
+    target: { value: '30' },
+  });
+  fireEvent.click(save);
+
+  await waitFor(() =>
+    expect(createWorkSchedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        frameEnd: '23:00',
+        breakRules: [],
+        scheduledWorkday: {
+          regularStart: '07:00',
+          regularEnd: '16:00',
+          breakRules: [{ afterMinutes: 30, breakMinutes: 30 }],
+        },
+        terminalRules: null,
+      }),
+    ),
+  );
+});
+
+it('explicitly clears the scheduled workday policy when switching modes', async () => {
+  workSchedules.mockResolvedValue([
+    {
+      id: 'schedule-1',
+      name: 'Fixed schedule',
+      frameStart: '06:00',
+      frameEnd: '23:00',
+      workingDays: 31,
+      coreTimes: [],
+      isDefault: false,
+      employeeCount: 0,
+      breakRules: [{ afterMinutes: 360, breakMinutes: 30 }],
+      scheduledWorkday: {
+        regularStart: '07:00',
+        regularEnd: '16:00',
+        breakRules: [{ afterMinutes: 30, breakMinutes: 30 }],
+      },
+    },
+  ]);
+  renderWithProviders(<AdminSchedulesPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+  expect(
+    screen.getByLabelText<HTMLInputElement>('Regulärer Beginn').value,
+  ).toBe('07:00');
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: 'Regulären Arbeitstag berechnen' }),
+  );
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: 'Pausen am Terminal stempeln' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  await waitFor(() =>
+    expect(updateWorkSchedule).toHaveBeenCalledWith(
+      'schedule-1',
+      expect.objectContaining({
+        breakRules: [{ afterMinutes: 360, breakMinutes: 30 }],
+        scheduledWorkday: null,
+        terminalRules: expect.objectContaining({ startTimes: [] }),
       }),
     ),
   );
