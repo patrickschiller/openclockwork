@@ -27,6 +27,67 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Required for 2.4.0
+
+From 2.3.0, pause writers, back up PostgreSQL and attachments, and follow the
+[deployment procedure](#1-prepare-and-back-up) with matching 2.4.0 API and web
+images. Keep the installation's operating mode, volumes, working timezone,
+and credentials. The new features use the existing configuration and secrets.
+If you are skipping releases, read the requirements below and the
+[release notes](RELEASE_NOTES.md) for all intervening versions.
+
+### Three forward migrations from 2.3.0
+
+| Migration                                     | Effect                                                                                                                                                       |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `20261127235453_terminal_activity_catalog`    | Adds project activity catalogues, an optional activity reference on time entries, the employee's last selected terminal activity, and a per-terminal opt-in. |
+| `20261128021500_terminal_activity_redemption` | Extends the existing challenge and booking grant constraints to record activity choices alongside attendance and break actions.                              |
+| `20261203220000_scheduled_workday_accounting` | Adds the optional scheduled workday rule and effective-dated per-employee policy versions.                                                                   |
+
+Production deployment applies pending migrations through
+`prisma migrate deploy`. Keep the PIN overlay where configured so its
+migration job reapplies runtime grants after the schema changes. If you manage
+database roles yourself, grant access to new application tables using the
+[PIN operations procedure](docs/TERMINAL_AUTH_OPERATIONS.de.md#datenbankrechte-und-audit).
+Existing installations continue with their current schedule calculations and
+PIN terminal activity selection starts disabled. Existing free-text activity
+descriptions remain usable.
+
+### Check the upgrade and enable features as needed
+
+- Check a historical time entry, an existing schedule and its applicable
+  breaks, employee time accounts, and an export. Verify that mode and terminal
+  pairing still match the pre-upgrade installation.
+- To use project activities, first create a catalogue on an eligible assigned
+  project, then enable activity selection on a PIN terminal. Test clock-in,
+  a switch between activities, and clock-out. Check the segments under
+  **Working times** and the project report and CSV.
+  [PIN activity setup](docs/TEAM_MODE.md#project-activities-at-pin-terminals)
+- To use scheduled workdays, configure a fixed daytime schedule with
+  **Calculate scheduled workdays**. Effective-dated changes apply from the next
+  calendar day in the working timezone. Test early clock-in, gaps between
+  bookings, one daily automatic deduction, and work after the scheduled end.
+  Check the employee time account, HR target/actual comparison, and the
+  additional working-time table and CSV fields. The PDF retains its own
+  calculation. [Scheduled workday setup](docs/TEAM_MODE.md#scheduled-workday-calculation)
+
+For a rollback after applying the 2.4.0 migrations, follow the
+[restore procedure](#rollback) with the matching pre-upgrade database,
+attachments, and application images.
+
+## Required for 2.3.0
+
+Upgrading from 2.2.2 applies two forward migrations:
+
+| Migration                                  | Effect                                                                                                      |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `20261125210000_terminal_break_stamping`   | Adds optional terminal break rules and capture, original punches and assessed times.                        |
+| `20261128010000_employee_web_time_booking` | Adds the per-employee direct web booking permission. It defaults to enabled for existing and new employees. |
+
+Keep both migrations when upgrading to a later release. Preserve the existing
+terminal setup and PIN overlay where used. Verify existing QR/PIN terminal
+actions and any enabled break schedule. See the [2.3.0 release notes](RELEASE_NOTES.md#openclockwork-v230).
+
 ## Required for 2.2.1
 
 Take a consistent backup and deploy matching 2.2.1 API and web images. Preserve
@@ -35,12 +96,12 @@ timezone. Follow each applicable section below when skipping an older release.
 
 ### Four forward migrations
 
-| Migration | Effect |
-| --- | --- |
+| Migration                                  | Effect                                                                                                                                                                           |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `20261107031000_time_entry_frame_approval` | Adds nullable review markers. Existing pending Team bookings outside their permitted frame start at the manager stage. Existing final approvals and their history are preserved. |
-| `20261107040000_targeted_time_corrections` | Adds optional links between a correction request, the booking it targets and the resulting audit event. Existing requests for missing bookings retain their original behaviour. |
-| `20261107050000_employee_contract_periods` | Adds confirmed contract periods and their audit history. HR confirms the applicable facts for each period. A gap leaves the reported target and difference unknown. |
-| `20261107060000_team_proxy_audit` | Adds auditable actions taken on behalf of an employee. The history starts with actions actually recorded by the upgraded application. |
+| `20261107040000_targeted_time_corrections` | Adds optional links between a correction request, the booking it targets and the resulting audit event. Existing requests for missing bookings retain their original behaviour.  |
+| `20261107050000_employee_contract_periods` | Adds confirmed contract periods and their audit history. HR confirms the applicable facts for each period. A gap leaves the reported target and difference unknown.              |
+| `20261107060000_team_proxy_audit`          | Adds auditable actions taken on behalf of an employee. The history starts with actions actually recorded by the upgraded application.                                            |
 
 Follow the [deployment procedure](#1-prepare-and-back-up) below so
 `prisma migrate deploy` runs before the API serves requests. Retain every
@@ -150,8 +211,8 @@ existing installations is recommended. From 2.0.0,
 this update adds no database migrations and requires no seed or reset.
 Keep the existing data, volumes, configuration and working timezone, take a
 consistent backup, and deploy matching API/web versions. These access changes
-also apply when upgrading directly to 2.2.1. Follow the additional requirements
-above and the deployment procedure below.
+also apply when upgrading directly to a later release. Follow the additional
+requirements above and the deployment procedure below.
 
 Custom API clients must handle `401` and `403` responses and the scoped
 `GET /api/employees` list. Use the authenticated `GET /api/employees/directory`
@@ -456,8 +517,8 @@ opt-ins listed above.
 ## 2. Select and pull the release
 
 Set `OPENCLOCKWORK_VERSION` in `.env.prod` to the exact version from the GitHub
-Release, **`2.2.1` for this upgrade**, only after preserving the old configuration
-in the backup set. Pin matching API/web versions or verified digests. Do not use
+Release, **`2.4.0` for this upgrade**, after preserving the old configuration in
+the backup set. Pin matching API/web versions or verified digests. Do not use
 `latest`, a mutable `:local` image, or a source-build override for an unattended
 production upgrade. Keep the same PostgreSQL major version; a PostgreSQL major
 upgrade is a separate procedure, not an application-image update.
@@ -483,9 +544,8 @@ migrations and runtime grants; the API waits for its successful completion.
 Prisma records applied migrations in `_prisma_migrations` and skips them on
 subsequent starts. Production startup never seeds or resets the database.
 If API/web are deployed independently, deploy the API first, wait for its
-health endpoint to report `2.2.1`, then deploy the matching web image. The web
-startup version check is not a promise of zero-downtime mixed-version operation;
-keep additional writers paused until verification completes.
+health endpoint to report the target version, then deploy the matching web
+image. Keep additional writers paused until verification completes.
 
 Do not run any of the following during an upgrade:
 
@@ -520,10 +580,10 @@ oc run --rm --no-deps -T migrate ./node_modules/.bin/prisma migrate status
 The PIN runtime role deliberately has no access to `_prisma_migrations`; do not
 broaden its permissions to run this maintenance check from the API container.
 
-Confirm `2.2.1` through the public web/proxy health route as well as the
-container check. Sign in and verify the actual deployed mode, a known employee,
-an existing time entry, historic break totals, leave balances and configured
-attachment storage. A 1.4.0 upgrade must still be Team unless an administrator
+Confirm the target version through the public web/proxy health route as well as
+the container check. Sign in and verify the actual deployed mode, a known
+employee, an existing time entry, historic break totals, leave balances and
+configured attachment storage. A 1.4.0 upgrade must still be Team unless an administrator
 has explicitly switched it. Reopen old PWA/browser tabs if they show a cached
 bundle, and verify that exports/printing work in the browsers you operate.
 

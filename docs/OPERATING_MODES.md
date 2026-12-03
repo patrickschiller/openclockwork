@@ -1,22 +1,22 @@
 # Operating modes: Solo and Team
 
-OpenClockwork 2.2.1 offers two workflows on the same self-hosted installation.
+OpenClockwork 2.4.0 offers two workflows on the same self-hosted installation.
 The mode is installation-wide, not a per-browser preference, billing plan, or
 separate database. Pick the workflow that matches who uses the application and
 who needs to make decisions about the recorded work.
 
 ## Choose a starting point
 
-| Question                              | Solo                                                                              | Team                                                                           |
-| ------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Who records work?                     | One active owner                                                                  | Employees with role-based access                                               |
-| Who corrects personal time?           | The owner, directly, with reasons and audit history                               | Employee/manager/HR workflows according to Team rules                          |
-| Must I set attendance targets?        | No; targets, leave accounts, breaks, and hints are optional                       | Configure employee contracts, accounts, and schedules explicitly               |
-| Can I organise customer work?         | Customers, projects, service orders, billable classification, personal timesheets | Assigned projects/orders and Team reports; no Solo customer/billable-report UI |
-| Can I use a shared QR tablet?         | No                                                                                | Yes; optional location/geofence checks                                         |
-| Can I invite colleagues?              | Switch to Team before adding another active person                                | HR creates employee accounts; email invitations are not implemented            |
-| Are invoices or agent usage included? | No                                                                                | No                                                                             |
-| Which UI languages are available?     | German and English                                                                | German and English, including kiosk routes                                     |
+| Question                              | Solo                                                                              | Team                                                                   |
+| ------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Who records work?                     | One active owner                                                                  | Employees with role-based access                                       |
+| Who corrects personal time?           | The owner, directly, with reasons and audit history                               | Employee/manager/HR workflows according to Team rules                  |
+| Must I set attendance targets?        | No; targets, leave accounts, breaks, and hints are optional                       | Configure employee contracts, accounts, and schedules explicitly       |
+| Can I organise customer work?         | Customers, projects, service orders, billable classification, personal timesheets | Assigned projects with service orders or activities, plus Team reports |
+| Can I use a shared tablet terminal?   | No                                                                                | Yes. QR or PIN with optional break stamping and PIN activity selection |
+| Can I invite colleagues?              | Switch to Team before adding another active person                                | HR creates employee accounts; email invitations are not implemented    |
+| Are invoices or agent usage included? | No                                                                                | No                                                                     |
+| Which UI languages are available?     | German and English                                                                | German and English, including kiosk routes                             |
 
 Use [the Solo guide](SOLO_MODE.md) for independent work and [the Team guide](TEAM_MODE.md)
 for organisation setup. Both share the [production installation](../README.md#production-installation-step-by-step),
@@ -29,8 +29,8 @@ backup, security, and upgrade requirements.
   personal accounts and deductions disabled.
 - Existing non-interactive bootstrap commands without a mode remain Team.
   Use an explicit `--mode` for new provisioning scripts.
-- Upgrading an existing database leaves it in **Team**. Migrations do not
-  reinterpret a one-person employee database as a Solo installation.
+- Upgrading retains the installation's current mode. Installations that
+  predate Solo enter Team mode when first upgraded to a version with Solo.
 - Conversion is not identical to fresh setup: relevant accounting settings may
   be carried forward from an existing owner's Team work. Review the proposed
   personal policy and complete Solo setup after converting.
