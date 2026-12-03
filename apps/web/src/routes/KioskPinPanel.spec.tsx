@@ -1,16 +1,30 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { vi } from 'vitest';
 import { ApiError } from '../api/client';
+import type {
+  KioskActivityState,
+  TerminalIdentifyResult,
+} from '../api/terminal-device';
 import { renderWithProviders } from '../test-utils';
 import { KioskPinPanel } from './KioskPinPanel';
 
 const challenge = vi.fn();
 const identify = vi.fn();
 const book = vi.fn();
+const activityState = vi.fn();
+const selectActivity = vi.fn();
 vi.mock('../api/terminal-device', () => ({
   createKioskChallenge: (...args: unknown[]) => challenge(...args),
   identifyAtKiosk: (...args: unknown[]) => identify(...args),
   bookAtKiosk: (...args: unknown[]) => book(...args),
+  loadKioskActivityState: (...args: unknown[]) => activityState(...args),
+  selectKioskActivity: (...args: unknown[]) => selectActivity(...args),
 }));
 const onDeviceRevoked = vi.fn();
 const props = {
@@ -25,9 +39,83 @@ const receipt = {
   bookedAt: '2026-09-30T08:00:00Z',
   receiptId: 'receipt',
 };
+const warehouse = {
+  id: 'warehouse',
+  code: 'LAGER-A',
+  name: 'Lager',
+  unavailableReason: null,
+};
+const catalog = {
+  enabled: true,
+  projects: [warehouse],
+  activities: [
+    {
+      id: 'sorting',
+      name: 'Sortieren',
+      projectId: 'warehouse',
+      projectCode: 'LAGER-A',
+      projectName: 'Lager',
+    },
+    {
+      id: 'packing',
+      name: 'Verpacken',
+      projectId: 'warehouse',
+      projectCode: 'LAGER-A',
+      projectName: 'Lager',
+    },
+  ],
+  selectedActivityId: 'packing',
+} satisfies KioskActivityState;
+
+const multiProjectCatalog = {
+  ...catalog,
+  projects: [
+    {
+      id: 'assembly',
+      code: 'ARBEIT',
+      name: 'Montage',
+      unavailableReason: null,
+    },
+    {
+      id: 'warehouse-annex',
+      code: 'LAGER-B',
+      name: 'Lager',
+      unavailableReason: null,
+    },
+    warehouse,
+  ],
+  activities: [
+    {
+      id: 'assemble',
+      name: 'Montieren',
+      projectId: 'assembly',
+      projectCode: 'ARBEIT',
+      projectName: 'Montage',
+    },
+    {
+      id: 'sorting-annex',
+      name: 'Sortieren',
+      projectId: 'warehouse-annex',
+      projectCode: 'LAGER-B',
+      projectName: 'Lager',
+    },
+    ...catalog.activities,
+  ],
+} satisfies KioskActivityState;
+
+const projectList = () =>
+  screen.findByRole('group', { name: 'Projekt auswählen' });
+const openWarehouse = async () =>
+  fireEvent.click(
+    within(await projectList()).getByRole('button', { name: 'LAGER-A Lager' }),
+  );
+const backToProjects = () =>
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Zurück zur Projektauswahl' }),
+  );
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   challenge.mockResolvedValue({
     payload: 'fresh-challenge',
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
@@ -40,6 +128,13 @@ beforeEach(() => {
     requiresLocation: false,
   });
   book.mockResolvedValue(receipt);
+  activityState.mockResolvedValue({
+    enabled: false,
+    projects: [],
+    activities: [],
+    selectedActivityId: null,
+  });
+  selectActivity.mockResolvedValue({ outcome: 'switched' });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -58,8 +153,24 @@ function enterPin() {
   fireEvent.click(screen.getByRole('button', { name: 'Anmeldung prüfen' }));
 }
 
+function identifyForClockOut(
+  grant = 'clock-out-grant',
+  pauseAction?: TerminalIdentifyResult['pauseAction'],
+) {
+  identify.mockResolvedValueOnce({
+    grant,
+    expiresAt: new Date(Date.now() + 30_000).toISOString(),
+    displayName: 'Alex E.',
+    action: 'clock-out',
+    pauseAction,
+    requiresLocation: false,
+  });
+  book.mockResolvedValue({ ...receipt, action: 'clock-out' });
+}
+
 it('preserves lexical credentials and requires a separate explicit booking confirmation', async () => {
   const rendered = renderWithProviders(<KioskPinPanel {...props} />);
+  expect(activityState).not.toHaveBeenCalled();
   enterPin();
   const confirm = await screen.findByRole('button', {
     name: 'Jetzt einstempeln',
@@ -75,6 +186,12 @@ it('preserves lexical credentials and requires a separate explicit booking confi
     expect.any(AbortSignal),
   );
   expect(book).not.toHaveBeenCalled();
+  expect(activityState).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    'secret-grant',
+    expect.any(AbortSignal),
+  );
+  expect(screen.queryByRole('group', { name: /Tätigkeit/ })).toBeNull();
   expect(screen.queryByLabelText('Terminal-PIN')).toBeNull();
   expect(rendered.queryClient.getMutationCache().getAll()).toHaveLength(0);
   fireEvent.click(confirm);
@@ -89,15 +206,9 @@ it('preserves lexical credentials and requires a separate explicit booking confi
   expect(screen.queryByText(/Alex E\./)).toBeNull();
 });
 
-it('offers the permitted break action alongside clock-out and confirms the break receipt', async () => {
-  identify.mockResolvedValue({
-    grant: 'pause-grant',
-    expiresAt: new Date(Date.now() + 30_000).toISOString(),
-    displayName: 'Alex E.',
-    action: 'clock-out',
-    pauseAction: 'pause-end',
-    requiresLocation: false,
-  });
+it('offers pause end and clock-out during an active pause and confirms the break receipt', async () => {
+  identifyForClockOut('pause-grant', 'pause-end');
+  activityState.mockResolvedValueOnce(catalog);
   book.mockResolvedValue({ ...receipt, action: 'pause-end' });
   renderWithProviders(<KioskPinPanel {...props} />);
   enterPin();
@@ -105,6 +216,8 @@ it('offers the permitted break action alongside clock-out and confirms the break
   expect(
     screen.getByRole('button', { name: 'Jetzt ausstempeln' }),
   ).toBeTruthy();
+  expect(screen.queryByRole('group', { name: /Tätigkeit/ })).toBeNull();
+  expect(activityState).not.toHaveBeenCalled();
   expect(book).not.toHaveBeenCalled();
   fireEvent.click(end);
   await screen.findByText('Pausenende erfasst');
@@ -116,9 +229,12 @@ it('offers the permitted break action alongside clock-out and confirms the break
 });
 
 it('retries only the original booking after a lost response, without another identification', async () => {
+  activityState.mockResolvedValueOnce(catalog);
   book.mockRejectedValueOnce(new TypeError('network failed'));
   renderWithProviders(<KioskPinPanel {...props} />);
   enterPin();
+  await openWarehouse();
+  await screen.findByRole('button', { name: 'Verpacken Lager', pressed: true });
   fireEvent.click(
     await screen.findByRole('button', { name: 'Jetzt einstempeln' }),
   );
@@ -126,11 +242,507 @@ it('retries only the original booking after a lost response, without another ide
     name: 'Dieselbe Buchung erneut prüfen',
   });
   expect(screen.queryByText(/Alex E\./)).toBeNull();
+  expect(screen.queryByText('Verpacken')).toBeNull();
   fireEvent.click(retry);
   await screen.findByText('Einstempeln bestätigt');
   expect(identify).toHaveBeenCalledTimes(1);
   expect(book).toHaveBeenCalledTimes(2);
+  expect(book.mock.calls[0][1]).toEqual({
+    grant: 'secret-grant',
+    action: 'clock-in',
+    activityId: 'packing',
+  });
   expect(book.mock.calls[1][1]).toEqual(book.mock.calls[0][1]);
+});
+
+it('opens even a lone project explicitly and preselects only within that project', async () => {
+  activityState.mockResolvedValueOnce(catalog);
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await projectList();
+  expect(screen.queryByRole('button', { name: 'Verpacken Lager' })).toBeNull();
+  await openWarehouse();
+  expect(
+    screen.getByRole('button', { name: 'Verpacken Lager', pressed: true }),
+  ).toBeTruthy();
+  backToProjects();
+  await openWarehouse();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Sortieren Lager', pressed: false }),
+  );
+  expect(
+    screen.getByRole('button', { name: 'Sortieren Lager', pressed: true }),
+  ).toBeDefined();
+  expect(book).not.toHaveBeenCalled();
+  expect(selectActivity).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+  await screen.findByText('Einstempeln bestätigt');
+  expect(book).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    {
+      grant: 'secret-grant',
+      action: 'clock-in',
+      activityId: 'sorting',
+    },
+    expect.any(AbortSignal),
+  );
+  expect(screen.queryByText('Sortieren')).toBeNull();
+});
+
+it('shows assigned projects with service orders as disabled and still allows plain clock-in', async () => {
+  activityState.mockResolvedValueOnce({
+    ...catalog,
+    projects: [
+      ...catalog.projects,
+      {
+        id: 'website',
+        code: 'PRJ-001',
+        name: 'Website Relaunch',
+        unavailableReason: 'SERVICE_ORDERS',
+      },
+    ],
+  } satisfies KioskActivityState);
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+
+  const projects = within(await projectList());
+  const blocked = projects.getByRole<HTMLButtonElement>('button', {
+    name: 'PRJ-001 Website Relaunch',
+    description: 'Service-Aufträge vorhanden',
+  });
+  expect(blocked.disabled).toBe(true);
+  expect(projects.getByText('Service-Aufträge vorhanden')).toBeTruthy();
+  expect(
+    projects.getByRole<HTMLButtonElement>('button', { name: 'LAGER-A Lager' })
+      .disabled,
+  ).toBe(false);
+  fireEvent.click(blocked);
+  expect(screen.queryByRole('button', { name: 'Sortieren Lager' })).toBeNull();
+  expect(selectActivity).not.toHaveBeenCalled();
+  expect(book).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+  await screen.findByText('Einstempeln bestätigt');
+  expect(book).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    { grant: 'secret-grant', action: 'clock-in' },
+    expect.any(AbortSignal),
+  );
+});
+
+it('lists every project by name then code and books the chosen project activity in three taps', async () => {
+  activityState.mockResolvedValueOnce(multiProjectCatalog);
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  const projects = within(await projectList());
+  const projectButtons = projects
+    .getAllByRole('button')
+    .filter((button) => button.textContent !== 'Ohne Tätigkeit');
+  expect(projectButtons).toEqual([
+    projects.getByRole('button', { name: 'LAGER-A Lager' }),
+    projects.getByRole('button', { name: 'LAGER-B Lager' }),
+    projects.getByRole('button', { name: 'ARBEIT Montage' }),
+  ]);
+  expect(screen.queryByRole('button', { name: 'Sortieren Lager' })).toBeNull();
+
+  fireEvent.click(projects.getByRole('button', { name: 'LAGER-B Lager' }));
+  expect(screen.getByText('LAGER-B · Lager')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Verpacken Lager' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Montieren Montage' }),
+  ).toBeNull();
+  const sorting = screen.getByRole('button', {
+    name: 'Sortieren Lager',
+    pressed: false,
+  });
+  fireEvent.click(sorting);
+  expect(book).not.toHaveBeenCalled();
+  expect(selectActivity).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+  await screen.findByText('Einstempeln bestätigt');
+  expect(book).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    { grant: 'secret-grant', action: 'clock-in', activityId: 'sorting-annex' },
+    expect.any(AbortSignal),
+  );
+});
+
+it('limits remembered and unconfirmed choices to the open project and resets them on cancellation', async () => {
+  activityState.mockResolvedValue(multiProjectCatalog);
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+
+  fireEvent.click(
+    within(await projectList()).getByRole('button', { name: 'LAGER-B Lager' }),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Sortieren Lager', pressed: false }),
+  );
+  backToProjects();
+  fireEvent.click(screen.getByRole('button', { name: 'LAGER-A Lager' }));
+  expect(
+    screen.getByRole('button', { name: 'Verpacken Lager', pressed: true }),
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Sortieren Lager', pressed: false }),
+  );
+
+  backToProjects();
+  fireEvent.click(screen.getByRole('button', { name: 'LAGER-B Lager' }));
+  expect(
+    screen.getByRole('button', { name: 'Sortieren Lager', pressed: false }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole('button', { name: 'Tätigkeitswahl übernehmen' }),
+  ).toBeNull();
+  expect(book).not.toHaveBeenCalled();
+  expect(selectActivity).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sortieren Lager' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Vorgang beenden' }));
+  enterPin();
+  await projectList();
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+  await screen.findByText('Einstempeln bestätigt');
+  expect(book).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    { grant: 'secret-grant', action: 'clock-in' },
+    expect.any(AbortSignal),
+  );
+  expect(selectActivity).not.toHaveBeenCalled();
+});
+
+it('keeps the plain clock-out path to one tap before choosing a project', async () => {
+  identifyForClockOut();
+  activityState.mockResolvedValueOnce(multiProjectCatalog);
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await projectList();
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt ausstempeln' }));
+  await screen.findByText('Ausstempeln bestätigt');
+  expect(book).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    { grant: 'clock-out-grant', action: 'clock-out' },
+    expect.any(AbortSignal),
+  );
+  expect(selectActivity).not.toHaveBeenCalled();
+});
+
+it('allows an explicit clock-in without activity instead of the preselection', async () => {
+  activityState.mockResolvedValueOnce(catalog);
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await openWarehouse();
+  const none = await screen.findByRole('button', {
+    name: 'Ohne Tätigkeit',
+    pressed: false,
+  });
+  fireEvent.click(none);
+  expect(
+    screen.getByRole('button', { name: 'Ohne Tätigkeit', pressed: true }),
+  ).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+  await screen.findByText('Einstempeln bestätigt');
+  expect(book).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    {
+      grant: 'secret-grant',
+      action: 'clock-in',
+    },
+    expect.any(AbortSignal),
+  );
+});
+
+it.each([
+  { activities: catalog.activities, label: 'other activities exist' },
+  { activities: [], label: 'no eligible activities exist' },
+])(
+  'leaves no activity selected when the remembered one is ineligible ($label)',
+  async ({ activities }) => {
+    activityState.mockResolvedValueOnce({
+      ...catalog,
+      projects: activities.length ? catalog.projects : [],
+      activities,
+      selectedActivityId: 'no-longer-eligible',
+    });
+    renderWithProviders(<KioskPinPanel {...props} />);
+    enterPin();
+    if (activities.length) await openWarehouse();
+    await screen.findByRole('button', {
+      name: 'Ohne Tätigkeit',
+      pressed: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+    await screen.findByText('Einstempeln bestätigt');
+    expect(book.mock.calls[0][1]).toEqual({
+      grant: 'secret-grant',
+      action: 'clock-in',
+    });
+  },
+);
+
+it('can remember an explicitly chosen activity without clocking in', async () => {
+  activityState.mockResolvedValueOnce(catalog);
+  selectActivity.mockResolvedValueOnce({ outcome: 'remembered' });
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await openWarehouse();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Sortieren Lager' }),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Tätigkeitswahl übernehmen' }),
+  );
+  await screen.findByText('Tätigkeit vorgemerkt');
+  expect(selectActivity).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    {
+      grant: 'secret-grant',
+      activityId: 'sorting',
+    },
+    expect.any(AbortSignal),
+  );
+  expect(book).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Alex E\./)).toBeNull();
+});
+
+it('offers pause start and an activity switch while working, then permits one-tap clock-out', async () => {
+  identifyForClockOut('clock-out-grant', 'pause-start');
+  activityState
+    .mockResolvedValueOnce(catalog)
+    .mockResolvedValueOnce({ ...catalog, selectedActivityId: 'sorting' });
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await openWarehouse();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Sortieren Lager' }),
+  );
+  expect(selectActivity).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Pause beginnen' })).toBeTruthy();
+  const switchButton = screen.getByRole('button', {
+    name: 'Tätigkeit wechseln',
+  });
+  fireEvent.click(switchButton);
+  fireEvent.click(switchButton);
+  await screen.findByText('Tätigkeit gewechselt');
+  expect(selectActivity).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    {
+      grant: 'clock-out-grant',
+      activityId: 'sorting',
+    },
+    expect.any(AbortSignal),
+  );
+  expect(book).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole('button', { name: 'Jetzt ausstempeln' }),
+  ).toBeNull();
+  expect(screen.queryByText('Sortieren')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Vorgang beenden' }));
+  identifyForClockOut('fresh-clock-out-grant');
+  enterPin();
+  await openWarehouse();
+  await screen.findByRole('button', { name: 'Sortieren Lager', pressed: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt ausstempeln' }));
+  await screen.findByText('Ausstempeln bestätigt');
+  expect(book).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    {
+      grant: 'fresh-clock-out-grant',
+      action: 'clock-out',
+    },
+    expect.any(AbortSignal),
+  );
+});
+
+it('can clock out immediately while the catalog is still loading and discards late options', async () => {
+  identifyForClockOut();
+  let finish!: (value: KioskActivityState) => void;
+  activityState.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await screen.findByText('Tätigkeiten werden geladen …');
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt ausstempeln' }));
+  await screen.findByText('Ausstempeln bestätigt');
+  expect(activityState.mock.calls[0][2].aborted).toBe(true);
+  await act(async () => {
+    finish(catalog);
+  });
+  expect(book.mock.calls[0][1]).toEqual({
+    grant: 'clock-out-grant',
+    action: 'clock-out',
+  });
+  expect(screen.queryByText('Verpacken')).toBeNull();
+});
+
+it.each([
+  {
+    action: 'clock-in',
+    label: 'Jetzt einstempeln',
+    message: 'Einstempeln bestätigt',
+  },
+  {
+    action: 'clock-out',
+    label: 'Jetzt ausstempeln',
+    message: 'Ausstempeln bestätigt',
+  },
+])(
+  'keeps ordinary $action available after an optional activity-load failure',
+  async ({ action, label, message }) => {
+    if (action === 'clock-out') identifyForClockOut();
+    activityState.mockRejectedValueOnce(
+      new ApiError(503, 'private catalog failure'),
+    );
+    renderWithProviders(<KioskPinPanel {...props} />);
+    enterPin();
+    await screen.findByText(/Stempeln ist weiterhin möglich/);
+    expect(screen.queryByText('private catalog failure')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    await screen.findByText(message);
+    expect(book.mock.calls[0][1]).not.toHaveProperty('activityId');
+  },
+);
+
+it('refreshes available projects after a rejected activity and requires explicit confirmation', async () => {
+  activityState
+    .mockResolvedValueOnce(multiProjectCatalog)
+    .mockResolvedValueOnce({
+      ...multiProjectCatalog,
+      projects: multiProjectCatalog.projects.map((project) =>
+        project.id === 'warehouse-annex'
+          ? { ...project, unavailableReason: 'NO_ACTIVE_ACTIVITIES' }
+          : project,
+      ),
+      activities: multiProjectCatalog.activities.filter(
+        ({ projectId }) => projectId !== 'warehouse-annex',
+      ),
+      selectedActivityId: 'packing',
+    });
+  book.mockRejectedValueOnce(
+    new ApiError(409, 'stale', 'TERMINAL_ACTIVITY_UNAVAILABLE'),
+  );
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  fireEvent.click(
+    within(await projectList()).getByRole('button', { name: 'LAGER-B Lager' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Sortieren Lager' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+  await screen.findByText(/Die Tätigkeit ist nicht mehr verfügbar/);
+  const projects = within(await projectList());
+  expect(
+    projects.getByRole<HTMLButtonElement>('button', {
+      name: 'LAGER-B Lager',
+      description: 'Keine aktiven Tätigkeiten',
+    }).disabled,
+  ).toBe(true);
+  expect(activityState).toHaveBeenCalledTimes(2);
+  expect(activityState.mock.calls[1][1]).toBe('secret-grant');
+  expect(book).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(projects.getByRole('button', { name: 'ARBEIT Montage' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Montieren Montage' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+  await screen.findByText('Einstempeln bestätigt');
+  expect(book.mock.calls.map(([, payload]) => payload)).toEqual([
+    { grant: 'secret-grant', action: 'clock-in', activityId: 'sorting-annex' },
+    { grant: 'secret-grant', action: 'clock-in', activityId: 'assemble' },
+  ]);
+});
+
+it('keeps direct clock-in available during an activity refresh', async () => {
+  activityState
+    .mockResolvedValueOnce(catalog)
+    .mockImplementationOnce(() => new Promise(() => undefined));
+  book.mockRejectedValueOnce(
+    new ApiError(409, 'stale', 'TERMINAL_ACTIVITY_UNAVAILABLE'),
+  );
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await openWarehouse();
+  await screen.findByRole('button', { name: 'Verpacken Lager', pressed: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+  await screen.findByText('Tätigkeiten werden geladen …');
+  expect(screen.queryByRole('button', { name: 'Verpacken Lager' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+  await screen.findByText('Einstempeln bestätigt');
+  expect(book.mock.calls[1][1]).toEqual({
+    grant: 'secret-grant',
+    action: 'clock-in',
+  });
+  expect(activityState.mock.calls[1][2].aborted).toBe(true);
+});
+
+it('requires a new PIN after the server expires the grant during activity refresh', async () => {
+  activityState
+    .mockResolvedValueOnce(catalog)
+    .mockRejectedValueOnce(
+      new ApiError(409, 'expired', 'TERMINAL_GRANT_EXPIRED'),
+    );
+  book.mockRejectedValueOnce(
+    new ApiError(409, 'stale', 'TERMINAL_ACTIVITY_UNAVAILABLE'),
+  );
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await openWarehouse();
+  await screen.findByRole('button', { name: 'Verpacken Lager', pressed: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt einstempeln' }));
+  await screen.findByRole('button', { name: 'Mit PIN anmelden' });
+  expect(
+    screen.queryByRole('button', { name: 'Jetzt einstempeln' }),
+  ).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Verpacken Lager' })).toBeNull();
+  expect(book).toHaveBeenCalledTimes(1);
+});
+
+it('clears personal state and offers no booking replay when the switch outcome is uncertain', async () => {
+  identifyForClockOut();
+  activityState.mockResolvedValueOnce(catalog);
+  selectActivity.mockRejectedValueOnce(new TypeError('network failed'));
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await openWarehouse();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Sortieren Lager' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Tätigkeit wechseln' }));
+  await screen.findByText(
+    /Die Tätigkeitsänderung konnte nicht bestätigt werden/,
+  );
+  expect(screen.queryByText(/Alex E\./)).toBeNull();
+  expect(screen.queryByText('Sortieren')).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Dieselbe Buchung erneut prüfen' }),
+  ).toBeNull();
+  expect(selectActivity).toHaveBeenCalledTimes(1);
+  expect(book).not.toHaveBeenCalled();
+});
+
+it('discards the catalog from a cancelled grant even after a new sign-in', async () => {
+  let finish!: (value: KioskActivityState) => void;
+  activityState.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await screen.findByText('Tätigkeiten werden geladen …');
+  fireEvent.click(screen.getByRole('button', { name: 'Vorgang beenden' }));
+  enterPin();
+  await screen.findByRole('button', { name: 'Jetzt einstempeln' });
+  await act(async () => {
+    finish(multiProjectCatalog);
+  });
+  expect(activityState.mock.calls[0][2].aborted).toBe(true);
+  expect(screen.queryByRole('group', { name: 'Projekt auswählen' })).toBeNull();
+  expect(screen.queryByText('Verpacken')).toBeNull();
 });
 
 it('does not restore identity or a grant from an identification completed after cancellation', async () => {
@@ -279,6 +891,26 @@ it('treats going offline after dispatch as uncertain and safely retries after re
   await screen.findByText('Einstempeln bestätigt');
   expect(book.mock.calls[1][1]).toEqual(book.mock.calls[0][1]);
   expect(identify).toHaveBeenCalledTimes(1);
+});
+
+it('clears the opened project and unconfirmed activity when the PIN grant expires', async () => {
+  activityState.mockResolvedValue(multiProjectCatalog);
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  fireEvent.click(
+    within(await projectList()).getByRole('button', { name: 'LAGER-B Lager' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Sortieren Lager' }));
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(Date.now() + 30_500));
+
+  await screen.findByRole('button', { name: 'Mit PIN anmelden' });
+  expect(screen.queryByRole('button', { name: 'Sortieren Lager' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Jetzt einstempeln' }),
+  ).toBeNull();
+  expect(book).not.toHaveBeenCalled();
+  expect(selectActivity).not.toHaveBeenCalled();
 });
 
 it('forgets entered credentials after inactivity and never authenticates offline', async () => {

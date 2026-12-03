@@ -366,6 +366,8 @@ export interface TimeEntryDto {
   serviceOrderNo: string | null;
   serviceOrderTitle: string | null;
   activity: string | null;
+  activityId: string | null;
+  catalogActivityName: string | null;
   summary: TimeSummaryDto | null;
   terminalCapture?: TerminalCaptureDto;
 }
@@ -447,7 +449,11 @@ export interface UpdateTimeEntryPayload {
   projectId?: string | null;
   serviceOrderId?: string | null;
   activity?: string | null;
+  activityId?: string | null;
 }
+
+export type TimeEntryActivityOptionDto =
+  components['schemas']['TimeEntryActivityOptionDto'];
 
 export interface SplitTimeEntryPayload {
   at: string;
@@ -495,6 +501,9 @@ export interface ServiceOrderDto {
   bookedMinutes: number;
 }
 
+export type ActivityDto = components['schemas']['ActivityDto'];
+export type UpsertActivityPayload = components['schemas']['UpsertActivityDto'];
+
 export interface ProjectDto {
   id: string;
   code: string;
@@ -504,6 +513,7 @@ export interface ProjectDto {
   planHours: number | null;
   bookedMinutes: number;
   serviceOrders: ServiceOrderDto[];
+  activityCount: number;
   assignedEmployeeCount: number;
   updatedAt: string;
 }
@@ -863,6 +873,7 @@ export interface TerminalDto {
   radiusMeters: number | null;
   maxAccuracyMeters: number | null;
   isActive: boolean;
+  activitySelectionEnabled: boolean;
   isPaired: boolean;
   deviceCount: number;
   activatedAt: string | null;
@@ -891,6 +902,7 @@ export interface UpsertTerminalPayload {
   radiusMeters: number | null;
   maxAccuracyMeters: number | null;
   isActive: boolean;
+  activitySelectionEnabled?: boolean;
 }
 
 export interface TerminalPairingDto {
@@ -1311,6 +1323,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  timeEntryActivityOptions: (id: string, projectId: string) =>
+    request<TimeEntryActivityOptionDto[]>(
+      `/api/timeentries/${id}/activity-options?${new URLSearchParams({ projectId })}`,
+    ),
   updateTimeEntry: (id: string, payload: UpdateTimeEntryPayload) =>
     request<TimeEntryDto>(`/api/timeentries/${id}`, {
       method: 'PATCH',
@@ -1378,6 +1394,26 @@ export const api = {
     }),
   deleteProject: (id: string) =>
     request<void>(`/api/projects/${id}`, { method: 'DELETE' }),
+  projectActivities: (projectId: string) =>
+    request<ActivityDto[]>(`/api/projects/${projectId}/activities`),
+  createActivity: (projectId: string, payload: UpsertActivityPayload) =>
+    request<ActivityDto>(`/api/projects/${projectId}/activities`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateActivity: (
+    projectId: string,
+    activityId: string,
+    payload: UpsertActivityPayload,
+  ) =>
+    request<ActivityDto>(
+      `/api/projects/${projectId}/activities/${activityId}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+    ),
+  deleteActivity: (projectId: string, activityId: string) =>
+    request<void>(`/api/projects/${projectId}/activities/${activityId}`, {
+      method: 'DELETE',
+    }),
   createServiceOrder: (projectId: string, payload: UpsertServiceOrderPayload) =>
     request<ServiceOrderDto>(`/api/projects/${projectId}/service-orders`, {
       method: 'POST',
@@ -1671,7 +1707,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  updateTerminal: (id: string, payload: UpsertTerminalPayload) =>
+  updateTerminal: (id: string, payload: Partial<UpsertTerminalPayload>) =>
     request<TerminalDto>(`/api/terminals/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),

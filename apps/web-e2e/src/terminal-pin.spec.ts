@@ -1,16 +1,37 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import {
   test as base,
   expect,
   type APIRequestContext,
+  type Locator,
   type Page,
 } from '@playwright/test';
 
+type TimeEntry = {
+  id: string;
+  clockIn: string;
+  clockOut: string | null;
+  captureGroupId: string | null;
+  activityId: string | null;
+};
+
+type SyntheticProject = {
+  id: string;
+  code: string;
+  name: string;
+  activities: { id: string; name: string }[];
+};
+
 type TerminalFixture = {
   employeeId: string;
+  employeeName: string;
+  terminalId: string;
   personalNo: string;
   pin: string;
   pairingCode: string;
+  listEntries: () => Promise<TimeEntry[]>;
+  projects: SyntheticProject[];
 };
 
 function assertLocalTestTarget(baseURL: string | undefined) {
@@ -30,8 +51,12 @@ function assertLocalTestTarget(baseURL: string | undefined) {
 }
 
 /** Real API + isolated synthetic records. Never target a production installation. */
-const test = base.extend<{ terminal: TerminalFixture }>({
-  terminal: async ({ request, baseURL }, use) => {
+const test = base.extend<{
+  catalogMode: 'disabled' | 'single' | 'multiple' | 'with-service-orders';
+  terminal: TerminalFixture;
+}>({
+  catalogMode: ['disabled', { option: true }],
+  terminal: async ({ request, baseURL, catalogMode }, use) => {
     // Check before the first request: these tests create and revoke HR records.
     assertLocalTestTarget(baseURL);
     const login = await request.post('/api/auth/login', {
@@ -45,15 +70,17 @@ const test = base.extend<{ terminal: TerminalFixture }>({
     const headers = { Authorization: `Bearer ${accessToken}` };
     const suffix = randomUUID().slice(0, 12);
     const personalNo = `00-pin-${suffix}`;
+    const lastName = `Terminal-${suffix}`;
     let employeeId: string | undefined;
     let terminalId: string | undefined;
+    const projects: SyntheticProject[] = [];
     try {
       const employee = await request.post('/api/employees', {
         headers,
         data: {
           personalNo,
           firstName: 'Synthetic',
-          lastName: 'Terminal',
+          lastName,
           email: `pin-${suffix}@example.test`,
           password: 'synthetic-test-password',
           role: 'Employee',
@@ -84,10 +111,12 @@ const test = base.extend<{ terminal: TerminalFixture }>({
           maxAccuracyMeters: null,
           isActive: true,
           allowedAuthMethods: ['PIN'],
+          activitySelectionEnabled: catalogMode !== 'disabled',
         },
       });
       expect(created.ok()).toBe(true);
-      terminalId = (await created.json()).id;
+      const terminalRecord = (await created.json()) as { id: string };
+      terminalId = terminalRecord.id;
       const reset = await request.post(
         `/api/employees/${employeeId}/terminal-credentials/pin/reset`,
         { headers, data: {} },
@@ -100,14 +129,96 @@ const test = base.extend<{ terminal: TerminalFixture }>({
       );
       expect(pairing.ok()).toBe(true);
       const { pairingCode } = await pairing.json();
+      const createProject = async (code: string, activityNames: string[]) => {
+        const name = `E2E project ${suffix}`;
+        const createdProject = await request.post('/api/projects', {
+          headers,
+          data: { code, name },
+        });
+        expect(createdProject.ok()).toBe(true);
+        const { id } = (await createdProject.json()) as { id: string };
+        const project: SyntheticProject = { id, code, name, activities: [] };
+        projects.push(project);
+        for (const activityName of activityNames) {
+          const response = await request.post(
+            `/api/projects/${id}/activities`,
+            {
+              headers,
+              data: { name: activityName },
+            },
+          );
+          expect(response.ok()).toBe(true);
+          const activity = (await response.json()) as { id: string };
+          project.activities.push({ id: activity.id, name: activityName });
+        }
+        return project;
+      };
+      const assignProject = async (project: SyntheticProject) => {
+        const assignment = await request.put(
+          `/api/projects/${project.id}/assignments/${employeeId}`,
+          { headers },
+        );
+        expect(assignment.status()).toBe(204);
+      };
+      if (catalogMode === 'single') {
+        const project = await createProject(`PIN-${suffix}`, [
+          'Synthetic picking',
+          'Synthetic sorting',
+        ]);
+        await assignProject(project);
+      } else if (catalogMode !== 'disabled') {
+        const first = await createProject(
+          `PIN-A-${suffix}`,
+          catalogMode === 'with-service-orders' ? [] : ['Synthetic picking'],
+        );
+        const second = await createProject(`PIN-B-${suffix}`, [
+          'Synthetic sorting',
+        ]);
+        if (catalogMode === 'with-service-orders') {
+          for (const orderNo of ['ORDER-A', 'ORDER-B']) {
+            const order = await request.post(
+              `/api/projects/${first.id}/service-orders`,
+              {
+                headers,
+                data: {
+                  orderNo,
+                  title: `Synthetic service order ${orderNo}`,
+                  isActive: true,
+                },
+              },
+            );
+            expect(order.status()).toBe(201);
+          }
+          await assignProject(first);
+          await assignProject(second);
+        }
+      }
       await use({
         employeeId: employeeRecord.id,
+        employeeName: `Synthetic ${lastName}`,
+        terminalId: terminalRecord.id,
         personalNo,
         pin,
         pairingCode,
+        projects,
+        listEntries: async () => {
+          const response = await request.get('/api/timeentries', {
+            headers,
+            params: { employeeId: employeeRecord.id },
+          });
+          expect(response.ok()).toBe(true);
+          return (await response.json()) as TimeEntry[];
+        },
       });
     } finally {
       await cleanup(request, headers, terminalId, employeeId);
+      for (const { id, code, name } of projects) {
+        // Booked history is deliberately not deleted. This test target is disposable.
+        await request.put(`/api/projects/${id}`, {
+          headers,
+          data: { code, name, isActive: false },
+        });
+      }
     }
   },
 });
@@ -145,6 +256,72 @@ async function identify(
     .fill(terminal.personalNo);
   await page.getByLabel('Terminal-PIN', { exact: true }).fill(pin);
   await page.getByRole('button', { name: 'Anmeldung prüfen' }).click();
+}
+
+function projectButton(page: Page, project: SyntheticProject) {
+  return page
+    .getByRole('group', { name: 'Projekt auswählen' })
+    .getByRole('button', {
+      name: `${project.code} ${project.name}`,
+      exact: true,
+    });
+}
+
+function projectCard(page: Page, project: SyntheticProject) {
+  return page
+    .getByRole('button', { name: `Tätigkeiten – ${project.code}`, exact: true })
+    .locator('../..');
+}
+
+async function openActivityCatalog(page: Page, project: SyntheticProject) {
+  const name = `Tätigkeiten – ${project.code}`;
+  await page.getByRole('button', { name, exact: true }).click();
+  return page.getByRole('dialog', { name, exact: true });
+}
+
+async function book(
+  page: Page,
+  button: Locator,
+  action: 'clock-in' | 'clock-out',
+) {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/terminals/kiosk/book' &&
+        response.request().method() === 'POST',
+    ),
+    button.click(),
+  ]);
+  expect(response.status()).toBe(201);
+  const receipt = (await response.json()) as {
+    action: string;
+    bookedAt: string;
+  };
+  expect(receipt.action).toBe(action);
+  await expect(
+    page.getByText(
+      action === 'clock-in' ? 'Einstempeln bestätigt' : 'Ausstempeln bestätigt',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  return receipt.bookedAt;
+}
+
+function required<T>(value: T | undefined, description: string): T {
+  if (value === undefined) throw new Error(`Missing ${description}`);
+  return value;
+}
+
+async function signInAsHr(page: Page) {
+  await page.goto('/');
+  await page
+    .getByLabel('E-Mail', { exact: true })
+    .fill(process.env.SMOKE_EMAIL ?? 'hannah.roth@openclockwork.test');
+  await page
+    .getByLabel('Passwort', { exact: true })
+    .fill(process.env.SMOKE_PASSWORD ?? 'openclockwork');
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 }
 
 test('Terminal PIN: paired PIN-only terminal explicitly clocks in and out without an employee session', async ({
@@ -187,6 +364,401 @@ test('Terminal PIN: paired PIN-only terminal explicitly clocks in and out withou
   await expect(page.getByLabel('Terminal-PIN', { exact: true })).toHaveCount(0);
 });
 
+test.describe('Terminal PIN with the activity picker enabled', () => {
+  test.use({ catalogMode: 'single' });
+
+  test('switches activity within one attendance and still clocks out with one tap', async ({
+    page,
+    terminal,
+  }) => {
+    const project = required(terminal.projects[0], 'synthetic project');
+    const [firstActivity, secondActivity] = project.activities;
+    const picking = page.getByRole('button', { name: /^Synthetic picking/ });
+    const sorting = page.getByRole('button', { name: /^Synthetic sorting/ });
+    const clockIn = page.getByRole('button', { name: 'Jetzt einstempeln' });
+    const clockOut = page.getByRole('button', { name: 'Jetzt ausstempeln' });
+    const finish = page.getByRole('button', { name: 'Vorgang beenden' });
+
+    await pair(page, terminal);
+    await identify(page, terminal);
+    await expect(projectButton(page, project)).toBeVisible();
+    await expect(picking).toHaveCount(0);
+    await projectButton(page, project).click();
+    await picking.click();
+    await expect(picking).toHaveAttribute('aria-pressed', 'true');
+    const arrival = await book(page, clockIn, 'clock-in');
+    const opened = await terminal.listEntries();
+    expect(opened).toEqual([
+      expect.objectContaining({
+        clockIn: arrival,
+        clockOut: null,
+        activityId: firstActivity.id,
+        projectId: project.id,
+        terminalId: terminal.terminalId,
+      }),
+    ]);
+
+    await finish.click();
+    await identify(page, terminal);
+    await projectButton(page, project).click();
+    await expect(picking).toHaveAttribute('aria-pressed', 'true');
+    await sorting.click();
+    await page.getByRole('button', { name: 'Tätigkeit wechseln' }).click();
+    await expect(
+      page.getByText('Tätigkeit gewechselt', { exact: true }),
+    ).toBeVisible();
+
+    const switched = await terminal.listEntries();
+    expect(switched).toHaveLength(2);
+    const first = required(
+      switched.find((entry) => entry.activityId === firstActivity.id),
+      'original activity segment',
+    );
+    const second = required(
+      switched.find((entry) => entry.activityId === secondActivity.id),
+      'new activity segment',
+    );
+    expect(first).toMatchObject({
+      id: opened[0].id,
+      clockIn: arrival,
+      clockOut: expect.any(String),
+      captureGroupId: expect.any(String),
+      clockOutTerminalId: null,
+    });
+    expect(second).toMatchObject({
+      clockIn: first.clockOut,
+      clockOut: null,
+      captureGroupId: first.captureGroupId,
+      projectId: project.id,
+    });
+    expect(Date.parse(second.clockIn)).toBeGreaterThan(Date.parse(arrival));
+
+    await finish.click();
+    await identify(page, terminal);
+    // No interaction with the optional picker is needed before or after clock-out.
+    const departure = await book(page, clockOut, 'clock-out');
+    await expect(
+      page.getByRole('button', { name: 'Tätigkeit wechseln' }),
+    ).toHaveCount(0);
+    expect(Date.parse(departure)).toBeGreaterThan(Date.parse(second.clockIn));
+    const closed = await terminal.listEntries();
+    expect(closed).toHaveLength(2);
+    expect(closed).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: first.id,
+          activityId: firstActivity.id,
+          clockIn: arrival,
+          clockOut: first.clockOut,
+          captureGroupId: first.captureGroupId,
+          clockOutTerminalId: null,
+        }),
+        expect.objectContaining({
+          id: second.id,
+          activityId: secondActivity.id,
+          projectId: project.id,
+          clockIn: first.clockOut,
+          clockOut: departure,
+          captureGroupId: first.captureGroupId,
+          clockOutTerminalId: terminal.terminalId,
+        }),
+      ]),
+    );
+  });
+
+  test('clocks in and out normally when no activity is selected', async ({
+    page,
+    terminal,
+  }) => {
+    await pair(page, terminal);
+    await identify(page, terminal);
+    await expect(
+      projectButton(page, required(terminal.projects[0], 'synthetic project')),
+    ).toBeVisible();
+    const arrival = await book(
+      page,
+      page.getByRole('button', { name: 'Jetzt einstempeln' }),
+      'clock-in',
+    );
+    await page.getByRole('button', { name: 'Vorgang beenden' }).click();
+    await identify(page, terminal);
+    const departure = await book(
+      page,
+      page.getByRole('button', { name: 'Jetzt ausstempeln' }),
+      'clock-out',
+    );
+    expect(await terminal.listEntries()).toEqual([
+      expect.objectContaining({
+        clockIn: arrival,
+        clockOut: departure,
+        source: 'Terminal',
+        terminalId: terminal.terminalId,
+        clockOutTerminalId: terminal.terminalId,
+        projectId: null,
+        activityId: null,
+        captureGroupId: null,
+      }),
+    ]);
+  });
+});
+
+test.describe('Terminal PIN with multiple projects', () => {
+  test.use({ catalogMode: 'multiple' });
+
+  test('keeps both matrix assignments, switches projects without a gap and exports each activity', async ({
+    baseURL,
+    browser,
+    page,
+    terminal,
+  }) => {
+    const [first, second] = terminal.projects;
+    const [firstActivity] = first.activities;
+    const [secondActivity] = second.activities;
+    const admin = await browser.newPage({ baseURL, locale: 'de-DE' });
+    try {
+      await signInAsHr(admin);
+      await admin.goto('/admin/projects');
+      const assignment = (project: SyntheticProject) =>
+        admin.getByRole('checkbox', {
+          name: `${terminal.employeeName} – ${project.code}`,
+          exact: true,
+        });
+      for (const project of terminal.projects) {
+        const checkbox = assignment(project);
+        await expect(checkbox).not.toBeChecked();
+        const [response] = await Promise.all([
+          admin.waitForResponse(
+            (response) =>
+              response.request().method() === 'PUT' &&
+              new URL(response.url()).pathname ===
+                `/api/projects/${project.id}/assignments/${terminal.employeeId}`,
+          ),
+          checkbox.click(),
+        ]);
+        expect(response.status()).toBe(204);
+      }
+      await admin.reload();
+      for (const project of terminal.projects)
+        await expect(assignment(project)).toBeChecked();
+
+      const picking = page.getByRole('button', { name: /^Synthetic picking/ });
+      const sorting = page.getByRole('button', { name: /^Synthetic sorting/ });
+      const finish = page.getByRole('button', { name: 'Vorgang beenden' });
+
+      await pair(page, terminal);
+      await identify(page, terminal);
+      await expect(projectButton(page, first)).toBeVisible();
+      await expect(projectButton(page, second)).toBeVisible();
+      await expect(picking).toHaveCount(0);
+      await expect(sorting).toHaveCount(0);
+      await projectButton(page, first).click();
+      await expect(sorting).toHaveCount(0);
+      await picking.click();
+      expect(await terminal.listEntries()).toEqual([]);
+      const arrival = await book(
+        page,
+        page.getByRole('button', { name: 'Jetzt einstempeln' }),
+        'clock-in',
+      );
+      expect(await terminal.listEntries()).toEqual([
+        expect.objectContaining({
+          activityId: firstActivity.id,
+          projectId: first.id,
+          clockIn: arrival,
+          clockOut: null,
+        }),
+      ]);
+
+      await finish.click();
+      await identify(page, terminal);
+      await expect(projectButton(page, first)).toBeVisible();
+      await projectButton(page, second).click();
+      await expect(picking).toHaveCount(0);
+      await sorting.click();
+      await page.getByRole('button', { name: 'Tätigkeit wechseln' }).click();
+      await expect(
+        page.getByText('Tätigkeit gewechselt', { exact: true }),
+      ).toBeVisible();
+
+      await finish.click();
+      await identify(page, terminal);
+      const departure = await book(
+        page,
+        page.getByRole('button', { name: 'Jetzt ausstempeln' }),
+        'clock-out',
+      );
+      const segments = await terminal.listEntries();
+      expect(segments).toHaveLength(2);
+      const firstSegment = required(
+        segments.find((segment) => segment.activityId === firstActivity.id),
+        'first project segment',
+      );
+      expect(firstSegment).toMatchObject({
+        projectId: first.id,
+        captureGroupId: expect.any(String),
+        clockIn: arrival,
+        clockOut: expect.any(String),
+      });
+      expect(segments).toContainEqual(
+        expect.objectContaining({
+          projectId: second.id,
+          activityId: secondActivity.id,
+          captureGroupId: firstSegment.captureGroupId,
+          clockIn: firstSegment.clockOut,
+          clockOut: departure,
+        }),
+      );
+
+      for (const project of terminal.projects) {
+        const [activity] = project.activities;
+        await projectCard(admin, project)
+          .getByRole('button', { name: 'Auswertung', exact: true })
+          .click();
+        const report = admin.getByRole('dialog', {
+          name: `Auswertung ${project.code} · ${project.name}`,
+          exact: true,
+        });
+        await expect(
+          report.getByRole('columnheader', { name: 'Tätigkeit' }),
+        ).toBeVisible();
+        await expect(
+          report.getByRole('cell', { name: activity.name, exact: true }),
+        ).toBeVisible();
+        await expect(report.getByRole('row')).toHaveCount(3);
+
+        const [download] = await Promise.all([
+          admin.waitForEvent('download'),
+          report.getByRole('button', { name: 'CSV herunterladen' }).click(),
+        ]);
+        expect(download.suggestedFilename()).toBe(
+          `${project.code.toLowerCase()}-report.csv`,
+        );
+        const lines = (await readFile(await download.path(), 'utf8')).split(
+          '\r\n',
+        );
+        expect(lines).toHaveLength(3);
+        expect(lines[0]).toMatch(/;Tätigkeit$/);
+        expect(lines[1].split(';').at(-1)).toBe(activity.name);
+        expect(lines[2]).toMatch(/^Gesamt;/);
+        await report
+          .getByRole('button', { name: 'Schließen', exact: true })
+          .click();
+      }
+    } finally {
+      await admin.close();
+    }
+  });
+});
+
+test.describe('Terminal PIN with service orders on an assigned project', () => {
+  test.use({ catalogMode: 'with-service-orders' });
+
+  test('shows both assigned projects before activities and explains which one is blocked', async ({
+    page,
+    terminal,
+  }) => {
+    const [blocked, available] = terminal.projects;
+    const [eligibleActivity] = available.activities;
+    const blockedProject = projectButton(page, blocked);
+    const availableProject = projectButton(page, available);
+    const activity = page.getByRole('button', { name: /^Synthetic sorting/ });
+
+    await pair(page, terminal);
+    await identify(page, terminal);
+    await expect(blockedProject).toBeVisible();
+    await expect(blockedProject).toBeDisabled();
+    await expect(blockedProject).toHaveAccessibleDescription(
+      'Service-Aufträge vorhanden',
+    );
+    await expect(availableProject).toBeVisible();
+    await expect(availableProject).toBeEnabled();
+    await expect(activity).toHaveCount(0);
+
+    await availableProject.click();
+    await activity.click();
+    const arrival = await book(
+      page,
+      page.getByRole('button', { name: 'Jetzt einstempeln' }),
+      'clock-in',
+    );
+    await page.getByRole('button', { name: 'Vorgang beenden' }).click();
+    await identify(page, terminal);
+    const departure = await book(
+      page,
+      page.getByRole('button', { name: 'Jetzt ausstempeln' }),
+      'clock-out',
+    );
+    expect(await terminal.listEntries()).toEqual([
+      expect.objectContaining({
+        projectId: available.id,
+        activityId: eligibleActivity.id,
+        clockIn: arrival,
+        clockOut: departure,
+      }),
+    ]);
+  });
+
+  test('HR sees the mutual exclusion of service orders and activity catalogs in Projects', async ({
+    page,
+    terminal,
+  }) => {
+    const [orderProject, activityProject] = terminal.projects;
+    await signInAsHr(page);
+    await page.goto('/admin/projects');
+
+    const expectActivityCreationBlocked = async () => {
+      const catalog = await openActivityCatalog(page, orderProject);
+      await expect(
+        catalog.getByText(
+          'Neue Tätigkeiten sind erst möglich, wenn alle Service-Aufträge gelöscht sind.',
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await expect(
+        catalog.getByLabel('Name der Tätigkeit', { exact: true }),
+      ).toBeDisabled();
+      await expect(
+        catalog.getByRole('button', {
+          name: 'Tätigkeit hinzufügen',
+          exact: true,
+        }),
+      ).toBeDisabled();
+      await catalog
+        .getByRole('button', { name: 'Schließen', exact: true })
+        .click();
+    };
+
+    await expectActivityCreationBlocked();
+    const orderCard = projectCard(page, orderProject);
+    for (const orderNo of ['ORDER-A', 'ORDER-B']) {
+      const row = orderCard
+        .getByRole('listitem')
+        .filter({ hasText: `Synthetic service order ${orderNo}` });
+      await row
+        .getByRole('button', { name: 'Deaktivieren', exact: true })
+        .click();
+      await expect(
+        row.getByRole('button', { name: 'Aktivieren', exact: true }),
+      ).toBeVisible();
+    }
+    await expectActivityCreationBlocked();
+
+    const activityCard = projectCard(page, activityProject);
+    await expect(
+      activityCard.getByText(
+        'Neue Service-Aufträge sind erst möglich, wenn alle Tätigkeiten gelöscht sind.',
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(
+      activityCard.getByLabel('Auftragsnr.', { exact: true }),
+    ).toBeDisabled();
+    await expect(
+      activityCard.getByRole('button', { name: 'Hinzufügen', exact: true }),
+    ).toBeDisabled();
+  });
+});
+
 test('Terminal PIN: incorrect PIN preserves pairing and cancellation does not clock in', async ({
   page,
   terminal,
@@ -225,15 +797,7 @@ test('Terminal PIN: HR can inspect PIN status and the real audit log without red
   page,
   terminal,
 }) => {
-  await page.goto('/');
-  await page
-    .getByLabel('E-Mail')
-    .fill(process.env.SMOKE_EMAIL ?? 'hannah.roth@openclockwork.test');
-  await page
-    .getByLabel('Passwort')
-    .fill(process.env.SMOKE_PASSWORD ?? 'openclockwork');
-  await page.getByRole('button', { name: 'Anmelden' }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await signInAsHr(page);
   await page.goto('/admin/employees');
   const row = page.getByRole('row').filter({ hasText: terminal.personalNo });
   await row.getByRole('button', { name: 'Terminal-PIN verwalten' }).click();
@@ -244,14 +808,31 @@ test('Terminal PIN: HR can inspect PIN status and the real audit log without red
 
   await page.goto('/admin/settings/terminals');
   await page.getByRole('button', { name: 'Protokoll laden' }).click();
-  await page.getByLabel('Methode', { exact: true }).selectOption('PIN');
-  await expect(
-    page
-      .getByRole('row')
-      .filter({ hasText: terminal.employeeId })
-      .filter({
-        has: page.locator('[title="PinReset"]'),
-      }),
-  ).toBeVisible();
+  const waitForPinAudit = () =>
+    page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === '/api/terminals/audit-events' &&
+        url.searchParams.get('method') === 'PIN' &&
+        response.ok()
+      );
+    });
+  await Promise.all([
+    waitForPinAudit(),
+    page.getByLabel('Methode', { exact: true }).selectOption('PIN'),
+  ]);
+  const auditRow = page
+    .getByRole('row')
+    .filter({ hasText: terminal.employeeId })
+    .filter({ has: page.locator('[title="PinReset"]') });
+  const next = page.getByRole('button', { name: 'Nächste Seite', exact: true });
+  const reload = page.getByRole('button', { name: 'Protokoll laden' });
+  // Parallel booking scenarios can add more events than fit on the first page.
+  for (let scanned = 0; scanned < 8; scanned += 1) {
+    await expect(reload).toBeEnabled();
+    if ((await auditRow.isVisible()) || !(await next.isEnabled())) break;
+    await Promise.all([waitForPinAudit(), next.click()]);
+  }
+  await expect(auditRow).toBeVisible();
   await expect(page.locator('output')).toHaveCount(0);
 });

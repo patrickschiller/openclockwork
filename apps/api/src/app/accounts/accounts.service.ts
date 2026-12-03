@@ -10,9 +10,9 @@ import type { HolidayProvider } from 'shared';
 import { EmployeesService } from '../employees/employees.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
+import { loadCaptureSummaries } from '../time-entries/capture-summary';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { VacationBalanceService } from './vacation-balance.service';
-import { loadCaptureSummaries } from '../time-entries/capture-summary';
 import type { AccountDto } from './accounts.dto';
 
 @Injectable()
@@ -33,43 +33,47 @@ export class AccountsService {
     const yearStart = new Date(Date.UTC(year, 0, 1));
 
     // Sum net minutes from completed time entries YTD.
-    const entries = await this.prisma.timeEntry.findMany({
-      where: {
-        employeeId,
-        clockIn: { gte: yearStart },
-        clockOut: { not: null },
+    const netMinutesYtd = await this.prisma.$transaction(
+      async (tx) => {
+        const entries = await tx.timeEntry.findMany({
+          where: {
+            employeeId,
+            clockIn: { gte: yearStart },
+            clockOut: { not: null },
+          },
+          select: {
+            id: true,
+            employeeId: true,
+            clockIn: true,
+            clockOut: true,
+            breakRules: true,
+            terminalCapture: true,
+            captureGroupId: true,
+            status: true,
+            voidedAt: true,
+          },
+        });
+        const grouped = await loadCaptureSummaries(
+          tx,
+          entries.filter(
+            (entry) => entry.captureGroupId || entry.terminalCapture,
+          ),
+        );
+        return entries.reduce((minutes, entry) => {
+          if (!entry.clockOut) return minutes;
+          if (entry.captureGroupId || entry.terminalCapture)
+            return minutes + (grouped.get(entry.id)?.netMinutes ?? 0);
+          const gross = Math.floor(
+            (entry.clockOut.getTime() - entry.clockIn.getTime()) / 60_000,
+          );
+          return (
+            minutes +
+            calculateNetMinutes(gross, parseBreakRules(entry.breakRules))
+          );
+        }, 0);
       },
-      select: {
-        id: true,
-        employeeId: true,
-        clockIn: true,
-        clockOut: true,
-        breakRules: true,
-        terminalCapture: true,
-        captureGroupId: true,
-        status: true,
-        voidedAt: true,
-      },
-    });
-    const terminalSummaries = await loadCaptureSummaries(
-      this.prisma,
-      entries.filter((entry) => entry.terminalCapture),
+      { isolationLevel: 'RepeatableRead' },
     );
-    let netMinutesYtd = 0;
-    for (const e of entries) {
-      if (!e.clockOut) continue;
-      if (e.terminalCapture) {
-        netMinutesYtd += terminalSummaries.get(e.id)?.netMinutes ?? 0;
-        continue;
-      }
-      const gross = Math.floor(
-        (e.clockOut.getTime() - e.clockIn.getTime()) / 60_000,
-      );
-      netMinutesYtd += calculateNetMinutes(
-        gross,
-        parseBreakRules(e.breakRules),
-      );
-    }
 
     // Soll-Befreiung: Vacation (approved) + Sickness + Training count as
     // excused working days — their absence on a workday is not a deficit.

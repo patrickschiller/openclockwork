@@ -153,6 +153,112 @@ describe('Tablet terminals', () => {
     expect(await ctx.prisma.terminalSupportPrompt.count()).toBe(1);
   });
 
+  it('defaults activity selection off and persists each terminal setting', async () => {
+    const { hrToken } = await actors();
+    const authorization = `Bearer ${hrToken}`;
+    const created = await createTerminal(hrToken);
+    const id = created.body.id as string;
+    expect(created.body.activitySelectionEnabled).toBe(false);
+    const paired = await pairTerminal(hrToken, id);
+
+    const optedIn = await ctx.http
+      .post('/api/terminals')
+      .set('Authorization', authorization)
+      .send({
+        ...TERMINAL_INPUT,
+        name: 'Nebeneingang',
+        activitySelectionEnabled: true,
+      })
+      .expect(201);
+    expect(optedIn.body.activitySelectionEnabled).toBe(true);
+
+    const enabled = await ctx.http
+      .put(`/api/terminals/${id}`)
+      .set('Authorization', authorization)
+      .send({ activitySelectionEnabled: true })
+      .expect(200);
+    expect(enabled.body).toMatchObject({
+      activitySelectionEnabled: true,
+      authConfigVersion: created.body.authConfigVersion,
+      isPaired: true,
+    });
+    await kiosk(paired.body.deviceToken);
+
+    const renamed = await ctx.http
+      .put(`/api/terminals/${id}`)
+      .set('Authorization', authorization)
+      .send({ name: 'Neuer Haupteingang' })
+      .expect(200);
+    expect(renamed.body.activitySelectionEnabled).toBe(true);
+    const reread = await ctx.http
+      .get(`/api/terminals/${id}`)
+      .set('Authorization', authorization)
+      .expect(200);
+    expect(reread.body.activitySelectionEnabled).toBe(true);
+
+    const disabled = await ctx.http
+      .put(`/api/terminals/${id}`)
+      .set('Authorization', authorization)
+      .send({ activitySelectionEnabled: false })
+      .expect(200);
+    expect(disabled.body).toMatchObject({
+      activitySelectionEnabled: false,
+      authConfigVersion: created.body.authConfigVersion,
+      isPaired: true,
+    });
+    const listed = await ctx.http
+      .get('/api/terminals')
+      .set('Authorization', authorization)
+      .expect(200);
+    expect(listed.body).toHaveLength(2);
+    expect(listed.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id, activitySelectionEnabled: false }),
+        expect.objectContaining({
+          id: optedIn.body.id,
+          activitySelectionEnabled: true,
+        }),
+      ]),
+    );
+  });
+
+  it('requires a boolean when setting activity selection on create or update', async () => {
+    const { hrToken } = await actors();
+    const authorization = `Bearer ${hrToken}`;
+    const created = await createTerminal(hrToken);
+
+    for (const activitySelectionEnabled of ['false', null]) {
+      await ctx.http
+        .post('/api/terminals')
+        .set('Authorization', authorization)
+        .send({ ...TERMINAL_INPUT, activitySelectionEnabled })
+        .expect(400);
+      await ctx.http
+        .put(`/api/terminals/${created.body.id}`)
+        .set('Authorization', authorization)
+        .send({ activitySelectionEnabled })
+        .expect(400);
+    }
+  });
+
+  it('does not expose activity selection settings to managers or employees', async () => {
+    const { hrToken, managerToken, firstToken } = await actors();
+    const created = await createTerminal(hrToken);
+    const terminalPath = `/api/terminals/${created.body.id}`;
+
+    for (const token of [managerToken, firstToken]) {
+      await ctx.http
+        .get(terminalPath)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+      await ctx.http
+        .put(terminalPath)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ activitySelectionEnabled: true })
+        .expect(403);
+    }
+  });
+
   it('restricts administration to HRAdmin and records the opt-in prompt once', async () => {
     const { hrToken, managerToken } = await actors();
     await ctx.http

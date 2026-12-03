@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
 import { calculateCaptureSummaries } from '../time-entries/capture-summary';
 import {
+  TIME_ENTRY_ALLOCATION_INCLUDE,
   toTimeEntryDto,
   type TimeEntryDto,
 } from '../time-entries/time-entries.dto';
@@ -60,10 +61,7 @@ export class TimeAdjustmentsService {
         status: { in: ['Pending', 'Approved'] },
         OR: [{ approvalMode: null }, { approvalMode: { not: 'Solo' } }],
       },
-      include: {
-        project: { select: { code: true, name: true } },
-        serviceOrder: { select: { orderNo: true, title: true } },
-      },
+      include: TIME_ENTRY_ALLOCATION_INCLUDE,
       orderBy: [{ clockIn: 'desc' }, { id: 'asc' }],
     });
     const summaries = calculateCaptureSummaries(rows);

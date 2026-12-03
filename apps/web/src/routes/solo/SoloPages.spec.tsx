@@ -683,6 +683,36 @@ describe('Solo work flows', () => {
     await waitFor(() => expect(remove).toHaveBeenCalledWith('customer-1'));
   });
 
+  it('keeps new service orders disabled when a Solo project already has an activity', async () => {
+    vi.mocked(soloApi.projects).mockResolvedValue([
+      {
+        id: 'project-1',
+        code: 'PROJ',
+        name: 'Example project',
+        description: null,
+        isActive: true,
+        planHours: null,
+        customerId: null,
+        customerName: null,
+        defaultBillable: false,
+        bookedMinutes: 0,
+        activityCount: 1,
+        assignedEmployeeCount: 1,
+        updatedAt: '2026-09-08T08:00:00Z',
+        serviceOrders: [],
+      },
+    ]);
+    renderWithProviders(<SoloProjectsPage />);
+    const add = await screen.findByRole('button', {
+      name: 'Auftrag anlegen',
+      description:
+        'Neue Service-Aufträge sind erst möglich, wenn alle Tätigkeiten gelöscht sind.',
+    });
+    expect(add).toHaveProperty('disabled', true);
+    fireEvent.click(add);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it.each(['project', 'order'] as const)(
     'confirms the exact unused %s before deletion',
     async (kind) => {
@@ -698,6 +728,7 @@ describe('Solo work flows', () => {
           customerName: null,
           defaultBillable: false,
           bookedMinutes: 0,
+          activityCount: 0,
           assignedEmployeeCount: 1,
           updatedAt: '2026-09-08T08:00:00Z',
           serviceOrders: [

@@ -594,6 +594,7 @@ function EntryDialog({
       isActive: false,
       planHours: null,
       bookedMinutes: 0,
+      activityCount: 0,
       assignedEmployeeCount: 1,
       updatedAt: '',
       customerId: null,

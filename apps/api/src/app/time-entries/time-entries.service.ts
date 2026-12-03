@@ -29,6 +29,7 @@ import {
 } from '../work-schedules/work-schedules.service';
 import { ProjectsService } from '../projects/projects.service';
 import { InstallationService } from '../installation/installation.service';
+import { syncTerminalCapture } from '../terminals/terminal-booking.service';
 import {
   calculateCaptureSummaries,
   loadCaptureSummaries,
@@ -40,6 +41,7 @@ import type {
   ProxyManualTimeEntryDto,
 } from './proxy-time-entry.dto';
 import {
+  TIME_ENTRY_ALLOCATION_INCLUDE as ENTRY_INCLUDE,
   toTimeEntryDto,
   type BookProjectRangeDto,
   type BookProjectRangeResult,
@@ -49,7 +51,9 @@ import {
   type DailyBlockOptionDto,
   type SplitTimeEntryDto,
   type SplitTimeEntryResult,
+  type TimeEntryActivityOptionDto,
   type TimeEntryDto,
+  type TimeEntryWithAllocation,
   type UpdateTimeEntryDto,
   type ManualTimeEntryDto,
   type CorrectTimeEntryDto,
@@ -58,15 +62,6 @@ import {
   type SwitchProjectDto,
   type TimeEntryAuditDto,
 } from './time-entries.dto';
-
-const PROJECT_SELECT = { select: { code: true, name: true } } as const;
-const SERVICE_ORDER_SELECT = {
-  select: { orderNo: true, title: true },
-} as const;
-const ENTRY_INCLUDE = {
-  project: PROJECT_SELECT,
-  serviceOrder: SERVICE_ORDER_SELECT,
-} as const;
 
 /** Booking-target fields carried by every project booking path. */
 interface BookingTarget {
@@ -871,14 +866,15 @@ export class TimeEntriesService {
             open.id,
           );
         const before = await this.auditSnapshot(tx, open);
+        const terminalCapture = closeTerminalCapture(
+          open.terminalCapture,
+          bookingNow,
+        );
         const result = await tx.timeEntry.updateMany({
           where: { id: open.id, clockOut: null },
           data: {
             clockOut: bookingNow,
-            terminalCapture: closeTerminalCapture(
-              open.terminalCapture,
-              bookingNow,
-            ),
+            terminalCapture,
             status: requires ? 'Pending' : 'Approved',
             requiresApproval: requires,
             frameApproverId: null,
@@ -901,6 +897,7 @@ export class TimeEntriesService {
         if (result.count !== 1) {
           throw new ConflictException('Time entry was already closed');
         }
+        await syncTerminalCapture(tx, open, terminalCapture);
         const row = await tx.timeEntry.findUnique({
           where: { id: open.id },
           include: ENTRY_INCLUDE,
@@ -927,12 +924,47 @@ export class TimeEntriesService {
     return (await this.withCaptureSummaries([updated]))[0];
   }
 
+  /** Read-only catalog choices bound to an editable entry and its employee. */
+  async activityOptions(
+    id: string,
+    user: JwtUser,
+    projectId?: string,
+  ): Promise<TimeEntryActivityOptionDto[]> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const entry = await tx.timeEntry.findUnique({
+          where: { id },
+          select: { employeeId: true, projectId: true, voidedAt: true },
+        });
+        if (!entry) throw new NotFoundException(`Time entry ${id} not found`);
+        this.assertSelfOrAdmin(entry.employeeId, user);
+        await this.assertTransactionAccess(
+          tx,
+          entry.employeeId,
+          undefined,
+          user.id,
+        );
+        const targetProject = projectId ?? entry.projectId;
+        if (!targetProject || entry.voidedAt) return [];
+        return tx.activity.findMany({
+          where: this.catalogActivityEligibility(
+            entry.employeeId,
+            targetProject,
+          ),
+          select: { id: true, name: true },
+          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
   /**
    * Retroactively updates the booking target (project / service order) and
-   * the activity of an entry. Sending projectId re-specifies the target
-   * completely; activity is editable on its own without project validation
-   * (keeps legacy entries editable). Allowed regardless of approval status —
-   * attendance totals never change here.
+   * activities of an entry. Free text remains independently editable. A
+   * catalog correction can retain an unchanged historical booking target;
+   * a different target must satisfy the current booking rules. Attendance
+   * totals never change here, regardless of approval status.
    */
   async update(
     id: string,
@@ -943,19 +975,39 @@ export class TimeEntriesService {
       dto.projectId === undefined &&
       dto.serviceOrderId === undefined &&
       dto.activity === undefined &&
+      dto.activityId === undefined &&
       dto.billable === undefined &&
       dto.note === undefined
     ) {
       throw new BadRequestException(
-        'At least one of projectId, serviceOrderId, activity must be provided',
+        'At least one of projectId, serviceOrderId, activity, activityId, billable, or note must be provided',
       );
     }
     const entry = await this.findOrThrow(id);
     await this.assertAccess(entry.employeeId, user);
     this.assertMutable(entry, dto.revision);
 
+    const nextProjectId =
+      dto.projectId === undefined ? entry.projectId : dto.projectId;
+    const nextServiceOrderId =
+      dto.projectId !== undefined
+        ? (dto.serviceOrderId ?? null)
+        : dto.serviceOrderId === undefined
+          ? entry.serviceOrderId
+          : dto.serviceOrderId;
+    const replacesTarget =
+      (dto.projectId !== undefined || dto.serviceOrderId !== undefined) &&
+      (dto.activityId === undefined ||
+        nextProjectId !== entry.projectId ||
+        nextServiceOrderId !== entry.serviceOrderId);
+    const activityOnly =
+      dto.activityId !== undefined &&
+      !replacesTarget &&
+      dto.activity === undefined &&
+      dto.note === undefined &&
+      dto.billable === undefined;
     const data: Prisma.TimeEntryUncheckedUpdateInput = {};
-    if (dto.projectId !== undefined) {
+    if (replacesTarget && dto.projectId !== undefined) {
       const target = await this.resolveBookingTarget(
         entry.employeeId,
         dto.projectId,
@@ -966,7 +1018,7 @@ export class TimeEntriesService {
       data.projectId = target.projectId;
       data.serviceOrderId = target.serviceOrderId;
       data.billable = target.billable;
-    } else if (dto.serviceOrderId !== undefined) {
+    } else if (replacesTarget && dto.serviceOrderId !== undefined) {
       if (dto.serviceOrderId !== null && entry.projectId === null) {
         throw new BadRequestException('serviceOrderId requires a projectId');
       }
@@ -995,25 +1047,53 @@ export class TimeEntriesService {
         throw new BadRequestException('revision is required in Solo mode');
       const current = await tx.timeEntry.findUniqueOrThrow({ where: { id } });
       this.assertMutable(current, dto.revision, entry.revision);
-      if (dto.projectId !== undefined || dto.serviceOrderId !== undefined) {
-        await this.assertTargetStillBookable(tx, {
-          projectId:
-            dto.projectId === undefined ? current.projectId : dto.projectId,
-          serviceOrderId:
-            dto.projectId !== undefined
-              ? (data.serviceOrderId as string | null)
-              : (dto.serviceOrderId ?? null),
-          activity: current.activity,
-          billable: current.billable,
-        });
+      if (replacesTarget) {
+        await this.assertTargetStillBookable(
+          tx,
+          { projectId: nextProjectId, serviceOrderId: nextServiceOrderId },
+          current.employeeId,
+        );
       }
+      if (dto.activityId) {
+        // The installation lock acquired above also serializes catalog,
+        // assignment and order changes. Recheck against their live state.
+        if (
+          !nextProjectId ||
+          !(await tx.activity.findFirst({
+            where: {
+              id: dto.activityId,
+              ...this.catalogActivityEligibility(
+                current.employeeId,
+                nextProjectId,
+                nextServiceOrderId,
+              ),
+            },
+            select: { id: true },
+          }))
+        ) {
+          throw new BadRequestException(
+            'Activity is not available for this booking project or service order',
+          );
+        }
+      }
+      // Catalog-only corrections do not change the frame facts a manager or
+      // HR already reviewed. Keep any current manager sign-off on this revision.
+      const invalidatesFrameApproval =
+        !activityOnly &&
+        current.approvalMode !== 'Solo' &&
+        current.requiresApproval;
       const before = await this.auditSnapshot(tx, current);
       const row = await tx.timeEntry.update({
         where: { id },
         data: {
           ...data,
+          ...(dto.activityId !== undefined
+            ? { activityId: dto.activityId }
+            : nextProjectId !== current.projectId
+              ? { activityId: null }
+              : {}),
           revision: { increment: 1 },
-          ...(current.approvalMode !== 'Solo' && current.requiresApproval
+          ...(invalidatesFrameApproval
             ? {
                 frameApproverId: null,
                 frameApprovedRevision: null,
@@ -1023,11 +1103,13 @@ export class TimeEntriesService {
                   ? { status: 'Pending' as const }
                   : {}),
               }
-            : {}),
+            : activityOnly && current.frameApprovedRevision === current.revision
+              ? { frameApprovedRevision: current.revision + 1 }
+              : {}),
         },
         include: ENTRY_INCLUDE,
       });
-      if (current.approvalMode !== 'Solo' && current.requiresApproval)
+      if (invalidatesFrameApproval)
         await this.writeAudit(
           tx,
           row,
@@ -1036,7 +1118,11 @@ export class TimeEntriesService {
           before,
           null,
         );
-      if (isSolo || current.approvalMode === 'Solo')
+      if (
+        isSolo ||
+        current.approvalMode === 'Solo' ||
+        dto.activityId !== undefined
+      )
         await this.writeAudit(tx, row, user.id, 'BookingUpdated', before, null);
       return row;
     });
@@ -1124,7 +1210,7 @@ export class TimeEntriesService {
         const current = await tx.timeEntry.findUniqueOrThrow({ where: { id } });
         this.assertMutable(current, dto.revision, entry.revision);
         if (dto.projectId !== undefined)
-          await this.assertTargetStillBookable(tx, second);
+          await this.assertTargetStillBookable(tx, second, current.employeeId);
         const before = await this.auditSnapshot(tx, current);
         const captureGroupId =
           entry.captureGroupId ??
@@ -1178,6 +1264,7 @@ export class TimeEntriesService {
             clockOutTerminalId: entry.clockOutTerminalId,
             clockOutChallengeId: entry.clockOutChallengeId,
             ...second,
+            activityId: this.activityForProject(current, second.projectId),
           },
           include: ENTRY_INCLUDE,
         });
@@ -1278,7 +1365,7 @@ export class TimeEntriesService {
           undefined,
           user.id,
         );
-        await this.assertTargetStillBookable(tx, target);
+        await this.assertTargetStillBookable(tx, target, dto.employeeId);
         const overlapping = await tx.timeEntry.findMany({
           where: {
             employeeId: dto.employeeId,
@@ -1306,12 +1393,7 @@ export class TimeEntriesService {
               'Time entries changed; reload before booking the range',
             );
         }
-        const changed: Array<
-          TimeEntry & {
-            project: { code: string; name: string } | null;
-            serviceOrder: { orderNo: string; title: string } | null;
-          }
-        > = [];
+        const changed: TimeEntryWithAllocation[] = [];
         for (const entry of overlapping) {
           const before = await this.auditSnapshot(tx, entry);
           const end = entry.clockOut as Date;
@@ -1350,6 +1432,7 @@ export class TimeEntriesService {
                 ? ('Pending' as const)
                 : ('Approved' as const),
               ...booking,
+              activityId: this.activityForProject(entry, booking.projectId),
               ...(clockOut.getTime() === end.getTime()
                 ? this.clockOutAudit(entry)
                 : this.clearClockOutAudit()),
@@ -1610,7 +1693,7 @@ export class TimeEntriesService {
       const current = await tx.timeEntry.findUniqueOrThrow({ where: { id } });
       this.assertMutable(current, dto.revision, entry.revision);
       if (dto.projectId !== undefined || dto.serviceOrderId !== undefined)
-        await this.assertTargetStillBookable(tx, target);
+        await this.assertTargetStillBookable(tx, target, current.employeeId);
       await this.assertNoOverlap(tx, user.id, clockIn, clockOut, id);
       const before = await this.auditSnapshot(tx, current);
       const corrected = await tx.timeEntry.update({
@@ -1620,6 +1703,7 @@ export class TimeEntriesService {
           clockOut,
           ...target,
           ...(dto.note !== undefined ? { note: dto.note } : {}),
+          activityId: this.activityForProject(current, target.projectId),
           // A corrected block becomes an ordinary interval; the audit retains its date.
           bookingDate:
             current.source === 'DailyBlock' ? null : current.bookingDate,
@@ -1874,6 +1958,34 @@ export class TimeEntriesService {
     };
   }
 
+  private activityForProject(
+    entry: TimeEntry,
+    projectId: string | null,
+  ): string | null {
+    return projectId === entry.projectId ? entry.activityId : null;
+  }
+
+  private catalogActivityEligibility(
+    employeeId: string,
+    projectId: string,
+    serviceOrderId?: string | null,
+  ): Prisma.ActivityWhereInput {
+    return {
+      projectId,
+      isActive: true,
+      project: {
+        isActive: true,
+        assignments: { some: { employeeId } },
+        OR: [{ customerId: null }, { customer: { isActive: true } }],
+        // This also verifies the order belongs to the effective project.
+        // No order is OK for an unchanged historical project-level entry.
+        ...(serviceOrderId
+          ? { serviceOrders: { some: { id: serviceOrderId, isActive: true } } }
+          : {}),
+      },
+    };
+  }
+
   /** Union-walk over sorted entries; throws 400 with the covered windows. */
   private assertRangeCovered(from: Date, to: Date, sorted: TimeEntry[]): void {
     let cursor = from.getTime();
@@ -2027,7 +2139,8 @@ export class TimeEntriesService {
 
   private async assertTargetStillBookable(
     tx: Prisma.TransactionClient,
-    target: BookingTarget,
+    target: Pick<BookingTarget, 'projectId' | 'serviceOrderId'>,
+    employeeId?: string,
   ): Promise<void> {
     if (!target.projectId) return;
     const initial = await tx.project.findUnique({
@@ -2052,6 +2165,17 @@ export class TimeEntriesService {
       throw new ConflictException(
         'Project customer changed; reload before booking',
       );
+    if (
+      employeeId &&
+      !(await tx.projectAssignment.findUnique({
+        where: {
+          employeeId_projectId: { employeeId, projectId: target.projectId },
+        },
+        select: { employeeId: true },
+      }))
+    ) {
+      throw new ForbiddenException('Employee is not assigned to the project');
+    }
     if (target.serviceOrderId) {
       const order = await tx.serviceOrder.findUnique({
         where: { id: target.serviceOrderId },
@@ -2220,6 +2344,7 @@ export class TimeEntriesService {
       projectId: entry.projectId,
       serviceOrderId: entry.serviceOrderId,
       activity: entry.activity,
+      activityId: entry.activityId,
       note: entry.note,
       billable: entry.billable,
       revision: entry.revision,

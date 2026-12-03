@@ -580,6 +580,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/{id}/activities': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ProjectsController_listActivities'];
+    put?: never;
+    post: operations['ProjectsController_createActivity'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects/{id}/activities/{activityId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['ProjectsController_updateActivity'];
+    post?: never;
+    delete: operations['ProjectsController_removeActivity'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/projects/{id}/assignments/{employeeId}': {
     parameters: {
       query?: never;
@@ -932,6 +964,22 @@ export interface paths {
     patch: operations['TimeEntriesController_update'];
     trace?: never;
   };
+  '/api/timeentries/{id}/activity-options': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TimeEntriesController_activityOptions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/timeentries/{id}/split': {
     parameters: {
       query?: never;
@@ -974,6 +1022,38 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['TerminalAuthController_identify'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/terminals/kiosk/activity-state': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TerminalAuthController_activityState'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/terminals/kiosk/activity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TerminalAuthController_selectActivity'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2559,6 +2639,8 @@ export interface components {
       bookedNetMinutes?: number;
       bookedMinutes: number;
       serviceOrders: components['schemas']['ServiceOrderDto'][];
+      /** @description Number of active and inactive activities. */
+      activityCount: number;
       assignedEmployeeCount: number;
       /** Format: date-time */
       updatedAt: string;
@@ -2603,6 +2685,28 @@ export interface components {
       planHours?: Record<string, never> | null;
       /** @description Null inherits the project default. */
       defaultBillable?: Record<string, never> | null;
+    };
+    ActivityDto: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      projectId: string;
+      name: string;
+      isActive: boolean;
+      sortOrder: number;
+      /** @description A referenced activity can be deactivated but not deleted. */
+      hasBookings: boolean;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    UpsertActivityDto: {
+      name: string;
+      /** @description Defaults to true on creation; omitted values stay unchanged on update. */
+      isActive?: boolean;
+      /** @description Defaults to 0 on creation; omitted values stay unchanged on update. */
+      sortOrder?: number;
     };
     SoloReportRowDto: {
       grossMinutes: number;
@@ -2824,6 +2928,9 @@ export interface components {
       serviceOrderNo: string | null;
       serviceOrderTitle: string | null;
       activity: string | null;
+      /** Format: uuid */
+      activityId: string | null;
+      catalogActivityName: string | null;
       summary: components['schemas']['TimeSummaryDto'] | null;
       terminalCapture?: components['schemas']['TerminalCaptureDto'];
     };
@@ -3067,6 +3174,16 @@ export interface components {
       /** Format: uuid */
       serviceOrderId?: string | null;
       activity?: string | null;
+      /**
+       * Format: uuid
+       * @description Active catalog activity of the effective project. Null clears it; omission preserves it unless the project changes.
+       */
+      activityId?: string | null;
+    };
+    TimeEntryActivityOptionDto: {
+      /** Format: uuid */
+      id: string;
+      name: string;
     };
     SplitTimeEntryDto: {
       /** @description Required for Solo entries. */
@@ -3104,15 +3221,74 @@ export interface components {
       pauseAction?: 'pause-start' | 'pause-end';
       requiresLocation: boolean;
     };
-    BookTerminalDto: {
+    KioskGrantDto: {
+      /** @description Short-lived grant returned by kiosk identification. */
       grant: string;
-      /** @enum {string} */
-      action: 'clock-in' | 'clock-out' | 'pause-start' | 'pause-end';
+    };
+    KioskActivityProjectDto: {
+      /** Format: uuid */
+      id: string;
+      code: string;
+      name: string;
+      /** @enum {string|null} */
+      unavailableReason:
+        | 'SERVICE_ORDERS'
+        | 'NO_ACTIVE_ACTIVITIES'
+        | 'ARCHIVED_CUSTOMER'
+        | null;
+    };
+    KioskActivityDto: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      /** Format: uuid */
+      projectId: string;
+      projectName: string;
+      projectCode: string;
+    };
+    KioskActivityStateDto: {
+      enabled: boolean;
+      projects: components['schemas']['KioskActivityProjectDto'][];
+      activities: components['schemas']['KioskActivityDto'][];
+      /** Format: uuid */
+      selectedActivityId: string | null;
+    };
+    SelectKioskActivityDto: {
+      /** @description Short-lived grant returned by kiosk identification. */
+      grant: string;
       latitude?: number;
       longitude?: number;
       accuracyMeters?: number;
       /** Format: date-time */
       positionTimestamp?: string;
+      /**
+       * Format: uuid
+       * @description Eligible activity to remember or switch to.
+       */
+      activityId: string;
+    };
+    SelectKioskActivityResultDto: {
+      /**
+       * @description Successful selection consumes the PIN grant and challenge.
+       * @enum {string}
+       */
+      outcome: 'remembered' | 'switched' | 'unchanged';
+    };
+    BookTerminalDto: {
+      /** @description Short-lived grant returned by kiosk identification. */
+      grant: string;
+      latitude?: number;
+      longitude?: number;
+      accuracyMeters?: number;
+      /** Format: date-time */
+      positionTimestamp?: string;
+      /** @enum {string} */
+      action: 'clock-in' | 'clock-out' | 'pause-start' | 'pause-end';
+      /**
+       * Format: uuid
+       * @description Eligible catalog activity for clock-in only. Omit for plain booking.
+       */
+      activityId?: string;
     };
     BookTerminalResultDto: {
       /** @enum {string} */
@@ -3250,6 +3426,7 @@ export interface components {
       maxAccuracyMeters?: number | null;
       timeZone: string;
       isActive: boolean;
+      activitySelectionEnabled: boolean;
       isPaired: boolean;
       deviceCount: number;
       /** Format: date-time */
@@ -3300,6 +3477,8 @@ export interface components {
       timeZone: string;
       /** @default false */
       isActive: boolean;
+      /** @description Allow activity selection at this terminal. Defaults to false. */
+      activitySelectionEnabled?: boolean;
     };
     UpdateTerminalDto: {
       /**
@@ -3339,6 +3518,8 @@ export interface components {
       timeZone: string;
       /** @default false */
       isActive: boolean;
+      /** @description Allow activity selection at this terminal. Omit to leave unchanged. */
+      activitySelectionEnabled?: boolean;
     };
     PairingCodeDto: {
       /** @example ABC23-DEFG4 */
@@ -4883,6 +5064,13 @@ export interface operations {
           'application/json': components['schemas']['ServiceOrderDto'];
         };
       };
+      /** @description Project contains activities (PROJECT_HAS_ACTIVITIES), the order number already exists, or the order exceeds the project plan. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   ProjectsController_updateServiceOrder: {
@@ -4924,6 +5112,148 @@ export interface operations {
     requestBody?: never;
     responses: {
       204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  ProjectsController_listActivities: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Full project catalog, including inactive activities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActivityDto'][];
+        };
+      };
+      /** @description Project not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  ProjectsController_createActivity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpsertActivityDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActivityDto'];
+        };
+      };
+      /** @description Project not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Project contains service orders (PROJECT_HAS_SERVICE_ORDERS) or the activity name already exists. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  ProjectsController_updateActivity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        activityId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpsertActivityDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActivityDto'];
+        };
+      };
+      /** @description Activity not found in this project. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Activity name already exists in this project. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  ProjectsController_removeActivity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        activityId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Activity not found in this project. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Activity is referenced by a time entry. */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -5493,6 +5823,30 @@ export interface operations {
       };
     };
   };
+  TimeEntriesController_activityOptions: {
+    parameters: {
+      query?: {
+        /** @description Proposed booking project; defaults to the entry’s project. */
+        projectId?: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TimeEntryActivityOptionDto'][];
+        };
+      };
+    };
+  };
   TimeEntriesController_split: {
     parameters: {
       query?: never;
@@ -5556,6 +5910,52 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['IdentifyTerminalResultDto'];
+        };
+      };
+    };
+  };
+  TerminalAuthController_activityState: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KioskGrantDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KioskActivityStateDto'];
+        };
+      };
+    };
+  };
+  TerminalAuthController_selectActivity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SelectKioskActivityDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SelectKioskActivityResultDto'];
         };
       };
     };

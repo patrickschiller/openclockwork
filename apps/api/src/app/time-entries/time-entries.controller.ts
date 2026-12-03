@@ -41,6 +41,7 @@ import {
   VoidTimeEntryDto,
   SwitchProjectDto,
   TimeEntryAuditDto,
+  TimeEntryActivityOptionDto,
   SplitTimeEntryDto,
   UpdateTimeEntryDto,
   BookProjectRangeResult,
@@ -258,6 +259,25 @@ export class TimeEntriesController {
     @CurrentUser() user: JwtUser,
   ): Promise<TimeEntryDto> {
     return this.entries.update(id, dto, user);
+  }
+
+  @Get(':id/activity-options')
+  @ApiQuery({
+    name: 'projectId',
+    required: false,
+    schema: { type: 'string', format: 'uuid' },
+    description: 'Proposed booking project; defaults to the entry’s project.',
+  })
+  @ApiOkResponse({ type: TimeEntryActivityOptionDto, isArray: true })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  activityOptions(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: JwtUser,
+    @Query('projectId', new ParseUUIDPipe({ optional: true }))
+    projectId?: string,
+  ): Promise<TimeEntryActivityOptionDto[]> {
+    return this.entries.activityOptions(id, user, projectId);
   }
 
   @Post(':id/split')

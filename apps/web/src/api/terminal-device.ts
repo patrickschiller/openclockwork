@@ -4,6 +4,7 @@ import {
   type TerminalBookingAction,
   type TerminalPauseAction,
 } from './client';
+import type { components } from './generated';
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -47,14 +48,13 @@ export interface TerminalIdentifyResult {
   requiresLocation: boolean;
 }
 
-export interface KioskBookingPayload {
-  grant: string;
-  action: TerminalBookingAction;
-  latitude?: number;
-  longitude?: number;
-  accuracyMeters?: number;
-  positionTimestamp?: string;
-}
+export type KioskActivityState = components['schemas']['KioskActivityStateDto'];
+
+export type KioskBookingPayload = components['schemas']['BookTerminalDto'];
+export type KioskActivitySelectionPayload =
+  components['schemas']['SelectKioskActivityDto'];
+export type KioskActivitySelectionResult =
+  components['schemas']['SelectKioskActivityResultDto'];
 
 export interface KioskBookingResult {
   code: 'TERMINAL_BOOKED';
@@ -203,3 +203,16 @@ export const bookAtKiosk = (
   payload: KioskBookingPayload,
   signal?: AbortSignal,
 ) => kioskPost<KioskBookingResult>(token, 'book', payload, signal);
+
+export const loadKioskActivityState = (
+  token: string,
+  grant: string,
+  signal?: AbortSignal,
+) => kioskPost<KioskActivityState>(token, 'activity-state', { grant }, signal);
+
+export const selectKioskActivity = (
+  token: string,
+  payload: KioskActivitySelectionPayload,
+  signal?: AbortSignal,
+) =>
+  kioskPost<KioskActivitySelectionResult>(token, 'activity', payload, signal);

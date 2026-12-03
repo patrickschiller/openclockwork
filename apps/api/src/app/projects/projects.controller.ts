@@ -14,7 +14,10 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -26,6 +29,8 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { SoloProjectAccessGuard } from './solo-project-access.guard';
 import {
+  ActivityDto,
+  UpsertActivityDto,
   UpsertProjectDto,
   UpsertServiceOrderDto,
   BookableProjectDto,
@@ -128,6 +133,10 @@ export class ProjectsController {
 
   @Post(':id/service-orders')
   @ApiCreatedResponse({ type: ServiceOrderDto })
+  @ApiConflictResponse({
+    description:
+      'Project contains activities (PROJECT_HAS_ACTIVITIES), the order number already exists, or the order exceeds the project plan.',
+  })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('Manager', 'HRAdmin')
@@ -164,6 +173,75 @@ export class ProjectsController {
     @CurrentUser() user: JwtUser,
   ): Promise<void> {
     return this.projects.removeServiceOrder(id, orderId, user);
+  }
+
+  @Get(':id/activities')
+  @ApiOkResponse({
+    type: [ActivityDto],
+    description: 'Full project catalog, including inactive activities.',
+  })
+  @ApiNotFoundResponse({ description: 'Project not found.' })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Manager', 'HRAdmin')
+  listActivities(
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<ActivityDto[]> {
+    return this.projects.listActivities(id);
+  }
+
+  @Post(':id/activities')
+  @ApiCreatedResponse({ type: ActivityDto })
+  @ApiNotFoundResponse({ description: 'Project not found.' })
+  @ApiConflictResponse({
+    description:
+      'Project contains service orders (PROJECT_HAS_SERVICE_ORDERS) or the activity name already exists.',
+  })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Manager', 'HRAdmin')
+  createActivity(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpsertActivityDto,
+    @CurrentUser() user: JwtUser,
+  ): Promise<ActivityDto> {
+    return this.projects.createActivity(id, dto, user);
+  }
+
+  @Put(':id/activities/:activityId')
+  @ApiOkResponse({ type: ActivityDto })
+  @ApiNotFoundResponse({ description: 'Activity not found in this project.' })
+  @ApiConflictResponse({
+    description: 'Activity name already exists in this project.',
+  })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Manager', 'HRAdmin')
+  updateActivity(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('activityId', new ParseUUIDPipe()) activityId: string,
+    @Body() dto: UpsertActivityDto,
+    @CurrentUser() user: JwtUser,
+  ): Promise<ActivityDto> {
+    return this.projects.updateActivity(id, activityId, dto, user);
+  }
+
+  @Delete(':id/activities/:activityId')
+  @ApiNoContentResponse()
+  @ApiNotFoundResponse({ description: 'Activity not found in this project.' })
+  @ApiConflictResponse({
+    description: 'Activity is referenced by a time entry.',
+  })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('Manager', 'HRAdmin')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeActivity(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('activityId', new ParseUUIDPipe()) activityId: string,
+    @CurrentUser() user: JwtUser,
+  ): Promise<void> {
+    return this.projects.removeActivity(id, activityId, user);
   }
 
   @Put(':id/assignments/:employeeId')

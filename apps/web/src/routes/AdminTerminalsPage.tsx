@@ -391,6 +391,38 @@ export function AdminTerminalsPage() {
   );
 }
 
+function initialTerminalDraft(
+  terminal: TerminalDto | null,
+): UpsertTerminalPayload {
+  return {
+    name: terminal?.name ?? '',
+    displayText: terminal?.displayText ?? '',
+    locationLabel: terminal?.locationLabel ?? '',
+    logoUrl: terminal?.logoUrl ?? null,
+    timeZone: terminal?.timeZone ?? getBrowserTimeZone(),
+    allowedAuthMethods: terminal?.allowedAuthMethods ?? ['QR'],
+    activitySelectionEnabled: terminal?.activitySelectionEnabled ?? false,
+    enforceGeofence: terminal?.enforceGeofence ?? true,
+    latitude: terminal?.latitude ?? null,
+    longitude: terminal?.longitude ?? null,
+    radiusMeters: terminal?.radiusMeters ?? null,
+    maxAccuracyMeters: terminal?.maxAccuracyMeters ?? null,
+    isActive: terminal?.isActive ?? true,
+  };
+}
+
+function terminalPayload(draft: UpsertTerminalPayload): UpsertTerminalPayload {
+  return draft.enforceGeofence
+    ? draft
+    : {
+        ...draft,
+        latitude: null,
+        longitude: null,
+        radiusMeters: null,
+        maxAccuracyMeters: null,
+      };
+}
+
 function TerminalEditor({
   terminal,
   onClose,
@@ -401,20 +433,7 @@ function TerminalEditor({
   onSaved: () => Promise<void>;
 }) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState<UpsertTerminalPayload>({
-    name: terminal?.name ?? '',
-    displayText: terminal?.displayText ?? '',
-    locationLabel: terminal?.locationLabel ?? '',
-    logoUrl: terminal?.logoUrl ?? null,
-    timeZone: terminal?.timeZone ?? getBrowserTimeZone(),
-    allowedAuthMethods: terminal?.allowedAuthMethods ?? ['QR'],
-    enforceGeofence: terminal?.enforceGeofence ?? true,
-    latitude: terminal?.latitude ?? null,
-    longitude: terminal?.longitude ?? null,
-    radiusMeters: terminal?.radiusMeters ?? null,
-    maxAccuracyMeters: terminal?.maxAccuracyMeters ?? null,
-    isActive: terminal?.isActive ?? true,
-  });
+  const [draft, setDraft] = useState(() => initialTerminalDraft(terminal));
   const [error, setError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const timeZoneOptions = getTimeZoneOptions([draft.timeZone]);
@@ -423,18 +442,27 @@ function TerminalEditor({
     mutationFn: () => {
       if (!draft.allowedAuthMethods?.length)
         throw new Error(t('terminalPin.chooseMethod'));
-      const payload: UpsertTerminalPayload = draft.enforceGeofence
-        ? draft
-        : {
-            ...draft,
-            latitude: null,
-            longitude: null,
-            radiusMeters: null,
-            maxAccuracyMeters: null,
-          };
-      return terminal
-        ? api.updateTerminal(terminal.id, payload)
-        : api.createTerminal(payload);
+      const payload = terminalPayload(draft);
+      if (!terminal) return api.createTerminal(payload);
+
+      const { activitySelectionEnabled, ...otherSettings } = payload;
+      const previous = terminalPayload(initialTerminalDraft(terminal));
+      if (activitySelectionEnabled === previous.activitySelectionEnabled) {
+        return api.updateTerminal(terminal.id, otherSettings);
+      }
+
+      // Sending unchanged auth settings would invalidate active kiosk grants.
+      const changedOtherSettings = (
+        Object.keys(otherSettings) as Array<keyof typeof otherSettings>
+      ).some((key) =>
+        key === 'allowedAuthMethods'
+          ? otherSettings[key]?.join(',') !== previous[key]?.join(',')
+          : otherSettings[key] !== previous[key],
+      );
+      return api.updateTerminal(
+        terminal.id,
+        changedOtherSettings ? payload : { activitySelectionEnabled },
+      );
     },
     onSuccess: onSaved,
     onError: (saveError) =>
@@ -600,6 +628,29 @@ function TerminalEditor({
                 </p>
               )}
             </fieldset>
+            <div className="mb-4 space-y-1">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-describedby="terminal-activity-selection-hint"
+                  checked={draft.activitySelectionEnabled ?? false}
+                  onChange={(event) =>
+                    setDraft((current) => ({
+                      ...current,
+                      activitySelectionEnabled: event.target.checked,
+                    }))
+                  }
+                />
+                {t('terminals.activitySelection')}
+              </label>
+              <p
+                id="terminal-activity-selection-hint"
+                className="text-xs text-muted-foreground"
+              >
+                {t('terminals.activitySelectionHint')}
+              </p>
+            </div>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-medium">{t('terminals.geofence')}</p>

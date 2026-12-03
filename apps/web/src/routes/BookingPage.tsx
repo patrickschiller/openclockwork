@@ -29,6 +29,7 @@ import {
   type DailyBlockOptionDto,
   type EmployeeDto,
   type TimeEntryDto,
+  type UpdateTimeEntryPayload,
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
 import { useOnline } from '../app/use-online';
@@ -163,17 +164,27 @@ function BookingTargetFields({
   target,
   onChange,
   noProjectLabel,
+  currentEntry,
 }: {
   idPrefix: string;
   projects: BookableProjectDto[];
   target: BookingTargetState;
   onChange: (next: BookingTargetState) => void;
   noProjectLabel?: string;
+  currentEntry?: TimeEntryDto;
 }) {
   const { t } = useI18n();
   const resolvedNoProjectLabel = noProjectLabel ?? t('booking.noProject');
   const project = projects.find((p) => p.id === target.projectId);
   const needsOrder = !!project && project.serviceOrders.length > 0;
+  const historicalProject =
+    !project &&
+    target.projectId !== '' &&
+    target.projectId === currentEntry?.projectId;
+  const historicalOrder =
+    target.serviceOrderId !== '' &&
+    target.serviceOrderId === currentEntry?.serviceOrderId &&
+    !project?.serviceOrders.some((order) => order.id === target.serviceOrderId);
   return (
     <div className="space-y-3">
       <div className="space-y-1">
@@ -191,6 +202,13 @@ function BookingTargetFields({
           className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
         >
           <option value="">{resolvedNoProjectLabel}</option>
+          {historicalProject && (
+            <option value={target.projectId} disabled>
+              {currentEntry.projectName ??
+                currentEntry.projectCode ??
+                t('common.project')}
+            </option>
+          )}
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.code} · {p.name}
@@ -198,10 +216,18 @@ function BookingTargetFields({
           ))}
         </select>
       </div>
-      {needsOrder && (
+      {(needsOrder || historicalOrder) && (
         <div className="space-y-1">
           <Label htmlFor={`${idPrefix}-order`}>
-            {t('booking.serviceOrderRequired')}
+            {t(
+              needsOrder &&
+                !(
+                  target.projectId === currentEntry?.projectId &&
+                  !currentEntry.serviceOrderId
+                )
+                ? 'booking.serviceOrderRequired'
+                : 'booking.serviceOrder',
+            )}
           </Label>
           <select
             id={`${idPrefix}-order`}
@@ -212,6 +238,13 @@ function BookingTargetFields({
             className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
           >
             <option value="">{t('booking.chooseOrder')}</option>
+            {historicalOrder && (
+              <option disabled value={target.serviceOrderId}>
+                {currentEntry.serviceOrderTitle ??
+                  currentEntry.serviceOrderNo ??
+                  t('booking.serviceOrder')}
+              </option>
+            )}
             {project?.serviceOrders.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.orderNo} · {o.title}
@@ -371,6 +404,8 @@ export function BookingPage() {
         serviceOrderNo: order?.orderNo ?? null,
         serviceOrderTitle: order?.title ?? null,
         activity: project ? clockInTarget.activity.trim() || null : null,
+        activityId: null,
+        catalogActivityName: null,
         summary: null,
       };
       qc.setQueryData<TimeEntryDto[]>(entriesKey, (old) => [
@@ -681,26 +716,29 @@ export function BookingPage() {
                     >
                       {enumLabel(e.status)}
                     </Badge>
-                    {!e.id.startsWith('optimistic-') && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setEditDialogEntry(e)}
-                        >
-                          {t('common.project')}
-                        </Button>
-                        {e.clockOut && (
+                    {!e.id.startsWith('optimistic-') &&
+                      (e.employeeId === employeeId ||
+                        user.role === 'Manager' ||
+                        user.role === 'HRAdmin') && (
+                        <>
                           <Button
                             size="sm"
                             variant="ghost"
-                            onClick={() => setSplitDialogEntry(e)}
+                            onClick={() => setEditDialogEntry(e)}
                           >
-                            {t('booking.splitAction')}
+                            {t('common.project')}
                           </Button>
-                        )}
-                      </>
-                    )}
+                          {e.clockOut && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setSplitDialogEntry(e)}
+                            >
+                              {t('booking.splitAction')}
+                            </Button>
+                          )}
+                        </>
+                      )}
                   </div>
                 </li>
               ))}
@@ -915,20 +953,47 @@ function EntryEditDialog({
   onSaved,
 }: EntryDialogProps) {
   const { t, formatDateTime } = useI18n();
-  const [target, setTarget] = useState<BookingTargetState>({
+  const currentUser = useCurrentUser();
+  const originalTarget: BookingTargetState = {
     projectId: entry.projectId ?? '',
     serviceOrderId: entry.serviceOrderId ?? '',
     activity: entry.activity ?? '',
-  });
+  };
+  const originalActivityId = entry.activityId ?? '';
+  const [target, setTarget] = useState(originalTarget);
+  const [activityId, setActivityId] = useState(originalActivityId);
   const [error, setError] = useState<string | null>(null);
+  const catalog = useQuery({
+    queryKey: [
+      'time-entry-activity-options',
+      currentUser.id,
+      entry.id,
+      target.projectId,
+    ],
+    queryFn: () => api.timeEntryActivityOptions(entry.id, target.projectId),
+    enabled: target.projectId !== '',
+  });
+  const options = catalog.data ?? [];
+  const selectedActivity = options.find((option) => option.id === activityId);
+  const projectChanged = target.projectId !== originalTarget.projectId;
+  const orderChanged = target.serviceOrderId !== originalTarget.serviceOrderId;
+  const activityChanged = activityId !== originalActivityId;
+
+  const payload: UpdateTimeEntryPayload = {};
+  if (projectChanged) payload.projectId = target.projectId || null;
+  if (projectChanged || orderChanged)
+    payload.serviceOrderId = target.serviceOrderId || null;
+  if (target.activity !== originalTarget.activity)
+    payload.activity = target.activity.trim() || null;
+  if (activityChanged) payload.activityId = activityId || null;
+
+  const canSave =
+    Object.keys(payload).length > 0 &&
+    ((!projectChanged && !orderChanged) || targetIsValid(projects, target)) &&
+    (!activityChanged || activityId === '' || !!selectedActivity);
 
   const save = useMutation({
-    mutationFn: () =>
-      api.updateTimeEntry(entry.id, {
-        projectId: target.projectId || null,
-        serviceOrderId: target.serviceOrderId || null,
-        activity: target.activity.trim() || null,
-      }),
+    mutationFn: () => api.updateTimeEntry(entry.id, payload),
     onSuccess: onSaved,
     onError: (e) =>
       setError(e instanceof Error ? e.message : t('common.saveFailed')),
@@ -950,8 +1015,60 @@ function EntryEditDialog({
           idPrefix="entry-edit"
           projects={projects}
           target={target}
-          onChange={setTarget}
+          currentEntry={entry}
+          onChange={(next) => {
+            if (next.projectId !== target.projectId) {
+              const backToOriginal =
+                next.projectId === originalTarget.projectId;
+              setActivityId(backToOriginal ? originalActivityId : '');
+              if (backToOriginal)
+                next.serviceOrderId = originalTarget.serviceOrderId;
+            }
+            setTarget(next);
+          }}
         />
+        {target.projectId !== '' && (
+          <div className="space-y-1">
+            <Label htmlFor="entry-edit-catalog-activity">
+              {t('booking.catalogActivity')}
+            </Label>
+            <select
+              id="entry-edit-catalog-activity"
+              value={activityId}
+              onChange={(event) => setActivityId(event.target.value)}
+              disabled={activityId === '' && options.length === 0}
+              className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+            >
+              <option value="">{t('booking.noCatalogActivity')}</option>
+              {activityId !== '' && !selectedActivity && (
+                <option disabled value={activityId}>
+                  {activityId === originalActivityId &&
+                  entry.catalogActivityName
+                    ? t('booking.currentCatalogActivity', {
+                        name: entry.catalogActivityName,
+                      })
+                    : t('booking.unavailableCatalogActivity')}
+                </option>
+              )}
+              {options.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
+            {(catalog.isPending || catalog.isError || options.length === 0) && (
+              <p className="text-xs text-muted-foreground" role="status">
+                {t(
+                  catalog.isError
+                    ? 'booking.catalogActivitiesFailed'
+                    : catalog.isPending
+                      ? 'common.loading'
+                      : 'booking.catalogActivitiesEmpty',
+                )}
+              </p>
+            )}
+          </div>
+        )}
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
@@ -962,7 +1079,7 @@ function EntryEditDialog({
             {t('common.cancel')}
           </Button>
           <Button
-            disabled={save.isPending || !targetIsValid(projects, target)}
+            disabled={save.isPending || !canSave}
             onClick={() => {
               setError(null);
               save.mutate();
