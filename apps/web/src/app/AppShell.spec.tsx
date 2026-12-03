@@ -48,6 +48,7 @@ vi.mock('./ThemeToggle', () => ({
 describe('AppShell', () => {
   afterEach(() => {
     delete runtimeWindow.__OPENClockwork_CONFIG__;
+    vi.restoreAllMocks();
   });
 
   it('keeps the demo notice within the available page width', () => {
@@ -132,25 +133,30 @@ describe('AppShell', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('shows the attribution footer on admin routes only', () => {
-    const { unmount } = render(
-      <MemoryRouter initialEntries={['/admin/requests']}>
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route path="admin/requests" element={<div>Approval inbox</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
+  describe.each([
+    { locale: 'de', versionLabel: 'OpenClockwork-Version' },
+    { locale: 'en', versionLabel: 'OpenClockwork version' },
+  ])('attribution footer in $locale', ({ locale, versionLabel }) => {
+    it.each(['/settings', '/admin/requests'])(
+      'shows the attribution and version on %s',
+      (path) => {
+        vi.spyOn(navigator, 'languages', 'get').mockReturnValue([locale]);
+        render(
+          <MemoryRouter initialEntries={[path]}>
+            <AppShell />
+          </MemoryRouter>,
+        );
+
+        const footer = screen.getByRole('contentinfo');
+        expect(Array.from(footer.children, (line) => line.textContent)).toEqual([
+          'Crafted with ❤️ in Würzburg by Patrick & AI',
+          `${versionLabel} ${APP_VERSION}`,
+        ]);
+      },
     );
+  });
 
-    expect(
-      screen.getByText('Crafted with ❤️ in Würzburg by Patrick Schiller'),
-    ).toBeDefined();
-    expect(
-      screen.getByText(`OpenClockwork-Version ${APP_VERSION}`),
-    ).toBeDefined();
-
-    unmount();
+  it('omits the attribution footer on the dashboard', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <Routes>
@@ -161,12 +167,7 @@ describe('AppShell', () => {
       </MemoryRouter>,
     );
 
-    expect(
-      screen.queryByText('Crafted with ❤️ in Würzburg by Patrick Schiller'),
-    ).toBeNull();
-    expect(
-      screen.queryByText(`OpenClockwork-Version ${APP_VERSION}`),
-    ).toBeNull();
+    expect(screen.queryByRole('contentinfo')).toBeNull();
   });
 
   it('constrains full Solo bottom labels in five narrow columns without shrinking touch targets', () => {
