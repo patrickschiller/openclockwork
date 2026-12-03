@@ -14,28 +14,27 @@
   <a href="https://github.com/patrickschiller/openclockwork/releases/latest"><img src="https://img.shields.io/github/v/release/patrickschiller/openclockwork" alt="Latest GitHub release"></a>
 </p>
 
-OpenClockwork 2.2.1 provides two operating modes in one open-source application.
+OpenClockwork 2.3.0 provides two operating modes in one open-source application.
 **Solo** helps an independent professional track personal work, organise customer
 projects, and produce timesheets without inventing an HR department. **Team**
 supports employee attendance, work schedules, leave, approvals, and tablet
 terminals. Both use the same self-hosted PostgreSQL, API, and responsive PWA.
 
-**New in 2.2.1.** The Team cockpit brings together booking status, approval
-queues, employee history and audited actions on behalf of employees. Team
-employees can revise returned requests and ask to correct an existing
-booking. Closed bookings outside their permitted working frame require
-manager and HR approval. Working-time reports compare contractual targets
-with recorded net time based on HR-confirmed contract periods. See the
-[release notes](RELEASE_NOTES.md#openclockwork-v221) and
-[upgrade guide](UPGRADING.md#required-for-221).
+**New in 2.3.0.** Team employees can start and end breaks at QR and PIN
+terminals when their work schedule enables break stamping. HR and responsible
+managers can review flagged cases with both the original punches and the
+schedule-assessed times. HR can also require terminal booking per employee by
+turning off direct browser and PWA clock-in, clock-out, and daily blocks. Saving
+a terminal closes the setup editor, including on first activation. See the
+[2.3.0 release notes](RELEASE_NOTES.md#openclockwork-v230).
 
 The interface is available in German and English on phones, tablets, and
 desktops. Language is independent of working-time rules: targets, breaks,
 holidays, and leave are explicit configuration, not assumptions about your
 country. No proprietary time-clock hardware or hosted subscription is required.
 
-**Existing installations remain in Team mode after an upgrade.** A mode change
-is a separate, authenticated administrator action with a preview and safety
+**Upgrades preserve the installation's operating mode.** A mode change is a
+separate, authenticated administrator action with a preview and safety
 checks. Invoice creation, monetary billing, and CAUR coding-agent usage import
 remain on the [roadmap](ROADMAP.md).
 
@@ -47,7 +46,7 @@ remain on the [roadmap](ROADMAP.md).
 | Daily workflow  | Timer, manual entries, direct corrections, personal calendar             | Employee bookings, requests, manager/HR workflows                   |
 | Work rules      | Optional targets, leave account, breaks, and personal hints              | Employee contracts, schedules, leave allowances, and approvals      |
 | Customer work   | Customers, projects/orders, billable classification, personal timesheets | Assigned projects/orders, PLAN/IST reports, HR working-time reports |
-| Shared terminal | Not available in Solo                                                    | Paired QR/PIN terminals with optional geofencing                    |
+| Shared terminal | Not available in Solo                                                    | Paired QR/PIN terminals with optional break stamping and geofencing |
 | Start here      | [Solo guide](docs/SOLO_MODE.md)                                          | [Team guide](docs/TEAM_MODE.md)                                     |
 
 Read [Operating modes](docs/OPERATING_MODES.md) for boundaries and safe
@@ -77,20 +76,21 @@ Solo customer-management and billable-timesheet UI.
   trail, organise customers/projects/orders, and export billable or non-billable
   timesheets. Private notes stay out of customer reports.
 - **Flexible time capture.** Clock actual start/end times, add an optional GPS
-  position and project, or use an HR-enabled daily-target block.
+  position and project, or use an HR-enabled daily-target block. In Team, HR can
+  require terminal booking for individual employees.
 - **QR/PIN tablet terminal.** Pair a tablet once. Employees scan a rotating
   challenge from their authenticated phone or enter their personal number and
-  separate terminal PIN, then explicitly confirm clock-in or clock-out. HR can
-  enable either method or both; existing terminals retain QR on upgrade.
+  separate terminal PIN to book attendance. HR can enable either method or both.
 - **Optional geofencing.** A terminal can work entirely without GPS or require a
   fresh employee position inside a server-validated radius with a configured
   accuracy limit.
 - **Configurable working-time rules.** Break deduction, working frames, core
   hours, target/actual balances, public holidays, and leave calculations live in
   tested backend/shared-domain code.
-- **Team approval workflows.** Vacation, home office, special leave, time
-  corrections, substitute confirmation, manager approval, HR confirmation,
-  bulk actions, and workflow history.
+- **Team approval workflows.** Employees can revise returned requests and
+  request corrections to specific bookings. Out-of-frame bookings go through
+  manager and HR approval. Leave workflows include substitute confirmation,
+  bulk actions, and a decision history.
 - **Team cockpit.** Managers see current direct reports. HR can view the
   organisation. Both can review booking and correction approvals and take
   authorised, recorded actions on behalf of employees.
@@ -98,9 +98,11 @@ Solo customer-management and billable-timesheet UI.
   order, compare PLAN and IST hours, edit booking targets, split entries, and
   export customer or working-time reports as CSV. HR can download working-time
   PDFs for one, selected, or all employees, with a separate section per person.
-  Clock-in/out locations are optional in HR tables and CSV and excluded from PDFs.
+  Working-time reports compare net recorded hours with targets based on
+  HR-confirmed contract periods. Clock-in/out locations are optional in HR
+  tables and CSV and excluded from PDFs.
   See the [German working-time export guidance](docs/WORKING_TIME_EXPORTS.de.md)
-  for the legal context and the limits of automatic break deductions.
+  for how exports show terminal break stamps and automatic deductions.
 - **Self-hosted and API-first.** Run the PostgreSQL, NestJS and React stack with
   Docker Compose on your own host. The API supports OpenAPI and Socket.IO.
 - **Localised interface.** German and English translations, browser-aware dates,
@@ -140,6 +142,18 @@ HR generates an eight-digit PIN shown once, and can replace, disable, or unlock
 it independently of the employee's web password. PIN entry preserves leading
 zeros in personal numbers. The shared screen clears personal data after the
 interaction, inactivity, or a switch to the background.
+
+HR enables break stamping in the assigned work schedule, which can define
+planned start times, break windows, and tolerances. Employees choose the
+action before scanning a QR code or after identifying with a PIN. The booking
+view shows the original punches alongside the assessed times. HR and
+responsible managers can review flagged bookings in **Working times**. See the
+[break-stamping setup](docs/TERMINAL_AUTH_OPERATIONS.de.md#gestempelte-pausen-und-zeitraster).
+
+In **Employees**, HR can clear **Allow direct web time booking** to require
+terminal booking. This turns off direct clock-in, clock-out, and daily blocks
+in the browser and installed PWA. Employees can still use the dashboard,
+booking history, and requests. Direct web booking is enabled by default.
 
 The HR audit records authentication, credential changes, and booking outcomes.
 Its signed chain and export/verification tools support an independently managed
@@ -196,8 +210,10 @@ by default. HR administrators must explicitly include them in the on-screen
 report and CSV export; operators remain responsible for a lawful purpose,
 appropriate access, and retention periods for this personal data.
 
-See the [latest release](https://github.com/patrickschiller/openclockwork/releases/latest)
-and read [UPGRADING.md](UPGRADING.md) before changing an existing installation.
+Upgrading from 2.2.2 to 2.3.0 requires a PostgreSQL and attachment backup,
+two additive database migrations, and 2.3.0 images for both API and web. Read the
+[2.3.0 upgrade notes](RELEASE_NOTES.md#upgrading-from-222) and follow the
+[upgrade procedure](UPGRADING.md#1-prepare-and-back-up).
 
 The PWA is online-first. A running timer remains server state while a device is
 offline; new writes require server confirmation and are not queued as offline
@@ -207,15 +223,15 @@ embedded browsers may handle downloads and printing differently.
 
 ## Tech stack
 
-| Layer      | Technology                                                         |
-| ---------- | ------------------------------------------------------------------ |
-| Workspace  | Nx monorepo with pnpm                                              |
-| Frontend   | React 19, Vite, Tailwind CSS, shadcn/ui, installable PWA           |
-| Backend    | NestJS, Node.js, strict TypeScript                                 |
-| Database   | PostgreSQL with Prisma schema and forward-only migrations          |
-| Realtime   | Authenticated Socket.IO gateway                                    |
-| API        | REST with committed OpenAPI specification and generated web client |
-| Tests      | Vitest, Jest, API E2E, and Playwright browser tests                |
+| Layer      | Technology                                                          |
+| ---------- | ------------------------------------------------------------------- |
+| Workspace  | Nx monorepo with pnpm                                               |
+| Frontend   | React 19, Vite, Tailwind CSS, shadcn/ui, installable PWA            |
+| Backend    | NestJS, Node.js 24 LTS in release containers, strict TypeScript     |
+| Database   | PostgreSQL with Prisma schema and forward-only migrations           |
+| Realtime   | Authenticated Socket.IO gateway                                     |
+| API        | REST with committed OpenAPI specification and generated web client  |
+| Tests      | Vitest, Jest, API E2E, and Playwright browser tests                 |
 | Deployment | Docker Compose, versioned container images, and local source builds |
 
 ## Repository layout
@@ -238,7 +254,8 @@ assets/           Brand sources and documentation screenshots
 
 For production, use the [versioned Docker installation](#production-installation-step-by-step)
 below; Node.js and pnpm are not required on that host. Source development needs
-**Node.js 20+**, **pnpm 9+**, and **Docker**.
+**Node.js 20+**, **pnpm 9+**, and **Docker**. Use **Node.js 24 LTS** and the
+pnpm version pinned in `package.json` to match CI and release builds.
 
 ### Development with Node.js and Docker
 
@@ -380,7 +397,7 @@ openssl rand -hex 32
 
 Open `.env.prod` in an editor and replace every `change-me` value:
 
-- Set `OPENCLOCKWORK_VERSION=2.2.1` for this release. Use the same explicit
+- Set `OPENCLOCKWORK_VERSION=2.3.0` for this release. Use the same explicit
   version for the API and web images; never deploy `latest`.
 - Put the first command's output into `POSTGRES_PASSWORD` and replace
   `change-me-database-password` inside `DATABASE_URL` with that exact same
@@ -549,9 +566,10 @@ You can support the project through
 - [Operating modes: choose and switch safely](docs/OPERATING_MODES.md)
 - [Solo: personal setup, customer work, reports, and recovery](docs/SOLO_MODE.md)
 - [Team: employees, schedules, approvals, terminals, and reports](docs/TEAM_MODE.md)
-- [Roadmap: PIN delivery, planned RFID, billing, and agent usage](ROADMAP.md)
+- [Roadmap: planned RFID, billing, and coding-agent usage](ROADMAP.md)
 - [iPad terminal setup and operations (German)](docs/IPAD_TERMINAL_SETUP.de.md)
 - [PIN and authentication audit operations (German)](docs/TERMINAL_AUTH_OPERATIONS.de.md)
+- [2.3.0 release notes](RELEASE_NOTES.md#openclockwork-v230)
 - [Upgrade procedure](UPGRADING.md)
 - [Release process](RELEASING.md)
 - [Host-independent Docker and container operations](docs/CONTAINER_DEPLOYMENT.md)
