@@ -58,6 +58,33 @@ bewerteten Zeiten. Zugeordnete Führungskräfte und HR finden die Nachprüfung
 unter **Arbeitszeiten**. Dort können sie einen bewerteten Beginn bestätigen,
 frühere Zeit anrechnen oder ein fehlendes Pausenende begründet ergänzen.
 
+## Projekttätigkeiten am PIN-Terminal
+
+Seit 2.4.0 kann HR unter **Terminals** für ein PIN-fähiges Gerät
+**Tätigkeitsauswahl am Terminal erlauben** aktivieren. Aktive Projekte brauchen
+eine Zuweisung zum Mitarbeiter, mindestens eine aktive Tätigkeit und dürfen
+keinen Service-Auftrag enthalten. Zugeordnete Kunden müssen aktiv sein. Die
+Projektliste zeigt nicht buchbare Projekte mit einem Grund an. Die Einstellung
+ist standardmäßig ausgeschaltet.
+
+1. Am Kiosk mit Personalnummer und PIN anmelden. Ein Projekt und die
+   gewünschte Tätigkeit wählen. **Jetzt einstempeln** speichert die Buchung.
+   Mit **Ohne Tätigkeit** ist das Einstempeln ohne Zuordnung möglich.
+2. Während der Schicht erneut mit PIN anmelden, ein Projekt und eine Tätigkeit
+   wählen und **Tätigkeit wechseln** bestätigen. Der bisherige Abschnitt
+   endet zum Beginn des neuen. **Jetzt ausstempeln** bleibt direkt verfügbar.
+   Während einer offenen gestempelten Pause steht der Wechsel nicht zur Verfügung.
+3. Ohne offene Buchung speichert **Tätigkeitswahl übernehmen** die Auswahl.
+   Beim nächsten Öffnen des Projekts schlägt der Kiosk die Tätigkeit vor,
+   sofern sie noch buchbar ist. Eine Zeitbuchung entsteht erst mit der
+   Bestätigung des Einstempelns.
+
+Unter **Arbeitszeiten** sind die Buchungsabschnitte sichtbar. Die
+Projektauswertung und ihr CSV enthalten die Tätigkeit für den jeweiligen
+Abschnitt. Mit synthetischen Mitarbeitern lässt sich der Ablauf anhand der
+[lokalen PIN-Testanleitung](LOCAL_PIN_DOCKER_TEST.de.md#projekt-und-tätigkeit-am-pin-terminal)
+prüfen.
+
 ## Datenbankrechte und Audit
 
 Migrationen mit einer eigenen Owner-Rolle ausführen. Die API verwendet eine
@@ -85,8 +112,8 @@ Audit-Rechte oder Rollentrennung unsicher sind. Das optionale
 `docker-compose.terminal-pin.yml` trennt Migrationsjob und API-Start; es setzt
 `MIGRATION_DATABASE_URL`, Runtime-Passwort und unabhängige PIN-/Audit-Secrets
 voraus. Mit der Produktions-Compose-Datei und passenden API-/Web-Images ab
-Version 2.1.0 kombinieren. Für Release 2.2.1 gilt
-`OPENCLOCKWORK_VERSION=2.2.1`. Das Overlay
+Version 2.1.0 kombinieren. Für Release 2.4.0 gilt
+`OPENCLOCKWORK_VERSION=2.4.0`. Das Overlay
 ersetzt den Migrationsstart in der API durch den getrennten Job. `DATABASE_URL`
 verwendet danach den Runtime-Benutzer mit demselben Passwort, das
 `TERMINAL_RUNTIME_DB_PASSWORD` für die Rolleneinrichtung bereitstellt.

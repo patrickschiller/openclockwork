@@ -27,6 +27,19 @@ Der PDF-Nachweis wählt Buchungen anhand ihres lokalen Startdatums aus. Die Tabe
 
 Die Spalte Pausenabzug zeigt die bewertete Dauer. Bei Terminalpausen gibt der Nachweis zusätzlich die gestempelte Dauer sowie gegebenenfalls ein nachgetragenes oder fehlendes Ende an. Buchungen ohne Pausenstempel verwenden den für die Buchung gespeicherten automatischen Abzug, der im Nachweis als solcher gekennzeichnet ist. Die bewertete Zeit kann bei einer aktiven Terminalregel von den angezeigten Zeitpunkten abweichen. Im PDF werden Brutto und Netto auf Sekunden gerundet und der angezeigte Pausenabzug als Differenz daraus gebildet. Tages- und Zeitraumssummen addieren diese angezeigten Werte.
 
+## Reguläre Arbeitstage in Tabelle und CSV
+
+Seit 2.4.0 kann HR für feste Tagespläne unter **Arbeitszeitpläne** die Option
+**Regulären Arbeitstag berechnen** aktivieren. Die Arbeitszeittabelle und der
+CSV-Export weisen für diese Tage **Anrechenbares Brutto** und **Nach regulärem
+Ende** aus. Die Anrechnung beginnt frühestens am geplanten Start. Die Originalstempel
+bleiben sichtbar. Ein konfigurierter Pausenabzug wird einmal
+pro geeignetem Arbeitstag berechnet. **Nach regulärem Ende** zeigt separat die
+erfasste Dauer nach dem geplanten Ende, vor Abzügen. Die Spalten für
+Genehmigungsstatus und Soll/Ist-Differenz behalten ihre eigene Bedeutung.
+Der PDF-Nachweis behält seine eigene Berechnung und Spaltenstruktur.
+Siehe [Team-Konfiguration](TEAM_MODE.md#scheduled-workday-calculation).
+
 ## Berechtigung und Grenzen
 
 Der Download ist auf HR-Berechtigte und die berechtigte Organisation beschränkt. Ein Sammel-PDF enthält personenbezogene Arbeitszeitdaten mehrerer Mitarbeiter und muss entsprechend geschützt und gezielt weitergegeben werden. Standorte, Freitextnotizen und Projekte werden nicht exportiert.

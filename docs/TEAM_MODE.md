@@ -13,8 +13,8 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For release 2.2.1, set
-`OPENCLOCKWORK_VERSION=2.2.1` in the private `.env.prod` file. Configure all
+For release 2.4.0, set
+`OPENCLOCKWORK_VERSION=2.4.0` in the private `.env.prod` file. Configure all
 required independent secrets, browser origins, the installation's IANA working
 timezone (`TZ`), stable volume names, and TLS before using real personal data.
 
@@ -81,13 +81,12 @@ switch succeeds.
    bulk-assign by time model.
 3. **Create employees and reporting relationships.** Enter start dates, weekly
    hours, roles, managers, holiday calendars, and actual leave entitlements.
-   Employee creation is administrator-managed; email invitation/onboarding is
-   not part of 2.2.1.
+   HR creates employee accounts directly.
 4. **Review accounts.** Configure opening time balances, annual leave,
    carry-over, expiry, and reasoned adjustments as applicable. Check calculations
    against representative contractual cases before operational use.
-5. **Create projects and orders.** Set planned hours, assign eligible employees,
-   and add service orders when required for allocation.
+5. **Create projects.** Set planned hours, assign employees, and configure
+   service orders or an activity catalogue when the project needs one.
 6. **Configure terminals as needed.** Pair a device and enable QR or PIN before
    restricting an employee to terminal booking. Set geofencing only if it is
    needed and justified.
@@ -120,15 +119,18 @@ at 07:00. A 07:05 clock-in is credited from 07:05. Employees clock out
 themselves in the web app or at the terminal. Configure a daily break rule such
 as a 30-minute deduction from a threshold of 30 credited minutes to deduct that
 amount once per eligible workday. Gaps between bookings are outside credited
-time. Automatic deductions are calculated and do not document actual pauses.
-Choose the daily calculation or terminal break stamping for each schedule.
+time. The deduction is applied to regular time first. It records a calculated
+duration. Choose the daily calculation or terminal break stamping for each
+schedule.
 
-The working-time table and CSV show the credited gross time and the recorded
-duration after the scheduled end. The after-end value is separate from the
-break deduction, approval status and target/actual difference. In a report
-with calculated workdays, **Not applicable** identifies rows that use the
-existing calculation, such as overnight bookings and direct target bookings.
-The PDF working-time record keeps its existing calculation.
+Eligible workdays use the resulting net time in the employee time account and
+the HR target/actual comparison. The working-time table and CSV also show
+**Credited gross time** and **After scheduled end**. The latter is the
+recorded duration after the scheduled end, before any deduction. Approval
+status and target/actual difference appear separately. In a report with
+calculated workdays, **Not applicable** identifies rows that use the existing
+calculation, such as overnight bookings and direct target bookings. The PDF
+working-time record retains its separate calculation and column layout.
 
 ## Employee workday
 
@@ -215,12 +217,37 @@ Terminal deletion does not erase the location and device evidence already
 snapshotted in historical bookings. Plan access, legal basis, and retention for
 that data before enabling location capture.
 
+### Project activities at PIN terminals
+
+1. In **Projects**, add activities to an active project and give the employee
+   a project assignment. The project needs at least one active activity, no
+   service orders, and either an active customer or no customer.
+2. In **Terminals**, enable PIN and turn on **Allow activity selection at this
+   terminal**. An existing or new terminal starts with activity selection off.
+3. At the kiosk, identify with a personal number and PIN. Select a project
+   and then an activity, then explicitly confirm clock-in. Unavailable projects
+   are disabled with a reason. **No activity** is available for direct clock-in.
+4. To change activities during a shift, identify again, select a project and
+   activity, and confirm **Switch activity**. This creates adjoining segments
+   of the same shift. Clock-out remains directly available. While clocked out,
+   **Apply activity choice** remembers the selection. The kiosk preselects it
+   the next time the employee opens that project while it remains eligible.
+   Activity switching is unavailable during an open stamped break.
+
+Check the segments under **Working times** and the activity names under each
+project's **Report** and CSV. See the [German PIN operations guide](TERMINAL_AUTH_OPERATIONS.de.md#projekttätigkeiten-am-pin-terminal)
+for the operator workflow.
+
 ## Projects and reports
 
-Team projects use employee assignments, service orders, lifecycle state, and
-planned versus actual hours. Referenced projects/orders must be retained or
-deactivated rather than deleted. Project activity reports and CSV exports can
-be filtered by the supported period, employee, project, and order fields.
+Team projects use employee assignments, service orders or an activity
+catalogue, lifecycle state, and planned versus actual hours. Deactivate
+referenced projects, orders or activities to retain their booking history.
+Projects with service orders cannot add activities, and projects with
+activities cannot add service orders. Disabled catalogue items count towards
+this restriction. Existing mixed catalogues can still be managed.
+Project activity reports and CSV exports can be filtered by the supported
+period, employee, project, and order fields.
 
 HR working-time reports show start/end, gross duration, break deductions, net work,
 and approval information independently of project assignment. Select all, one,

@@ -25,14 +25,14 @@ public-contract impact. Use matching metadata in five places:
 5. Run `RELEASE_TAG=vMAJOR.MINOR.PATCH pnpm release:verify-tag` and the full CI
    suite.
 
-For 2.2.1, verify the five Team changes together. Exercise resubmission of a
-returned draft, manager/HR approval of outside-frame bookings, correction of a
-specific booking, contractual target/actual reporting, and the Team cockpit.
-Check that a filled 2.2.0 database upgrades through all four migrations and
-preserves existing records, approvals, attachments and effective rules. The
-upgrade should leave unconfirmed contract facts unknown and start proxy audit
-history only with newly recorded actions. Use synthetic data for all public
-examples and test fixtures.
+For 2.4.0, exercise project and activity selection and switching at a PIN
+terminal, including a recorded break, and verify the resulting segments in the
+working-time and customer exports. Verify that an explicitly configured scheduled
+workday preserves early punches, applies the daily break once, and reports
+time after the scheduled end separately. Upgrade a populated 2.3.0 test
+database through all three migrations and verify that existing projects, time
+entries, approvals and schedules retain their previous behavior. Use synthetic
+data for public examples and test fixtures.
 
 ## Publish
 
@@ -42,15 +42,15 @@ annotated tag on the exact merge commit and push it:
 ```bash
 git switch main
 git pull --ff-only
-git tag -a v2.2.1 -m "OpenClockwork v2.2.1"
-git push origin v2.2.1
+git tag -a v2.4.0 -m "OpenClockwork v2.4.0"
+git push origin v2.4.0
 ```
 
 The release workflow verifies the tag and notes, runs Nx and API end-to-end
 tests, publishes the API and web images to GHCR, and finally creates a GitHub
 Release. Only the current section of `RELEASE_NOTES.md` is published; historical
-release notes remain in the repository. GitHub's generated changelog is appended to the curated notes using
-the categories in `.github/release.yml`.
+release notes remain in the repository. GitHub appends a generated changelog
+using the categories in `.github/release.yml`.
 
 For the first publication of each GHCR package, verify its visibility is
 **Public** in the GitHub package settings. Public container images can then be
@@ -59,8 +59,8 @@ pulled anonymously by self-hosted installations.
 ## Verify the published release
 
 ```bash
-docker pull ghcr.io/patrickschiller/openclockwork-api:2.2.1
-docker pull ghcr.io/patrickschiller/openclockwork-web:2.2.1
+docker pull ghcr.io/patrickschiller/openclockwork-api:2.4.0
+docker pull ghcr.io/patrickschiller/openclockwork-web:2.4.0
 ```
 
 Confirm that the GitHub Release is marked latest, contains the curated upgrade

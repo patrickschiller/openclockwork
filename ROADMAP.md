@@ -1,8 +1,8 @@
 # OpenClockwork Roadmap
 
 OpenClockwork is a public, Apache-2.0 self-hosted application for personal work
-and Team time and attendance. Version **2.3.0** adds optional break stamping at
-QR and PIN terminals and lets HR require terminal attendance booking per employee.
+and Team time and attendance. Version **2.4.0** adds project activity selection
+at PIN terminals and optional scheduled workday accounting for Team schedules.
 [Release notes](RELEASE_NOTES.md)
 
 The roadmap describes planned scope and dependencies. See
@@ -16,7 +16,7 @@ The roadmap describes planned scope and dependencies. See
 | ----- | -------------------------------------------------- | -------------------------------- |
 | 1     | Country-neutral configuration and defaults         | Released in 1.4.0                |
 | 2     | Personal Solo workflow alongside Team              | Released in 2.0.0                |
-| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.3.0      |
+| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.4.0      |
 | 4     | Optional RFID terminal extension                   | Planned independently of billing |
 | 5     | Customer billing and invoice creation              | Planned for Solo and Team        |
 | 6     | CAUR usage import, attribution, and review         | Can progress alongside stage 5   |
@@ -127,13 +127,18 @@ Remaining internationalisation work:
   out and can access the dashboard, history and requests. The default allows
   direct web booking. [Discussion #54](https://github.com/patrickschiller/openclockwork/discussions/54)
 
-## Proposed project activity capture at PIN terminals
+### PIN activities and scheduled workdays in 2.4.0
 
-An open pull request proposes a per-project activity catalogue and optional
-activity selection and switching at PIN terminals. It also proposes including
-selected activities in customer reports and CSV exports. The public discussion
-separately raises quantity tracking. [PR #60](https://github.com/patrickschiller/openclockwork/pull/60),
-[Discussion #39](https://github.com/patrickschiller/openclockwork/discussions/39)
+- HR can create a project activity catalogue and enable activity selection at a
+  PIN terminal. Employees can choose an assigned project and activity when
+  clocking in or switch during a shift. Customer reports and CSV exports show
+  the resulting activity segments. [PR #60](https://github.com/patrickschiller/openclockwork/pull/60)
+- Team schedules can opt into a fixed scheduled workday. The calculation
+  preserves punches, starts credit at the later of clock-in and scheduled start,
+  applies a daily automatic break deduction, and reports time after the
+  scheduled end in the working-time table and CSV. [PR #68](https://github.com/patrickschiller/openclockwork/pull/68)
+- The project activity discussion also covers quantity tracking.
+  [Discussion #39](https://github.com/patrickschiller/openclockwork/discussions/39)
 
 ## 4. Optional RFID terminal extension
 

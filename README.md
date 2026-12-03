@@ -14,19 +14,18 @@
   <a href="https://github.com/patrickschiller/openclockwork/releases/latest"><img src="https://img.shields.io/github/v/release/patrickschiller/openclockwork" alt="Latest GitHub release"></a>
 </p>
 
-OpenClockwork 2.3.0 provides two operating modes in one open-source application.
+OpenClockwork 2.4.0 provides two operating modes in one open-source application.
 **Solo** helps an independent professional track personal work, organise customer
 projects, and produce timesheets without inventing an HR department. **Team**
 supports employee attendance, work schedules, leave, approvals, and tablet
 terminals. Both use the same self-hosted PostgreSQL, API, and responsive PWA.
 
-**New in 2.3.0.** Team employees can start and end breaks at QR and PIN
-terminals when their work schedule enables break stamping. HR and responsible
-managers can review flagged cases with both the original punches and the
-schedule-assessed times. HR can also require terminal booking per employee by
-turning off direct browser and PWA clock-in, clock-out, and daily blocks. Saving
-a terminal closes the setup editor, including on first activation. See the
-[2.3.0 release notes](RELEASE_NOTES.md#openclockwork-v230).
+**New in 2.4.0.** Team employees can choose a project activity when clocking in
+at an enabled PIN terminal and switch activities during a shift. HR can also
+configure a scheduled workday that preserves the original punches and starts
+credit at the later of clock-in and scheduled start. It applies a daily break
+deduction and shows time after the scheduled end separately in the working-time
+table and CSV. See the [2.4.0 release notes](RELEASE_NOTES.md#openclockwork-v240).
 
 The interface is available in German and English on phones, tablets, and
 desktops. Language is independent of working-time rules: targets, breaks,
@@ -40,14 +39,14 @@ remain on the [roadmap](ROADMAP.md).
 
 ## Choose your mode
 
-|                 | Solo                                                                     | Team                                                                |
-| --------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| Best fit        | One person tracking their own work                                       | An organisation managing multiple people                            |
-| Daily workflow  | Timer, manual entries, direct corrections, personal calendar             | Employee bookings, requests, manager/HR workflows                   |
-| Work rules      | Optional targets, leave account, breaks, and personal hints              | Employee contracts, schedules, leave allowances, and approvals      |
-| Customer work   | Customers, projects/orders, billable classification, personal timesheets | Assigned projects/orders, PLAN/IST reports, HR working-time reports |
-| Shared terminal | Not available in Solo                                                    | Paired QR/PIN terminals with optional break stamping and geofencing |
-| Start here      | [Solo guide](docs/SOLO_MODE.md)                                          | [Team guide](docs/TEAM_MODE.md)                                     |
+|                 | Solo                                                                     | Team                                                                            |
+| --------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Best fit        | One person tracking their own work                                       | An organisation managing multiple people                                        |
+| Daily workflow  | Timer, manual entries, direct corrections, personal calendar             | Employee bookings, requests, manager/HR workflows                               |
+| Work rules      | Optional targets, leave account, breaks, and personal hints              | Employee contracts, schedules, leave allowances, and approvals                  |
+| Customer work   | Customers, projects/orders, billable classification, personal timesheets | Assigned projects with service orders or activities, PLAN/IST and HR reports    |
+| Shared terminal | Not available in Solo                                                    | Paired QR/PIN terminals with optional break stamping and PIN activity selection |
+| Start here      | [Solo guide](docs/SOLO_MODE.md)                                          | [Team guide](docs/TEAM_MODE.md)                                                 |
 
 Read [Operating modes](docs/OPERATING_MODES.md) for boundaries and safe
 transitions. Solo is not a separate account tier or a license restriction; it
@@ -84,9 +83,9 @@ Solo customer-management and billable-timesheet UI.
 - **Optional geofencing.** A terminal can work entirely without GPS or require a
   fresh employee position inside a server-validated radius with a configured
   accuracy limit.
-- **Configurable working-time rules.** Break deduction, working frames, core
-  hours, target/actual balances, public holidays, and leave calculations live in
-  tested backend/shared-domain code.
+- **Configurable working-time rules.** Set working frames, core hours,
+  holidays, leave, and break policies. Team schedules can use either stamped
+  terminal breaks or a scheduled-workday calculation with a daily deduction.
 - **Team approval workflows.** Employees can revise returned requests and
   request corrections to specific bookings. Out-of-frame bookings go through
   manager and HR approval. Leave workflows include substitute confirmation,
@@ -94,10 +93,11 @@ Solo customer-management and billable-timesheet UI.
 - **Team cockpit.** Managers see current direct reports. HR can view the
   organisation. Both can review booking and correction approvals and take
   authorised, recorded actions on behalf of employees.
-- **Projects and reporting.** Assign employees, structure projects by service
-  order, compare PLAN and IST hours, edit booking targets, split entries, and
-  export customer or working-time reports as CSV. HR can download working-time
-  PDFs for one, selected, or all employees, with a separate section per person.
+- **Projects and reporting.** Assign employees, structure projects with
+  service orders or an activity catalogue, compare PLAN and IST hours, edit
+  booking targets, split entries, and export customer or working-time reports
+  as CSV. HR can download working-time PDFs for one, selected, or all
+  employees, with a separate section per person.
   Working-time reports compare net recorded hours with targets based on
   HR-confirmed contract periods. Clock-in/out locations are optional in HR
   tables and CSV and excluded from PDFs.
@@ -149,6 +149,13 @@ action before scanning a QR code or after identifying with a PIN. The booking
 view shows the original punches alongside the assessed times. HR and
 responsible managers can review flagged bookings in **Working times**. See the
 [break-stamping setup](docs/TERMINAL_AUTH_OPERATIONS.de.md#gestempelte-pausen-und-zeitraster).
+
+On a PIN-enabled terminal, HR can turn on **Allow activity selection at this
+terminal**. After PIN identification, employees can choose an assigned project
+and one of its active activities when clocking in, or switch an open booking to
+a different activity. They can also clock in without an activity or clock out
+directly. Project reports show the resulting activity segments. See the
+[Team setup guide](docs/TEAM_MODE.md#project-activities-at-pin-terminals).
 
 In **Employees**, HR can clear **Allow direct web time booking** to require
 terminal booking. This turns off direct clock-in, clock-out, and daily blocks
@@ -210,10 +217,10 @@ by default. HR administrators must explicitly include them in the on-screen
 report and CSV export; operators remain responsible for a lawful purpose,
 appropriate access, and retention periods for this personal data.
 
-Upgrading from 2.2.2 to 2.3.0 requires a PostgreSQL and attachment backup,
-two additive database migrations, and 2.3.0 images for both API and web. Read the
-[2.3.0 upgrade notes](RELEASE_NOTES.md#upgrading-from-222) and follow the
-[upgrade procedure](UPGRADING.md#1-prepare-and-back-up).
+Upgrading from 2.3.0 to 2.4.0 requires a PostgreSQL and attachment backup,
+three forward database migrations, and matching 2.4.0 API and web images. Keep
+the PIN overlay in use where configured so its migration job reapplies runtime
+grants. Follow the [2.4.0 upgrade procedure](UPGRADING.md#required-for-240).
 
 The PWA is online-first. A running timer remains server state while a device is
 offline; new writes require server confirmation and are not queued as offline
@@ -397,7 +404,7 @@ openssl rand -hex 32
 
 Open `.env.prod` in an editor and replace every `change-me` value:
 
-- Set `OPENCLOCKWORK_VERSION=2.3.0` for this release. Use the same explicit
+- Set `OPENCLOCKWORK_VERSION=2.4.0` for this release. Use the same explicit
   version for the API and web images; never deploy `latest`.
 - Put the first command's output into `POSTGRES_PASSWORD` and replace
   `change-me-database-password` inside `DATABASE_URL` with that exact same
@@ -569,7 +576,7 @@ You can support the project through
 - [Roadmap: planned RFID, billing, and coding-agent usage](ROADMAP.md)
 - [iPad terminal setup and operations (German)](docs/IPAD_TERMINAL_SETUP.de.md)
 - [PIN and authentication audit operations (German)](docs/TERMINAL_AUTH_OPERATIONS.de.md)
-- [2.3.0 release notes](RELEASE_NOTES.md#openclockwork-v230)
+- [2.4.0 release notes](RELEASE_NOTES.md#openclockwork-v240)
 - [Upgrade procedure](UPGRADING.md)
 - [Release process](RELEASING.md)
 - [Host-independent Docker and container operations](docs/CONTAINER_DEPLOYMENT.md)

@@ -1,13 +1,15 @@
 # OpenClockwork Features
 
-OpenClockwork 2.3.0 provides **Solo** personal work tracking and **Team** time and
+OpenClockwork 2.4.0 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
 data, and configuration under the operator's control, with German and English UI.
 
-In Team mode, employees can start and end breaks at enabled QR and PIN
-terminals. Employees can see the recorded and assessed times. HR and responsible
-managers can review flagged punches. HR can also require terminal booking per
-employee. See the [release notes](RELEASE_NOTES.md#openclockwork-v230) and
+In Team mode, enabled PIN terminals offer project activity selection and
+switching during a shift. HR can opt into scheduled workday accounting for
+fixed daytime schedules. Credit starts at the later of clock-in and scheduled
+start. The calculation deducts a break once per eligible workday and shows
+time after the scheduled end separately.
+See the [release notes](RELEASE_NOTES.md#openclockwork-v240) and
 [upgrade guide](UPGRADING.md).
 
 <p align="center">
@@ -28,7 +30,7 @@ employee. See the [release notes](RELEASE_NOTES.md#openclockwork-v230) and
 | Employees         | Clock in/out, record terminal breaks, book permitted daily targets, manage requests and absences, and view time accounts         |
 | Managers          | Review team requests, booking corrections and flagged punches, use bulk actions, and inspect project data                        |
 | HR administrators | Manage employees, booking permissions, schedules, leave, projects, reports, terminal methods, PINs, and authentication audits    |
-| Kiosk devices     | Pair once, offer QR or PIN, confirm clock-in/out and breaks, clear personal data, and use least-privilege device credentials     |
+| Kiosk devices     | Pair once, offer QR or PIN, confirm attendance and breaks, offer optional PIN activity selection, and clear personal data        |
 | Integrations      | Consume documented REST endpoints, generated types, realtime events, ERP exports, and health checks                              |
 
 Employee, manager, HR, kiosk, and ERP capabilities in the table refer to Team.
@@ -65,7 +67,7 @@ different customer; create a new project instead.
 
 ## Safe operating-mode changes
 
-An upgrade retains Team mode. A subsequent mode preview checks blockers without
+An upgrade retains the installation's mode. A mode preview checks blockers without
 changing configuration; confirmation repeats the checks transactionally.
 Entering Solo requires one remaining active administrator, no running timers,
 no unresolved requests/time approvals, and no active terminals. Entering Team
@@ -136,6 +138,7 @@ device never acts as an employee and cannot call normal HR or time-entry APIs.
 | HR PIN management      | Generate a random PIN shown once, reset, disable, and unlock; no employee password reuse                                              |
 | Shared-screen privacy  | Minimal confirmation identity, no employee session, and cleanup after completion, cancellation, inactivity, or background changes     |
 | Booking confirmation   | Confirm the selected PIN action after identification; retry an uncertain response without duplicating the booking                     |
+| PIN activity selection | Select a project and activity when clocking in, switch during a shift, or remember a choice for the next eligible PIN clock-in        |
 | Authentication audit   | HR-filtered events, restricted runtime role, signed chain, and independent-anchor export/verification tooling                         |
 | Durable audit trail    | Historical bookings retain terminal/GPS evidence snapshots even when kiosk-only records are removed                                   |
 
@@ -155,6 +158,13 @@ action on the tablet after PIN identification. **Booking** shows the recorded an
 assessed times under **Terminal punches**. See the
 [terminal break guide](docs/TERMINAL_AUTH_OPERATIONS.de.md#gestempelte-pausen-und-zeitraster).
 
+HR enables activity selection per PIN terminal. Eligible projects are active,
+assigned to the employee, have an active activity and no service orders, and
+have an active customer or no customer. The kiosk shows projects before their
+activities. Clock-out remains directly available. Switching during an open
+shift closes the previous segment and opens the new one at the same instant.
+See [PIN terminal activity setup](docs/TEAM_MODE.md#project-activities-at-pin-terminals).
+
 The local iPad pilot includes a trusted-HTTPS Compose overlay, generated test
 CA/server certificates, loopback-only raw service ports, an Nginx TLS gateway,
 Guided Access guidance, a site acceptance checklist, and MDM recommendations.
@@ -171,8 +181,8 @@ See [the German iPad setup guide](docs/IPAD_TERMINAL_SETUP.de.md).
 | Direct daily-target block         | Book the contractual daily target as one approved block when HR enables both direct web and daily-block booking |
 | Core-time violation details       | Date, affected core window, violation type, boundary, and uncovered minutes                                     |
 | Project and service-order booking | Book only to assigned active projects; active service orders become the required booking level                  |
-| Activity per booking              | Store a customer-facing description of the work performed                                                       |
-| Retroactive booking changes       | Change project/service-order/activity on completed and approved entries                                         |
+| Activity per booking              | Store a customer-facing description or select a catalogue activity at an enabled PIN terminal                   |
+| Retroactive booking changes       | Change the allocation and catalogue activity or free text on completed and approved entries                     |
 | Entry splitting                   | Split a closed entry at a chosen time when work changes between projects                                        |
 | Retroactive range booking         | Assign a past interval to a project; coverage is validated and existing entries are split as required           |
 | Automatic break accounting        | Configurable schedule thresholds and deductions; no automatic deduction for new schedules by default            |
@@ -246,7 +256,7 @@ reason for the review, and the original punches remain visible.
 | Employee management     | Manage employee records, assign managers, reset passwords, and set direct web and daily-block controls |
 | Roles                   | Employee, Manager, and HRAdmin access levels with role-aware navigation and endpoint guards            |
 | Time models             | Full-time, part-time, trust-based working time, and flextime                                           |
-| Work schedules          | Working-day masks, permitted frames, core-time windows, and optional terminal time and break rules     |
+| Work schedules          | Working-day masks, permitted frames, core-time windows, optional stamped breaks or scheduled workdays  |
 | Schedule assignment     | Assign individual schedules or bulk-assign by time model                                               |
 | Leave allowances        | Base leave, carry-over, adjustments, expiry dates, and adjustment reasons                              |
 | Holiday calendars       | Optional regional presets and custom dates used in target hours and vacation calculations              |
@@ -272,11 +282,14 @@ bookings, and customer-facing activity reports in one administrative workflow.
 
 - Project number, title, description, lifecycle, and optional PLAN hours
 - Employee-by-project assignment matrix controlling booking eligibility
-- Active/inactive service orders with their own PLAN hours
+- Active/inactive service orders with their own PLAN hours, or a project
+  activity catalogue with named activities that can be activated or deactivated
+- Protection against deleting activities referenced by time entries
 - PLAN/IST progress indicators at project and service-order level
 - Protection against deleting referenced projects or service orders
 - Detailed evaluations filtered by period, employee, project, and order
-- Customer-facing activity report and CSV export
+- Customer-facing activity report and CSV export showing catalogue activity
+  names or free-text descriptions and the time segments booked to the project
 - Project-independent HR working-time report for all closed, non-rejected entries
 - Week, month or custom comparison of recorded provisional net time with the
   target from HR-confirmed contract periods. The report includes employees
@@ -307,6 +320,9 @@ remain responsible for validating their organisation's exact policies.
 
 - Configurable break calculation with explicit thresholds and deduction minutes
 - Optional terminal rules for assessed starts and stamped breaks
+- Optional scheduled workdays for fixed daytime schedules, with prospective
+  policy versions, credited gross time, one daily automatic break deduction,
+  and a separate after-scheduled-end duration in the working-time table and CSV
 - Target/actual accounting derived from weekly hours and working-day masks
 - Opening overtime balances and employee start dates
 - Configurable working frames and multiple core-time windows
@@ -384,7 +400,9 @@ The generated and committed OpenAPI specification lives at
   review for responsible managers and HR
 - HR terminal/device lifecycle endpoints and least-privilege kiosk endpoints
 - HR PIN reset/disable/unlock and paginated authentication audit; device-only
-  challenge, PIN identification, and explicit booking endpoints
+  challenge, PIN identification, project/activity options, and explicit booking
+  and activity-selection endpoints
+- Project activity-catalogue management and eligible activity lookup
 - Per-employee direct web booking permission, plus daily-target eligibility and
   block creation
 - Paginated ERP time-entry exports with project, service-order, and activity

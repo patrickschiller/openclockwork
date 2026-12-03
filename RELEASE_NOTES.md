@@ -1,3 +1,63 @@
+# OpenClockwork v2.4.0
+
+## Project activities at PIN terminals
+
+- Team managers and HR can create a catalog of activities, rename or
+  deactivate them, and delete activities with no bookings. Each project can
+  use a catalog or service orders. Authorised users can also allocate an
+  existing Team booking to a catalog activity in the web app. [PR #60](https://github.com/patrickschiller/openclockwork/pull/60)
+- HR can enable activity selection per PIN terminal. After identifying,
+  employees can choose an activity from an assigned project's catalog. They
+  can apply it when they confirm clock-in, remember a choice for later, or
+  switch activities during a running booking. The kiosk suggests the last
+  eligible choice.
+- A switch closes one project segment and opens the next within the same
+  attendance booking. Breaks are calculated across the complete booking.
+  Project reports show the catalog activity, and ERP exports retain the
+  separate free-text activity description.
+
+## Scheduled workday accounting in Team mode
+
+- HR can opt fixed daytime schedules into scheduled workday calculation.
+  Early clock-ins remain recorded, and credited time starts at the later of
+  the scheduled start and the employee's actual clock-in. Employees clock
+  out themselves. Time after the scheduled end is credited and shown
+  separately. [PR #68](https://github.com/patrickschiller/openclockwork/pull/68)
+- The calculation applies one configured break deduction across the day's
+  eligible bookings. Changes to this calculation take effect the next local
+  day and preserve the rules used for earlier dates. Choose either this
+  calculation or terminal break stamping per schedule.
+- The time account and working-time comparison include the calculated net
+  time. The **Working Times** table and CSV show credited gross time and
+  time after the scheduled end. The PDF uses its booking-day calculation.
+  [Team mode guide](https://github.com/patrickschiller/openclockwork/blob/v2.4.0/docs/TEAM_MODE.md#scheduled-workday-calculation)
+
+## Other changes
+
+- Updated the attribution in Settings and administration. [PR #67](https://github.com/patrickschiller/openclockwork/pull/67)
+- Refreshed the documentation for terminal breaks and booking permissions.
+  [PR #62](https://github.com/patrickschiller/openclockwork/pull/62)
+- Removed the retired standalone Solo test stack. Use the shared Compose
+  test stack for Solo and Team. [PR #63](https://github.com/patrickschiller/openclockwork/pull/63)
+
+## Upgrading from 2.3.0
+
+- Back up PostgreSQL and attachments, then apply the three forward migrations
+  for project activity catalogs, PIN activity selection and scheduled workday
+  policies. For PIN deployments, keep the existing Compose overlay so its
+  migration service reapplies runtime database grants.
+- Deploy matching 2.4.0 API and web images and reopen browser, PWA and kiosk
+  tabs. Activity selection and scheduled workday calculation are opt-in.
+  [Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.4.0/UPGRADING.md#required-for-240)
+- API clients can use the updated contract for activity catalogs, PIN
+  selection, booking allocation and working-time report fields.
+  [OpenAPI contract](https://github.com/patrickschiller/openclockwork/blob/v2.4.0/apps/api/openapi.json)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.4.0`
+- `ghcr.io/patrickschiller/openclockwork-web:2.4.0`
+
 # OpenClockwork v2.3.0
 
 ## Terminal booking in Team mode
