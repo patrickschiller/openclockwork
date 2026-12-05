@@ -14,6 +14,7 @@ import { InstallationService } from '../installation/installation.service';
 interface AuthorizedSocket {
   client: Socket;
   employeeId: string;
+  sessionId: string | null;
   authVersion: number;
   expiresAt: number;
   expiryTimer: ReturnType<typeof setTimeout>;
@@ -62,11 +63,23 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       ) {
         throw new Error('Invalid access token');
       }
-      const employee = await this.prisma.employee.findUnique({
-        where: { id: payload.sub },
-      });
+      const [employee, session] = await Promise.all([
+        this.prisma.employee.findUnique({ where: { id: payload.sub } }),
+        payload.sid
+          ? this.prisma.authSession.findFirst({
+              where: {
+                id: payload.sid,
+                employeeId: payload.sub,
+                revokedAt: null,
+                expiresAt: { gt: new Date() },
+              },
+              select: { id: true },
+            })
+          : Promise.resolve(null),
+      ]);
       if (!employee?.isActive || employee.authVersion !== (payload.ver ?? 0))
         throw new Error('Session no longer valid');
+      if (payload.sid && !session) throw new Error('Session no longer valid');
       await this.installation.assertActorAccess(employee.id);
       if (await this.installation.isSolo())
         await this.installation.requireOwner(employee.id);
@@ -89,6 +102,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.connections.set(client.id, {
         client,
         employeeId: employee.id,
+        sessionId: payload.sid ?? null,
         authVersion: employee.authVersion,
         expiresAt,
         expiryTimer,
@@ -124,7 +138,10 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
           ? payload.employeeId
           : undefined;
       if (ownerId && subject !== undefined && subject !== ownerId) continue;
-      if (client.connected) client.emit(event, payload);
+      // The web client treats realtime messages only as cache invalidations.
+      // Keep the payload server-side for recipient checks, but never disclose
+      // time-entry, request, employee, or actor metadata on the event channel.
+      if (client.connected) client.emit(event);
     }
   }
 
@@ -133,7 +150,14 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const connections = [...this.connections.values()];
     if (!connections.length) return [];
     try {
-      const [settings, employees] = await Promise.all([
+      const sessionIds = [
+        ...new Set(
+          connections
+            .map((connection) => connection.sessionId)
+            .filter((id): id is string => id !== null),
+        ),
+      ];
+      const [settings, employees, sessions] = await Promise.all([
         this.installation.getSettings(),
         this.prisma.employee.findMany({
           where: {
@@ -153,9 +177,22 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
             role: true,
           },
         }),
+        sessionIds.length
+          ? this.prisma.authSession.findMany({
+              where: {
+                id: { in: sessionIds },
+                revokedAt: null,
+                expiresAt: { gt: new Date() },
+              },
+              select: { id: true, employeeId: true },
+            })
+          : Promise.resolve([]),
       ]);
       const byId = new Map(
         employees.map((employee) => [employee.id, employee]),
+      );
+      const validSessions = new Set(
+        sessions.map((session) => `${session.id}:${session.employeeId}`),
       );
       const recipients: Socket[] = [];
       for (const connection of connections) {
@@ -163,6 +200,10 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         if (
           !employee?.isActive ||
           employee.authVersion !== connection.authVersion ||
+          (connection.sessionId !== null &&
+            !validSessions.has(
+              `${connection.sessionId}:${connection.employeeId}`,
+            )) ||
           connection.expiresAt <= Date.now() ||
           (settings.mode === 'Solo' &&
             (settings.ownerEmployeeId !== employee.id ||
