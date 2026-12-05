@@ -276,6 +276,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/auth/logout': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_logout'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/auth/me/preferences': {
     parameters: {
       query?: never;
@@ -2174,6 +2190,10 @@ export interface components {
     };
     RefreshDto: {
       /** @description A refresh token previously returned from /auth/login or /auth/refresh. */
+      refreshToken: string;
+    };
+    LogoutDto: {
+      /** @description The refresh token for the session family that should be revoked. */
       refreshToken: string;
     };
     /**
@@ -4445,7 +4465,15 @@ export interface operations {
       };
     };
     responses: {
+      /** @description Authentication succeeded. */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The account or network source exceeded its login budget. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -4467,6 +4495,28 @@ export interface operations {
     };
     responses: {
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AuthController_logout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LogoutDto'];
+      };
+    };
+    responses: {
+      /** @description The refresh session was revoked. */
+      204: {
         headers: {
           [name: string]: unknown;
         };
