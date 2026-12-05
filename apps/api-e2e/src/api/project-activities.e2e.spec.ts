@@ -318,9 +318,15 @@ describe('Project activity catalog', () => {
     const inactiveConflict = await addOrder().expect(409);
     expect(inactiveConflict.body.code).toBe('PROJECT_HAS_ACTIVITIES');
 
-    const item = await ctx.http.get(projectPath).expect(200);
+    const item = await ctx.http
+      .get(projectPath)
+      .auth(token, { type: 'bearer' })
+      .expect(200);
     expect(item.body.activityCount).toBe(1);
-    const listed = await ctx.http.get('/api/projects').expect(200);
+    const listed = await ctx.http
+      .get('/api/projects')
+      .auth(token, { type: 'bearer' })
+      .expect(200);
     expect(listed.body).toContainEqual(
       expect.objectContaining({ id: project.id, activityCount: 1 }),
     );
@@ -331,8 +337,14 @@ describe('Project activity catalog', () => {
       .expect(200);
     expect(edited.body.activityCount).toBe(1);
 
-    await ctx.http.delete(activityPath).auth(token, { type: 'bearer' }).expect(204);
-    const empty = await ctx.http.get(projectPath).expect(200);
+    await ctx.http
+      .delete(activityPath)
+      .auth(token, { type: 'bearer' })
+      .expect(204);
+    const empty = await ctx.http
+      .get(projectPath)
+      .auth(token, { type: 'bearer' })
+      .expect(200);
     expect(empty.body.activityCount).toBe(0);
     await addOrder().expect(201);
   });
@@ -357,7 +369,10 @@ describe('Project activity catalog', () => {
     } else {
       expect(activity.body.code).toBe('PROJECT_HAS_SERVICE_ORDERS');
     }
-    const saved = await ctx.http.get(`/api/projects/${project.id}`).expect(200);
+    const saved = await ctx.http
+      .get(`/api/projects/${project.id}`)
+      .auth(token, { type: 'bearer' })
+      .expect(200);
     expect(saved.body.activityCount).toBe(activity.status === 201 ? 1 : 0);
     expect(saved.body.serviceOrders).toHaveLength(order.status === 201 ? 1 : 0);
   });
@@ -382,7 +397,10 @@ describe('Project activity catalog', () => {
       },
     });
 
-    const mixed = await ctx.http.get(projectPath).expect(200);
+    const mixed = await ctx.http
+      .get(projectPath)
+      .auth(token, { type: 'bearer' })
+      .expect(200);
     expect(mixed.body).toMatchObject({
       activityCount: 1,
       serviceOrders: [expect.objectContaining({ id: legacyOrder.id })],
@@ -423,7 +441,10 @@ describe('Project activity catalog', () => {
       .delete(`${path}/${activity.id}`)
       .auth(token, { type: 'bearer' })
       .expect(409);
-    await ctx.http.delete(orderPath).auth(token, { type: 'bearer' }).expect(204);
+    await ctx.http
+      .delete(orderPath)
+      .auth(token, { type: 'bearer' })
+      .expect(204);
     expect(
       await ctx.prisma.timeEntry.findUnique({ where: { id: entry.id } }),
     ).toEqual(entry);
