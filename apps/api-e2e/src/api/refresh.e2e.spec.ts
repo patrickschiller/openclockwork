@@ -1,4 +1,8 @@
-import { createTestApp, seedEmployee, type TestContext } from '../support/test-app';
+import {
+  createTestApp,
+  seedEmployee,
+  type TestContext,
+} from '../support/test-app';
 
 describe('Auth — refresh tokens', () => {
   let ctx: TestContext;
@@ -58,6 +62,66 @@ describe('Auth — refresh tokens', () => {
       .expect(200);
   });
 
+  it('detects refresh-token replay and revokes the whole session family', async () => {
+    await seedEmployee(ctx.prisma, {
+      personalNo: '0001',
+      firstName: 'Hannah',
+      lastName: 'Roth',
+      email: 'hannah@test.local',
+    });
+    const login = await ctx.http
+      .post('/api/auth/login')
+      .send({ email: 'hannah@test.local', password: 'test1234' })
+      .expect(200);
+    const rotated = await ctx.http
+      .post('/api/auth/refresh')
+      .send({ refreshToken: login.body.refreshToken })
+      .expect(200);
+
+    // Reusing the consumed token is treated as family compromise.
+    await ctx.http
+      .post('/api/auth/refresh')
+      .send({ refreshToken: login.body.refreshToken })
+      .expect(401);
+    await ctx.http
+      .post('/api/auth/refresh')
+      .send({ refreshToken: rotated.body.refreshToken })
+      .expect(401);
+    await ctx.http
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${rotated.body.accessToken}`)
+      .expect(401);
+  });
+
+  it('server logout revokes refresh and access tokens in Solo mode', async () => {
+    const employee = await seedEmployee(ctx.prisma, {
+      personalNo: '0001',
+      firstName: 'Hannah',
+      lastName: 'Roth',
+      email: 'hannah@test.local',
+    });
+    await ctx.prisma.installationSettings.create({
+      data: { mode: 'Solo', ownerEmployeeId: employee.id },
+    });
+    const login = await ctx.http
+      .post('/api/auth/login')
+      .send({ email: 'hannah@test.local', password: 'test1234' })
+      .expect(200);
+
+    await ctx.http
+      .post('/api/auth/logout')
+      .send({ refreshToken: login.body.refreshToken })
+      .expect(204);
+    await ctx.http
+      .post('/api/auth/refresh')
+      .send({ refreshToken: login.body.refreshToken })
+      .expect(401);
+    await ctx.http
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .expect(401);
+  });
+
   it('rejects garbage refresh token with 401', async () => {
     await ctx.http
       .post('/api/auth/refresh')
@@ -110,7 +174,10 @@ describe('Auth — refresh tokens', () => {
       .post('/api/auth/login')
       .send({ email: 'hannah@test.local', password: 'test1234' })
       .expect(200);
-    await ctx.prisma.employee.update({ where: { id: e.id }, data: { isActive: false } });
+    await ctx.prisma.employee.update({
+      where: { id: e.id },
+      data: { isActive: false },
+    });
     await ctx.http
       .post('/api/auth/refresh')
       .send({ refreshToken: login.body.refreshToken })

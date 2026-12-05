@@ -1,14 +1,16 @@
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { ThemePreference } from '@prisma/client';
+import { ThemePreference, type Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { InstallationService } from '../installation/installation.service';
 import type { JwtPayload } from './jwt.strategy';
@@ -21,6 +23,20 @@ import type {
 const ACCESS_TTL = '15m';
 const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL = '7d';
+const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_LOCK_MS = 15 * 60 * 1000;
+const ACCOUNT_ATTEMPT_LIMIT = 5;
+const SOURCE_ATTEMPT_LIMIT = 100;
+// A fixed cost-10 bcrypt hash keeps unknown accounts on the same expensive
+// password-verification path as production employee accounts.
+const DUMMY_PASSWORD_HASH =
+  '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
+
+interface LoginLimitKey {
+  key: string;
+  limit: number;
+}
 
 @Injectable()
 export class AuthService {
@@ -30,25 +46,50 @@ export class AuthService {
     private readonly installation: InstallationService,
   ) {}
 
-  async login(email: string, password: string): Promise<LoginResponse> {
-    const employee = await this.prisma.employee.findUnique({
-      where: { email },
-    });
-    if (!employee || !employee.isActive) {
+  async login(
+    email: string,
+    password: string,
+    source: string,
+  ): Promise<LoginResponse> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const limitKeys = this.loginLimitKeys(normalizedEmail, source);
+    const retryAfterSeconds = await this.reserveLoginAttempt(limitKeys);
+    if (retryAfterSeconds !== null) {
+      throw this.loginRateLimited(retryAfterSeconds);
+    }
+    const [employee, settings] = await Promise.all([
+      this.prisma.employee.findUnique({ where: { email: normalizedEmail } }),
+      this.installation.getSettings(),
+    ]);
+    const passwordMatches = await bcrypt.compare(
+      password,
+      employee?.passwordHash ?? DUMMY_PASSWORD_HASH,
+    );
+    const actorAllowed =
+      employee?.isActive &&
+      (settings.mode !== 'Solo' || settings.ownerEmployeeId === employee.id);
+    if (!actorAllowed || !passwordMatches) {
       throw new UnauthorizedException('Invalid credentials');
     }
-    const ok = await bcrypt.compare(password, employee.passwordHash);
-    if (!ok) throw new UnauthorizedException('Invalid credentials');
-    await this.installation.assertActorAccess(employee.id);
+    await this.completeSuccessfulLogin(limitKeys);
 
-    const tokens = await this.issueTokenPair({
+    const sessionId = randomUUID();
+    const issued = await this.issueTokenPair(sessionId, {
       sub: employee.id,
       email: employee.email,
       role: employee.role,
       ver: employee.authVersion,
     });
+    await this.prisma.authSession.create({
+      data: {
+        id: sessionId,
+        employeeId: employee.id,
+        refreshTokenHash: issued.refreshTokenHash,
+        expiresAt: issued.refreshExpiresAt,
+      },
+    });
     return {
-      ...tokens,
+      ...issued.tokens,
       employee: this.toProfile(employee),
     };
   }
@@ -77,9 +118,19 @@ export class AuthService {
     )
       throw new UnauthorizedException('Current password is incorrect');
     const passwordHash = await bcrypt.hash(newPassword, 10);
-    const changed = await this.prisma.employee.updateMany({
-      where: { id: employeeId, passwordHash: employee.passwordHash },
-      data: { passwordHash, authVersion: { increment: 1 } },
+    const changed = await this.prisma.$transaction(async (tx) => {
+      await this.lockEmployeeAuth(tx, employeeId);
+      const result = await tx.employee.updateMany({
+        where: { id: employeeId, passwordHash: employee.passwordHash },
+        data: { passwordHash, authVersion: { increment: 1 } },
+      });
+      if (result.count) {
+        await tx.authSession.updateMany({
+          where: { employeeId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+      return result;
     });
     if (!changed.count)
       throw new UnauthorizedException(
@@ -151,25 +202,84 @@ export class AuthService {
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
     }
-    if (payload.typ !== 'refresh') {
-      throw new UnauthorizedException('Token is not a refresh token');
+    if (payload.typ !== 'refresh' || !payload.sid || !payload.sub) {
+      throw new UnauthorizedException('Invalid refresh token');
     }
-    // Re-check the employee exists and is still active — a deactivation
-    // between login and refresh must invalidate the session.
-    const employee = await this.prisma.employee.findUnique({
-      where: { id: payload.sub },
+    const employeeId = payload.sub;
+    const sessionId = payload.sid;
+    await this.installation.assertActorAccess(employeeId);
+    const presentedHash = this.hash(refreshToken);
+    const tokens = await this.prisma.$transaction(async (tx) => {
+      await this.lockEmployeeAuth(tx, employeeId);
+      await this.lockSession(tx, sessionId);
+      const [session, employee] = await Promise.all([
+        tx.authSession.findUnique({ where: { id: sessionId } }),
+        tx.employee.findUnique({ where: { id: employeeId } }),
+      ]);
+      const now = new Date();
+      const sessionMatches =
+        session?.employeeId === employeeId &&
+        !session.revokedAt &&
+        session.expiresAt > now &&
+        session.refreshTokenHash === presentedHash;
+      const employeeMatches =
+        employee?.isActive && (payload.ver ?? 0) === employee.authVersion;
+      if (!sessionMatches || !employeeMatches) {
+        // A validly signed token for an existing family that is no longer the
+        // current token is a replay. Revoke the family so the token minted by
+        // the winning rotation cannot be used either.
+        if (session && !session.revokedAt) {
+          await tx.authSession.update({
+            where: { id: session.id },
+            data: { revokedAt: now },
+          });
+        }
+        return null;
+      }
+      const issued = await this.issueTokenPair(session.id, {
+        sub: employee.id,
+        email: employee.email,
+        role: employee.role,
+        ver: employee.authVersion,
+      });
+      await tx.authSession.update({
+        where: { id: session.id },
+        data: {
+          refreshTokenHash: issued.refreshTokenHash,
+          expiresAt: issued.refreshExpiresAt,
+          lastRotatedAt: now,
+        },
+      });
+      return issued.tokens;
     });
-    if (!employee || !employee.isActive) {
-      throw new UnauthorizedException('Account is no longer active');
+    if (!tokens) throw new UnauthorizedException('Invalid refresh token');
+    return tokens;
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    let payload: JwtPayload;
+    try {
+      // Logout remains useful when the short-lived access or refresh token has
+      // just expired. Signature verification is still mandatory.
+      payload = await this.jwt.verifyAsync<JwtPayload>(refreshToken, {
+        ignoreExpiration: true,
+      });
+    } catch {
+      return;
     }
-    if ((payload.ver ?? 0) !== employee.authVersion)
-      throw new UnauthorizedException('Session no longer valid');
-    await this.installation.assertActorAccess(employee.id);
-    return this.issueTokenPair({
-      sub: employee.id,
-      email: employee.email,
-      role: employee.role,
-      ver: employee.authVersion,
+    if (payload.typ !== 'refresh' || !payload.sid || !payload.sub) return;
+    const employeeId = payload.sub;
+    const sessionId = payload.sid;
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockSession(tx, sessionId);
+      await tx.authSession.updateMany({
+        where: {
+          id: sessionId,
+          employeeId,
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      });
     });
   }
 
@@ -180,19 +290,173 @@ export class AuthService {
    * pair has at most a 7-day window.
    */
   private async issueTokenPair(
-    base: Omit<JwtPayload, 'typ'>,
-  ): Promise<RefreshResponse> {
+    sessionId: string,
+    base: Omit<JwtPayload, 'typ' | 'sid'>,
+  ): Promise<{
+    tokens: RefreshResponse;
+    refreshTokenHash: string;
+    refreshExpiresAt: Date;
+  }> {
     // `jwtid` ensures every token has a unique string even when signed at the
     // same second with the same payload (otherwise login + immediate refresh
     // would mint identical access tokens).
     const accessToken = await this.jwt.signAsync(
-      { ...base, typ: 'access' satisfies JwtPayload['typ'] },
+      { ...base, sid: sessionId, typ: 'access' satisfies JwtPayload['typ'] },
       { expiresIn: ACCESS_TTL, jwtid: randomUUID() },
     );
     const refreshToken = await this.jwt.signAsync(
-      { ...base, typ: 'refresh' satisfies JwtPayload['typ'] },
+      { ...base, sid: sessionId, typ: 'refresh' satisfies JwtPayload['typ'] },
       { expiresIn: REFRESH_TTL, jwtid: randomUUID() },
     );
-    return { accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS };
+    return {
+      tokens: { accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS },
+      refreshTokenHash: this.hash(refreshToken),
+      refreshExpiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+    };
+  }
+
+  private hash(value: string): string {
+    return createHash('sha256').update(value).digest('hex');
+  }
+
+  private loginLimitKeys(email: string, source: string): LoginLimitKey[] {
+    return [
+      {
+        key: this.hash(`account:${email}`),
+        limit: ACCOUNT_ATTEMPT_LIMIT,
+      },
+      {
+        key: this.hash(`source:${source || 'unknown-peer'}`),
+        limit: SOURCE_ATTEMPT_LIMIT,
+      },
+    ];
+  }
+
+  private async reserveLoginAttempt(
+    keys: LoginLimitKey[],
+  ): Promise<number | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockLoginKeys(tx, keys);
+      const now = new Date();
+      await tx.loginAttemptState.deleteMany({
+        where: { expiresAt: { lte: now } },
+      });
+      const rows = await tx.loginAttemptState.findMany({
+        where: { key: { in: keys.map(({ key }) => key) } },
+      });
+      const rowsByKey = new Map(rows.map((row) => [row.key, row]));
+      const activeRetryAfter = rows.reduce((maximum, row) => {
+        const remaining = row.lockedUntil
+          ? row.lockedUntil.getTime() - now.getTime()
+          : 0;
+        return Math.max(maximum, remaining);
+      }, 0);
+      if (activeRetryAfter > 0) {
+        return Math.max(1, Math.ceil(activeRetryAfter / 1000));
+      }
+
+      let retryAfter = 0;
+      for (const { key, limit } of keys) {
+        const current = rowsByKey.get(key);
+        const reset =
+          !current ||
+          now.getTime() - current.windowStartedAt.getTime() >= LOGIN_WINDOW_MS;
+        const attemptCount = reset ? 1 : current.attemptCount + 1;
+        const windowStartedAt = reset ? now : current.windowStartedAt;
+        const windowExpiresAt = windowStartedAt.getTime() + LOGIN_WINDOW_MS;
+        const lockedUntil =
+          attemptCount > limit
+            ? new Date(Math.max(windowExpiresAt, now.getTime() + LOGIN_LOCK_MS))
+            : reset
+              ? null
+              : current.lockedUntil;
+        const expiresAt = new Date(
+          Math.max(windowExpiresAt, lockedUntil?.getTime() ?? 0),
+        );
+        await tx.loginAttemptState.upsert({
+          where: { key },
+          create: {
+            key,
+            attemptCount,
+            windowStartedAt,
+            lockedUntil,
+            expiresAt,
+          },
+          update: {
+            attemptCount,
+            windowStartedAt,
+            lockedUntil,
+            expiresAt,
+          },
+        });
+        if (lockedUntil) {
+          retryAfter = Math.max(
+            retryAfter,
+            lockedUntil.getTime() - now.getTime(),
+          );
+        }
+      }
+      return retryAfter > 0 ? Math.max(1, Math.ceil(retryAfter / 1000)) : null;
+    });
+  }
+
+  private async completeSuccessfulLogin(keys: LoginLimitKey[]): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockLoginKeys(tx, keys);
+      await tx.loginAttemptState.deleteMany({ where: { key: keys[0].key } });
+      const source = await tx.loginAttemptState.findUnique({
+        where: { key: keys[1].key },
+      });
+      const now = new Date();
+      // Remove only this successful request's reservation. If other parallel
+      // attempts already locked the source, preserving that lock takes priority.
+      if (source && (!source.lockedUntil || source.lockedUntil <= now)) {
+        if (source.attemptCount <= 1) {
+          await tx.loginAttemptState.delete({ where: { key: source.key } });
+        } else {
+          await tx.loginAttemptState.update({
+            where: { key: source.key },
+            data: {
+              attemptCount: { decrement: 1 },
+              lockedUntil: null,
+            },
+          });
+        }
+      }
+    });
+  }
+
+  private async lockLoginKeys(
+    tx: Prisma.TransactionClient,
+    keys: LoginLimitKey[],
+  ): Promise<void> {
+    for (const key of keys.map(({ key }) => key).sort()) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`auth-login:${key}`}, 0))`;
+    }
+  }
+
+  private async lockEmployeeAuth(
+    tx: Prisma.TransactionClient,
+    employeeId: string,
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`auth-employee:${employeeId}`}, 0))`;
+  }
+
+  private async lockSession(
+    tx: Prisma.TransactionClient,
+    sessionId: string,
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`auth-session:${sessionId}`}, 0))`;
+  }
+
+  private loginRateLimited(retryAfterSeconds: number): HttpException {
+    return new HttpException(
+      {
+        code: 'AUTH_LOGIN_RATE_LIMITED',
+        message: 'Too many login attempts; try again later',
+        retryAfterSeconds,
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
   }
 }

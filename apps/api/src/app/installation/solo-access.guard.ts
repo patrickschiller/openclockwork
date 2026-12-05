@@ -29,7 +29,7 @@ export class SoloAccessGuard extends AuthGuard('jwt') {
     );
     if (
       req.method === 'OPTIONS' ||
-      ['/health', '/auth/login', '/auth/refresh'].includes(path)
+      ['/health', '/auth/login', '/auth/refresh', '/auth/logout'].includes(path)
     )
       return true;
     await super.canActivate(context);
