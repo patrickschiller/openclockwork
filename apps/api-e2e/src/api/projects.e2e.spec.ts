@@ -39,14 +39,17 @@ describe('Projects — CRUD, service orders, assignment matrix', () => {
       firstName: 'Willi',
       lastName: 'Worker',
       email: 'worker@test.local',
+      managerId: manager.id,
     });
     return { hr, manager, worker };
   }
 
-  it('GET /projects is readable without a token; mutations are role-guarded', async () => {
-    const { manager, worker } = await fixture();
+  it('project reads and mutations require authentication and the Manager/HRAdmin role', async () => {
+    const { hr, manager, worker } = await fixture();
+    const existing = await seedProject(ctx.prisma, { code: 'P-EXISTING' });
 
-    await ctx.http.get('/api/projects').expect(200);
+    await ctx.http.get('/api/projects').expect(401);
+    await ctx.http.get(`/api/projects/${existing.id}`).expect(401);
     await ctx.http
       .post('/api/projects')
       .send({ code: 'P-1', name: 'One' })
@@ -54,12 +57,28 @@ describe('Projects — CRUD, service orders, assignment matrix', () => {
 
     const workerToken = await login(ctx.http, worker.email);
     await ctx.http
+      .get('/api/projects')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .expect(403);
+    await ctx.http
+      .get(`/api/projects/${existing.id}`)
+      .set('Authorization', `Bearer ${workerToken}`)
+      .expect(403);
+    await ctx.http
       .post('/api/projects')
       .set('Authorization', `Bearer ${workerToken}`)
       .send({ code: 'P-1', name: 'One' })
       .expect(403);
 
     const managerToken = await login(ctx.http, manager.email);
+    await ctx.http
+      .get('/api/projects')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .expect(200);
+    await ctx.http
+      .get(`/api/projects/${existing.id}`)
+      .set('Authorization', `Bearer ${managerToken}`)
+      .expect(200);
     const created = await ctx.http
       .post('/api/projects')
       .set('Authorization', `Bearer ${managerToken}`)
@@ -69,6 +88,16 @@ describe('Projects — CRUD, service orders, assignment matrix', () => {
     expect(created.body.isActive).toBe(true);
     expect(created.body.assignedEmployeeCount).toBe(0);
     expect(created.body.activityCount).toBe(0);
+
+    const hrToken = await login(ctx.http, hr.email);
+    await ctx.http
+      .get('/api/projects')
+      .set('Authorization', `Bearer ${hrToken}`)
+      .expect(200);
+    await ctx.http
+      .get(`/api/projects/${existing.id}`)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .expect(200);
   });
 
   it('HRAdmin may create; duplicate codes are rejected with 409', async () => {
@@ -98,10 +127,14 @@ describe('Projects — CRUD, service orders, assignment matrix', () => {
       .expect(200);
     expect(updated.body.isActive).toBe(false);
 
-    const activeOnly = await ctx.http.get('/api/projects').expect(200);
+    const activeOnly = await ctx.http
+      .get('/api/projects')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
     expect(activeOnly.body.length).toBe(0);
     const all = await ctx.http
       .get('/api/projects?includeInactive=true')
+      .set('Authorization', `Bearer ${token}`)
       .expect(200);
     expect(all.body.length).toBe(1);
   });
@@ -168,7 +201,10 @@ describe('Projects — CRUD, service orders, assignment matrix', () => {
       .delete(`/api/projects/${p1.id}/service-orders/${created.body.id}`)
       .set('Authorization', `Bearer ${token}`)
       .expect(204);
-    const after = await ctx.http.get(`/api/projects/${p1.id}`).expect(200);
+    const after = await ctx.http
+      .get(`/api/projects/${p1.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
     expect(after.body.serviceOrders.length).toBe(0);
   });
 
@@ -223,6 +259,7 @@ describe('Projects — CRUD, service orders, assignment matrix', () => {
 
   it('bookable returns only active, assigned projects with their active orders', async () => {
     const { worker } = await fixture();
+    const token = await login(ctx.http, worker.email);
     const active = await seedProject(ctx.prisma, {
       code: 'P-ACTIVE',
       assigneeIds: [worker.id],
@@ -240,6 +277,7 @@ describe('Projects — CRUD, service orders, assignment matrix', () => {
 
     const res = await ctx.http
       .get(`/api/projects/bookable?employeeId=${worker.id}`)
+      .set('Authorization', `Bearer ${token}`)
       .expect(200);
     expect(res.body).toEqual([
       {
@@ -259,6 +297,45 @@ describe('Projects — CRUD, service orders, assignment matrix', () => {
         ],
       },
     ]);
+  });
+
+  it('scopes bookable projects to self, direct reports, or HRAdmin', async () => {
+    const { hr, manager, worker } = await fixture();
+    const unrelatedManager = await seedEmployee(ctx.prisma, {
+      personalNo: '0011',
+      firstName: 'Una',
+      lastName: 'Related',
+      email: 'unrelated-manager@test.local',
+      role: 'Manager',
+    });
+    const otherEmployee = await seedEmployee(ctx.prisma, {
+      personalNo: '1002',
+      firstName: 'Other',
+      lastName: 'Employee',
+      email: 'other@test.local',
+    });
+    await seedProject(ctx.prisma, {
+      code: 'P-SCOPED',
+      assigneeIds: [worker.id],
+    });
+
+    await ctx.http
+      .get(`/api/projects/bookable?employeeId=${worker.id}`)
+      .expect(401);
+    for (const actor of [worker, manager, hr]) {
+      const token = await login(ctx.http, actor.email);
+      await ctx.http
+        .get(`/api/projects/bookable?employeeId=${worker.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+    }
+    for (const actor of [unrelatedManager, otherEmployee]) {
+      const token = await login(ctx.http, actor.email);
+      await ctx.http
+        .get(`/api/projects/bookable?employeeId=${worker.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+    }
   });
 
   it('service orders with booked time cannot be deleted (409), only deactivated', async () => {
@@ -341,7 +418,8 @@ describe('Projects — CRUD, service orders, assignment matrix', () => {
   });
 
   it('reports gross booked minutes per project and order (closed, non-rejected)', async () => {
-    const { worker } = await fixture();
+    const { manager, worker } = await fixture();
+    const token = await login(ctx.http, manager.email);
     const project = await seedProject(ctx.prisma, {
       code: 'P-IST',
       assigneeIds: [worker.id],
@@ -378,7 +456,10 @@ describe('Projects — CRUD, service orders, assignment matrix', () => {
       },
     }); // open → ignored
 
-    const res = await ctx.http.get(`/api/projects/${project.id}`).expect(200);
+    const res = await ctx.http
+      .get(`/api/projects/${project.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
     expect(res.body.bookedMinutes).toBe(240);
     expect(res.body.serviceOrders[0].bookedMinutes).toBe(120);
   });

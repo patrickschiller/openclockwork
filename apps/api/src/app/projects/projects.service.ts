@@ -71,9 +71,7 @@ export class ProjectsService {
       }),
       this.loadIstStats(),
     ]);
-    return rows.map((r) =>
-      toProjectDto(r, stats.get(r.id) ?? EMPTY_IST_STATS),
-    );
+    return rows.map((r) => toProjectDto(r, stats.get(r.id) ?? EMPTY_IST_STATS));
   }
 
   async getById(id: string): Promise<ProjectDto> {
@@ -498,7 +496,11 @@ export class ProjectsService {
   }
 
   /** Active projects the employee is assigned to — the booking selector source. */
-  async listBookable(employeeId: string): Promise<BookableProjectDto[]> {
+  async listBookable(
+    employeeId: string,
+    actor: JwtUser,
+  ): Promise<BookableProjectDto[]> {
+    await this.assertBookableReadAccess(employeeId, actor);
     const rows = await this.prisma.project.findMany({
       where: {
         isActive: true,
@@ -529,6 +531,23 @@ export class ProjectsService {
       ...row,
       customerName: customer?.name ?? null,
     }));
+  }
+
+  private async assertBookableReadAccess(
+    employeeId: string,
+    actor: JwtUser,
+  ): Promise<void> {
+    if (employeeId === actor.id || actor.role === 'HRAdmin') return;
+    const isDirectReport =
+      actor.role === 'Manager' &&
+      (await this.prisma.employee.count({
+        where: { id: employeeId, managerId: actor.id },
+      })) > 0;
+    if (!isDirectReport) {
+      throw new ForbiddenException(
+        "Employees may only access their own or their team's bookable projects",
+      );
+    }
   }
 
   /**
