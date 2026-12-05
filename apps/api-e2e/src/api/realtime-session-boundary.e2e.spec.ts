@@ -105,9 +105,7 @@ describe('Realtime session boundary against persisted identity and installation 
     await gateway.handleConnection(client);
     expect(client.data.user.role).toBe('Manager');
     await gateway.broadcast('project:changed', { projectId: 'example' });
-    expect(client.emit).toHaveBeenCalledWith('project:changed', {
-      projectId: 'example',
-    });
+    expect(client.emit).toHaveBeenCalledWith('project:changed');
     jest.mocked(client.emit).mockClear();
     await ctx.prisma.employee.update({
       where: { id: owner.id },
@@ -132,9 +130,7 @@ describe('Realtime session boundary against persisted identity and installation 
       update: { mode: 'Solo', ownerEmployeeId: owner.id },
     });
     await gateway.broadcast('time-entry:created', { employeeId: owner.id });
-    expect(ownerClient.emit).toHaveBeenCalledWith('time-entry:created', {
-      employeeId: owner.id,
-    });
+    expect(ownerClient.emit).toHaveBeenCalledWith('time-entry:created');
     expect(otherClient.emit).not.toHaveBeenCalled();
     expect(otherClient.disconnect).toHaveBeenCalledWith(true);
     jest.mocked(ownerClient.emit).mockClear();
@@ -161,9 +157,7 @@ describe('Realtime session boundary against persisted identity and installation 
     });
     expect(oldClient.disconnect).toHaveBeenCalledWith(true);
     expect(oldClient.emit).not.toHaveBeenCalled();
-    expect(newClient.emit).toHaveBeenCalledWith('project:changed', {
-      projectId: 'after-password-change',
-    });
+    expect(newClient.emit).toHaveBeenCalledWith('project:changed');
     const denied = socket(oldToken);
     await gateway.handleConnection(denied);
     expect(denied.disconnect).toHaveBeenCalledWith(true);
@@ -179,5 +173,46 @@ describe('Realtime session boundary against persisted identity and installation 
     await gateway.broadcast('project:changed', { projectId: 'private' });
     expect(client.disconnect).toHaveBeenCalledWith(true);
     expect(client.emit).not.toHaveBeenCalled();
+  });
+
+  it('disconnects a client whose server-side login session was revoked', async () => {
+    const { owner } = await fixture();
+    const client = socket(await login(ctx.http, owner.email));
+    await gateway.handleConnection(client);
+    const session = await ctx.prisma.authSession.findFirstOrThrow({
+      where: { employeeId: owner.id },
+    });
+    await ctx.prisma.authSession.update({
+      where: { id: session.id },
+      data: { revokedAt: new Date() },
+    });
+
+    await gateway.broadcast('project:changed', { projectId: 'revoked' });
+
+    expect(client.disconnect).toHaveBeenCalledWith(true);
+    expect(client.emit).not.toHaveBeenCalled();
+  });
+
+  it('emits opaque Team invalidations without cross-user payload metadata', async () => {
+    const { owner, other } = await fixture();
+    const ownerClient = socket(await login(ctx.http, owner.email));
+    const otherClient = socket(await login(ctx.http, other.email));
+    await gateway.handleConnection(ownerClient);
+    await gateway.handleConnection(otherClient);
+
+    await gateway.broadcast('request:transitioned', {
+      id: 'private-request',
+      employeeId: owner.id,
+      workflowState: 'PendingManager',
+      actorId: owner.id,
+    });
+
+    for (const client of [ownerClient, otherClient]) {
+      expect(client.emit).toHaveBeenCalledWith('request:transitioned');
+      expect(client.emit).not.toHaveBeenCalledWith(
+        'request:transitioned',
+        expect.anything(),
+      );
+    }
   });
 });
