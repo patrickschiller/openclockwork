@@ -33,6 +33,7 @@ export class InvalidWorkflowTransitionError extends Error {
 
 export interface TransitionContext {
   hasSubstitute: boolean;
+  approvedVacation?: { from: Date; today: string };
 }
 
 const FINAL_STATES: ReadonlySet<WorkflowState> = new Set(['Approved', 'Rejected', 'Cancelled']);
@@ -47,6 +48,14 @@ export function nextState(
   ctx: TransitionContext = { hasSubstitute: false },
 ): WorkflowState {
   if (event === 'cancel') {
+    if (
+      state === 'Approved' &&
+      ctx.approvedVacation &&
+      ctx.approvedVacation.from.toISOString().slice(0, 10) >
+        ctx.approvedVacation.today
+    ) {
+      return 'Cancelled';
+    }
     if (isFinal(state)) throw new InvalidWorkflowTransitionError(state, event);
     return 'Cancelled';
   }

@@ -1469,6 +1469,22 @@ export const api = {
     const qs = params.toString();
     return request<RequestDto[]>(`/api/requests${qs ? `?${qs}` : ''}`);
   },
+  searchVacations: (filters: {
+    employeeId: string;
+    from: string;
+    to: string;
+    cursor?: string;
+  }) => {
+    const params = new URLSearchParams({
+      employeeId: filters.employeeId,
+      from: filters.from,
+      to: filters.to,
+    });
+    if (filters.cursor) params.set('cursor', filters.cursor);
+    return request<{ items: RequestDto[]; nextCursor: string | null }>(
+      `/api/requests/vacation-search?${params}`,
+    );
+  },
   timeAdjustmentTargets: () =>
     request<TimeAdjustmentTargetDto[]>('/api/requests/time-adjustment-targets'),
   requestTimeEntryAudit: (id: string) =>
@@ -1567,10 +1583,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ actorId, note }),
     }),
-  cancelRequest: (id: string, actorId: string, note?: string) =>
+  cancelRequest: (
+    id: string,
+    actorId: string,
+    note?: string,
+    expectedUpdatedAt?: string,
+  ) =>
     request<RequestDto>(`/api/requests/${id}/cancel`, {
       method: 'POST',
-      body: JSON.stringify({ actorId, note: note ?? null }),
+      body: JSON.stringify({ actorId, note: note ?? null, expectedUpdatedAt }),
     }),
   bulkApproveRequests: (
     actorId: string,

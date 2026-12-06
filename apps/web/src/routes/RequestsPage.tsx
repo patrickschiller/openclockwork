@@ -17,6 +17,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  canCancelVacation,
+  useVacationCancellationDate,
+  VacationCancellationDialog,
+} from '../components/VacationCancellationDialog';
+import {
   api,
   type RequestDto,
   type RequestType,
@@ -89,6 +94,11 @@ export function RequestsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
+  const [vacationToCancel, setVacationToCancel] = useState<RequestDto | null>(
+    null,
+  );
+  const [vacationCancelled, setVacationCancelled] = useState(false);
+  const today = useVacationCancellationDate();
 
   const requests = useQuery({
     queryKey: ['requests', { employeeId }],
@@ -135,11 +145,26 @@ export function RequestsPage() {
           }}
         />
       )}
+      {vacationToCancel && (
+        <VacationCancellationDialog
+          request={vacationToCancel}
+          onClose={() => setVacationToCancel(null)}
+          onCancelled={() => {
+            setVacationToCancel(null);
+            setVacationCancelled(true);
+          }}
+        />
+      )}
       <Card>
         <CardHeader>
           <CardTitle>{t('requests.own')}</CardTitle>
         </CardHeader>
         <CardContent>
+          {vacationCancelled && (
+            <p role="status" className="text-sm">
+              {t('requests.vacationCancelled')}
+            </p>
+          )}
           {requests.data && requests.data.length > 0 ? (
             <ul className="divide-y text-sm">
               {requests.data.map((r) => (
@@ -184,6 +209,19 @@ export function RequestsPage() {
                         {enumLabel(r.workflowState)}
                       </Badge>
                     )}
+                    {r.employeeId === employeeId &&
+                      canCancelVacation(r, today) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setVacationCancelled(false);
+                            setVacationToCancel(r);
+                          }}
+                        >
+                          {t('requests.vacationCancelAction')}
+                        </Button>
+                      )}
                   </div>
                   {r.type === 'TimeAdjustment' && (
                     <div className="w-full space-y-2">
