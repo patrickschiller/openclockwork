@@ -24,13 +24,18 @@ describe('Time entry activity corrections', () => {
     await ctx.reset();
   });
 
-  async function employee(label: string, role?: 'Manager' | 'HRAdmin') {
+  async function employee(
+    label: string,
+    role?: 'Manager' | 'HRAdmin',
+    managerId?: string,
+  ) {
     return seedEmployee(ctx.prisma, {
       personalNo: label,
       firstName: 'Synthetic',
       lastName: label,
       email: `${label}@editor.test`,
       role,
+      managerId,
     });
   }
 
@@ -39,11 +44,9 @@ describe('Time entry activity corrections', () => {
   }
 
   async function fixture() {
-    const worker = await employee('worker');
-    const other = await employee('other');
-    // Manager is intentionally not the entry owner's supervisor or assigned to
-    // the entry's project; the existing editor permits privileged corrections.
     const manager = await employee('manager', 'Manager');
+    const worker = await employee('worker', undefined, manager.id);
+    const other = await employee('other');
     const hr = await employee('hr', 'HRAdmin');
     const assigned = await seedProject(ctx.prisma, {
       code: 'EDITOR',

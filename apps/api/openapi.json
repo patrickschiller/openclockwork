@@ -1129,6 +1129,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": ["work-schedules"]
       },
       "post": {
@@ -1189,6 +1194,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": ["work-schedules"]
       },
       "put": {
@@ -1357,6 +1367,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": ["projects"]
       },
       "post": {
@@ -1437,6 +1452,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": ["projects"]
       }
     },
@@ -1465,6 +1485,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": ["projects"]
       },
       "put": {
