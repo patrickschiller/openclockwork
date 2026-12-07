@@ -1,3 +1,54 @@
+# OpenClockwork v2.5.0
+
+## Vacation cancellation and birthday greetings in Team mode
+
+- Employees and HR administrators can cancel pending vacation requests or
+  approved vacations. For approved leave, cancellation is available until the
+  first day begins in the installation's timezone. HR can search by employee
+  and vacation dates. Cancellation
+  restores the applicable vacation balance, updates the calendar and retains
+  the approval and cancellation history.
+  [PR #73](https://github.com/patrickschiller/openclockwork/pull/73)
+- HR administrators can optionally record or clear an employee's birth date.
+  Employees see a dismissible greeting after signing in on their birthday.
+  The greeting respects reduced-motion preferences. The full birth date is
+  available only in the HR employee detail view.
+  [PR #76](https://github.com/patrickschiller/openclockwork/pull/76)
+
+## Security
+
+- In Team mode, managers can access other employees' time entries only for
+  their direct reports. Project and work-schedule administration requires
+  the appropriate authenticated roles.
+  [PR #70](https://github.com/patrickschiller/openclockwork/pull/70)
+- Authentication now uses revocable sessions with refresh-token rotation and
+  replay protection. Repeated failed sign-ins are rate limited.
+  [PR #71](https://github.com/patrickschiller/openclockwork/pull/71)
+- Realtime events signal changes without including record data. The server
+  rechecks sessions and disconnects clients whose access is no longer valid.
+  [PR #72](https://github.com/patrickschiller/openclockwork/pull/72)
+
+## Upgrading from 2.4.0
+
+- Back up PostgreSQL and attachments, then apply the two forward migrations
+  for authentication sessions and optional employee birth dates. Deploy
+  matching 2.5.0 API and web images and reopen existing browser and PWA
+  tabs. Keep the PIN overlay where configured so the migration service
+  reapplies runtime database grants.
+  [Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.5.0/UPGRADING.md#required-for-250)
+- The upgraded API rejects refresh tokens issued before 2.5.0. Users may
+  need to sign in again when their current access tokens expire.
+- Custom realtime clients should treat events as signals to fetch current
+  data from the authenticated API. Check the updated project and
+  work-schedule permissions and handle HTTP 429 with the `Retry-After` header
+  for password sign-ins.
+  [OpenAPI contract](https://github.com/patrickschiller/openclockwork/blob/v2.5.0/apps/api/openapi.json)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.5.0`
+- `ghcr.io/patrickschiller/openclockwork-web:2.5.0`
+
 # OpenClockwork v2.4.0
 
 ## Project activities at PIN terminals

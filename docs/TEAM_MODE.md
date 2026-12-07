@@ -13,8 +13,8 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For release 2.4.0, set
-`OPENCLOCKWORK_VERSION=2.4.0` in the private `.env.prod` file. Configure all
+For release 2.5.0, set
+`OPENCLOCKWORK_VERSION=2.5.0` in the private `.env.prod` file. Configure all
 required independent secrets, browser origins, the installation's IANA working
 timezone (`TZ`), stable volume names, and TLS before using real personal data.
 

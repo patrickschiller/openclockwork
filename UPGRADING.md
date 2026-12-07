@@ -27,6 +27,47 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Required for 2.5.0
+
+From 2.4.0, pause writers, back up PostgreSQL and attachments, and follow the
+[deployment procedure](#1-prepare-and-back-up) using matching 2.5.0 API and web
+images. Keep the installation's existing mode, volumes, timezone and
+credentials. When skipping releases, read the requirements below and the
+[release notes](RELEASE_NOTES.md) for all intervening versions.
+
+### Two forward migrations from 2.4.0
+
+| Migration | Effect |
+| --- | --- |
+| `20261205120000_auth_sessions_and_login_limits` | Adds revocable authentication sessions and shared login-attempt limits in PostgreSQL. |
+| `20261206120000_employee_birth_date` | Adds a nullable calendar date for the optional Team-mode birthday greeting. Existing employees begin with an empty birth date. |
+
+Production deployment applies both migrations through `prisma migrate deploy`.
+Keep the PIN overlay where configured so its migration job reapplies runtime
+grants. If you manage database roles yourself, grant the API runtime role
+access to the new authentication tables using the existing
+[PIN operations procedure](docs/TERMINAL_AUTH_OPERATIONS.de.md#datenbankrechte-und-audit).
+
+### Check sign-in, integrations and Team workflows
+
+- Reopen existing browser and PWA tabs. Refresh tokens issued before 2.5.0
+  are rejected. Users may need to sign in again after their existing access
+  tokens expire. Test login, refresh and logout with a test account.
+- Custom password-authenticated clients should handle HTTP 429 and honor
+  the `Retry-After` header. Custom realtime consumers should fetch fresh data
+  from the authenticated API when notified because events carry no record
+  payload. Verify role permissions for project and work-schedule reads.
+  ERP time-entry exports continue to use the configured `x-api-key` header.
+- In Team mode, check that managers see only their direct reports'
+  time entries. On a non-production installation, cancel a test vacation
+  from each supported role and verify the balance, calendar and history.
+  If using the birthday greeting, use a test employee to verify HR-only
+  access to the full date and the greeting at interactive sign-in.
+
+If a rollback is required after migration, follow the
+[restore procedure](#rollback) with the matching pre-upgrade database,
+attachments and application images.
+
 ## Required for 2.4.0
 
 From 2.3.0, pause writers, back up PostgreSQL and attachments, and follow the
@@ -517,7 +558,7 @@ opt-ins listed above.
 ## 2. Select and pull the release
 
 Set `OPENCLOCKWORK_VERSION` in `.env.prod` to the exact version from the GitHub
-Release, **`2.4.0` for this upgrade**, after preserving the old configuration in
+Release, **`2.5.0` for this upgrade**, after preserving the old configuration in
 the backup set. Pin matching API/web versions or verified digests. Do not use
 `latest`, a mutable `:local` image, or a source-build override for an unattended
 production upgrade. Keep the same PostgreSQL major version; a PostgreSQL major

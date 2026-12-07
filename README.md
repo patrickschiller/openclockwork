@@ -14,18 +14,18 @@
   <a href="https://github.com/patrickschiller/openclockwork/releases/latest"><img src="https://img.shields.io/github/v/release/patrickschiller/openclockwork" alt="Latest GitHub release"></a>
 </p>
 
-OpenClockwork 2.4.0 provides two operating modes in one open-source application.
+OpenClockwork 2.5.0 provides two operating modes in one open-source application.
 **Solo** helps an independent professional track personal work, organise customer
 projects, and produce timesheets without inventing an HR department. **Team**
 supports employee attendance, work schedules, leave, approvals, and tablet
 terminals. Both use the same self-hosted PostgreSQL, API, and responsive PWA.
 
-**New in 2.4.0.** Team employees can choose a project activity when clocking in
-at an enabled PIN terminal and switch activities during a shift. HR can also
-configure a scheduled workday that preserves the original punches and starts
-credit at the later of clock-in and scheduled start. It applies a daily break
-deduction and shows time after the scheduled end separately in the working-time
-table and CSV. See the [2.4.0 release notes](RELEASE_NOTES.md#openclockwork-v240).
+**New in 2.5.0.** Team employees and HR can cancel pending vacation requests
+and can also cancel approved vacations before they start. HR can record a birth date
+to enable a greeting on the employee's birthday. The release also adds
+revocable login sessions, login throttling, tighter Team access checks, and
+session-checked realtime notifications.
+[2.5.0 release notes](RELEASE_NOTES.md#openclockwork-v250)
 
 The interface is available in German and English on phones, tablets, and
 desktops. Language is independent of working-time rules: targets, breaks,
@@ -217,10 +217,11 @@ by default. HR administrators must explicitly include them in the on-screen
 report and CSV export; operators remain responsible for a lawful purpose,
 appropriate access, and retention periods for this personal data.
 
-Upgrading from 2.3.0 to 2.4.0 requires a PostgreSQL and attachment backup,
-three forward database migrations, and matching 2.4.0 API and web images. Keep
-the PIN overlay in use where configured so its migration job reapplies runtime
-grants. Follow the [2.4.0 upgrade procedure](UPGRADING.md#required-for-240).
+Upgrading from 2.4.0 to 2.5.0 requires a PostgreSQL and attachment backup,
+two forward database migrations, and matching 2.5.0 API and web images. Users
+with sessions from before the upgrade may need to sign in again. Custom
+Socket.IO consumers should fetch current data from the API when notified.
+[2.5.0 upgrade procedure](UPGRADING.md#required-for-250)
 
 The PWA is online-first. A running timer remains server state while a device is
 offline; new writes require server confirmation and are not queued as offline
@@ -404,7 +405,7 @@ openssl rand -hex 32
 
 Open `.env.prod` in an editor and replace every `change-me` value:
 
-- Set `OPENCLOCKWORK_VERSION=2.4.0` for this release. Use the same explicit
+- Set `OPENCLOCKWORK_VERSION=2.5.0` for this release. Use the same explicit
   version for the API and web images; never deploy `latest`.
 - Put the first command's output into `POSTGRES_PASSWORD` and replace
   `change-me-database-password` inside `DATABASE_URL` with that exact same
@@ -576,7 +577,7 @@ You can support the project through
 - [Roadmap: planned RFID, billing, and coding-agent usage](ROADMAP.md)
 - [iPad terminal setup and operations (German)](docs/IPAD_TERMINAL_SETUP.de.md)
 - [PIN and authentication audit operations (German)](docs/TERMINAL_AUTH_OPERATIONS.de.md)
-- [2.4.0 release notes](RELEASE_NOTES.md#openclockwork-v240)
+- [2.5.0 release notes](RELEASE_NOTES.md#openclockwork-v250)
 - [Upgrade procedure](UPGRADING.md)
 - [Release process](RELEASING.md)
 - [Host-independent Docker and container operations](docs/CONTAINER_DEPLOYMENT.md)
