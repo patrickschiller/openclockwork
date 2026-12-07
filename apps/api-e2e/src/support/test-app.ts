@@ -18,6 +18,8 @@ export interface TestContext {
 
 const RESET_SQL = `
   TRUNCATE TABLE
+    "LoginAttemptState",
+    "AuthSession",
     "InstallationSettings",
     "InstallationEvent",
     "SoloPolicy",

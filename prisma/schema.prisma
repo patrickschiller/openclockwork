@@ -157,6 +157,7 @@ model Employee {
   projectAssignments            ProjectAssignment[]
   terminalChallengeRedemptions  TerminalChallengeRedemption[]
   terminalCredential            TerminalCredential?
+  authSessions                  AuthSession[]
   lastTerminalActivityId        String?                       @db.Uuid
   lastTerminalActivity          Activity?                     @relation(fields: [lastTerminalActivityId], references: [id], onDelete: SetNull)
   ownedInstallation             InstallationSettings?
@@ -173,6 +174,37 @@ model Employee {
   @@index([managerId])
   @@index([workScheduleId])
   @@index([lastTerminalActivityId])
+}
+
+/// A server-side refresh-token family. Only the hash of the currently valid
+/// refresh token is stored; every successful refresh atomically replaces it.
+model AuthSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  employeeId       String    @db.Uuid
+  employee         Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @db.Char(64)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  lastRotatedAt    DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([employeeId])
+  @@index([expiresAt])
+}
+
+/// Durable login-attempt windows shared by every API process. Keys are
+/// SHA-256 digests of a scoped account or peer identity, never raw PII.
+model LoginAttemptState {
+  key             String    @id @db.Char(64)
+  attemptCount    Int       @default(0)
+  windowStartedAt DateTime  @default(now())
+  lockedUntil     DateTime?
+  expiresAt       DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([expiresAt])
 }
 
 // Frame and core working hours. A schedule is assigned per Employee

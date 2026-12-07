@@ -690,7 +690,10 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Authentication succeeded."
+          },
+          "429": {
+            "description": "The account or network source exceeded its login budget."
           }
         },
         "tags": ["auth"]
@@ -713,6 +716,28 @@
         "responses": {
           "200": {
             "description": ""
+          }
+        },
+        "tags": ["auth"]
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The refresh session was revoked."
           }
         },
         "tags": ["auth"]
@@ -6283,6 +6308,16 @@
           "refreshToken": {
             "type": "string",
             "description": "A refresh token previously returned from /auth/login or /auth/refresh."
+          }
+        },
+        "required": ["refreshToken"]
+      },
+      "LogoutDto": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "description": "The refresh token for the session family that should be revoked."
           }
         },
         "required": ["refreshToken"]
