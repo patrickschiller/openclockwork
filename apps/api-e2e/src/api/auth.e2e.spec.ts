@@ -93,6 +93,213 @@ describe('Auth — POST /api/auth/login', () => {
     });
   });
 
+  describe('birthday greeting signal', () => {
+    function localToday(): string {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function todayAsUtcDate(): Date {
+      const [y, m, day] = localToday().split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, day));
+    }
+
+    function otherDayAsUtcDate(): Date {
+      const [y, m, day] = localToday().split('-').map(Number);
+      const other = day === 1 ? day + 1 : day - 1;
+      return new Date(Date.UTC(y, m - 1, other));
+    }
+
+    it('signals the greeting on a birthday login and omits it on an ordinary day', async () => {
+      await seedEmployee(ctx.prisma, {
+        personalNo: 'BDAY-1',
+        firstName: 'Bea',
+        lastName: 'Birthday',
+        email: 'bday@test.local',
+        birthDate: todayAsUtcDate(),
+      });
+      const res = await ctx.http
+        .post('/api/auth/login')
+        .send({ email: 'bday@test.local', password: 'test1234' })
+        .expect(200);
+      expect(res.body.showBirthdayGreeting).toBe(true);
+
+      await ctx.prisma.employee.update({
+        where: { email: 'bday@test.local' },
+        data: { birthDate: otherDayAsUtcDate() },
+      });
+      const plain = await ctx.http
+        .post('/api/auth/login')
+        .send({ email: 'bday@test.local', password: 'test1234' })
+        .expect(200);
+      expect(plain.body.showBirthdayGreeting).toBe(false);
+    });
+
+    it('leaves the signal off when no birth date is stored', async () => {
+      await seedEmployee(ctx.prisma, {
+        personalNo: 'BDAY-2',
+        firstName: 'No',
+        lastName: 'Date',
+        email: 'nodate@test.local',
+      });
+      const res = await ctx.http
+        .post('/api/auth/login')
+        .send({ email: 'nodate@test.local', password: 'test1234' })
+        .expect(200);
+      expect(res.body.showBirthdayGreeting).toBe(false);
+    });
+
+    it('clears the signal after the birth date is removed', async () => {
+      await seedEmployee(ctx.prisma, {
+        personalNo: 'BDAY-HR',
+        firstName: 'Hannah',
+        lastName: 'Roth',
+        email: 'birthday-hr@test.local',
+        role: 'HRAdmin',
+      });
+      const birthDate = todayAsUtcDate();
+      const employee = await seedEmployee(ctx.prisma, {
+        personalNo: 'BDAY-3',
+        firstName: 'Cleo',
+        lastName: 'Cleared',
+        email: 'cleared@test.local',
+        birthDate,
+      });
+      const token = await login(ctx.http, 'birthday-hr@test.local');
+      const employeePath = `/api/employees/${employee.id}`;
+      const authorization = `Bearer ${token}`;
+
+      await ctx.http
+        .put(employeePath)
+        .set('Authorization', authorization)
+        .send({ lastName: 'Updated' })
+        .expect(200);
+      const preserved = await ctx.http
+        .get(employeePath)
+        .set('Authorization', authorization)
+        .expect(200);
+      expect(preserved.body.birthDate).toBe(birthDate.toISOString().slice(0, 10));
+
+      await ctx.http
+        .put(employeePath)
+        .set('Authorization', authorization)
+        .send({ birthDate: null })
+        .expect(200);
+      const cleared = await ctx.http
+        .get(employeePath)
+        .set('Authorization', authorization)
+        .expect(200);
+      expect(cleared.body.birthDate).toBeNull();
+
+      const res = await ctx.http
+        .post('/api/auth/login')
+        .send({ email: 'cleared@test.local', password: 'test1234' })
+        .expect(200);
+      expect(res.body.showBirthdayGreeting).toBe(false);
+    });
+
+    it('compares month and day only, so February 29 matches every leap year', async () => {
+      const [, , day] = localToday().split('-').map(Number);
+      const leap = new Date(Date.UTC(new Date().getUTCFullYear(), 1, 29));
+      await seedEmployee(ctx.prisma, {
+        personalNo: 'BDAY-4',
+        firstName: 'Fen',
+        lastName: 'Feb29',
+        email: 'feb29@test.local',
+        birthDate: leap,
+      });
+      const res = await ctx.http
+        .post('/api/auth/login')
+        .send({ email: 'feb29@test.local', password: 'test1234' })
+        .expect(200);
+      expect(res.body.showBirthdayGreeting).toBe(
+        day === 29 && new Date().getMonth() === 1,
+      );
+    });
+
+    it('keeps refresh, profile and terminal contracts free of the signal', async () => {
+      await seedEmployee(ctx.prisma, {
+        personalNo: 'BDAY-5',
+        firstName: 'Rex',
+        lastName: 'Refresh',
+        email: 'refresh-bday@test.local',
+        birthDate: todayAsUtcDate(),
+      });
+      const loginRes = await ctx.http
+        .post('/api/auth/login')
+        .send({ email: 'refresh-bday@test.local', password: 'test1234' })
+        .expect(200);
+      expect(loginRes.body.showBirthdayGreeting).toBe(true);
+
+      const refreshed = await ctx.http
+        .post('/api/auth/refresh')
+        .send({ refreshToken: loginRes.body.refreshToken })
+        .expect(200);
+      expect(Object.keys(refreshed.body).sort()).toEqual(
+        ['accessToken', 'expiresIn', 'refreshToken'],
+      );
+
+      const me = await ctx.http
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${loginRes.body.accessToken}`)
+        .expect(200);
+      expect(me.body.birthDate).toBeUndefined();
+      expect(me.body.showBirthdayGreeting).toBeUndefined();
+    });
+
+    it('never signals the greeting in Solo mode', async () => {
+      const owner = await seedEmployee(ctx.prisma, {
+        personalNo: 'BDAY-6',
+        firstName: 'Sal',
+        lastName: 'Owner',
+        email: 'solo-owner@test.local',
+        role: 'HRAdmin',
+        birthDate: todayAsUtcDate(),
+      });
+      await ctx.prisma.installationSettings.upsert({
+        where: { id: 1 },
+        create: { id: 1, mode: 'Solo', ownerEmployeeId: owner.id },
+        update: { mode: 'Solo', ownerEmployeeId: owner.id },
+      });
+
+      const res = await ctx.http
+        .post('/api/auth/login')
+        .send({ email: 'solo-owner@test.local', password: 'test1234' })
+        .expect(200);
+      expect(res.body.showBirthdayGreeting).toBe(false);
+    });
+
+    it('fails without a greeting on wrong password and deactivated accounts', async () => {
+      await seedEmployee(ctx.prisma, {
+        personalNo: 'BDAY-7',
+        firstName: 'Bad',
+        lastName: 'Password',
+        email: 'bday-wrong@test.local',
+        birthDate: todayAsUtcDate(),
+      });
+      await ctx.http
+        .post('/api/auth/login')
+        .send({ email: 'bday-wrong@test.local', password: 'nope' })
+        .expect(401);
+
+      const inactive = await seedEmployee(ctx.prisma, {
+        personalNo: 'BDAY-8',
+        firstName: 'Off',
+        lastName: 'Duty',
+        email: 'bday-inactive@test.local',
+        birthDate: todayAsUtcDate(),
+      });
+      await ctx.prisma.employee.update({
+        where: { id: inactive.id },
+        data: { isActive: false },
+      });
+      await ctx.http
+        .post('/api/auth/login')
+        .send({ email: 'bday-inactive@test.local', password: 'test1234' })
+        .expect(401);
+    });
+  });
+
   describe('PATCH /api/auth/me/preferences', () => {
     it('updates the themePreference and surfaces it on /me', async () => {
       await seedEmployee(ctx.prisma, {

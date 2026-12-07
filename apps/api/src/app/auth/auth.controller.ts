@@ -8,7 +8,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from './current-user.decorator';
 import { AuthService } from './auth.service';
 import {
@@ -17,6 +17,7 @@ import {
   UpdateOwnProfileDto,
   RefreshDto,
   UpdatePreferencesDto,
+  LoginResponseDto,
   type EmployeeProfile,
   type LoginResponse,
   type RefreshResponse,
@@ -53,6 +54,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: LoginResponseDto })
   login(@Body() dto: LoginDto): Promise<LoginResponse> {
     return this.auth.login(dto.email, dto.password);
   }

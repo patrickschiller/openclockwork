@@ -253,7 +253,7 @@ reason for the review, and the original punches remain visible.
 
 | Capability              | What it provides                                                                                       |
 | ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| Employee management     | Manage employee records, assign managers, reset passwords, and set direct web and daily-block controls |
+| Employee management     | Manage employee records, assign managers, reset passwords, maintain an optional birth date, and set direct web and daily-block controls |
 | Roles                   | Employee, Manager, and HRAdmin access levels with role-aware navigation and endpoint guards            |
 | Time models             | Full-time, part-time, trust-based working time, and flextime                                           |
 | Work schedules          | Working-day masks, permitted frames, core-time windows, optional stamped breaks or scheduled workdays  |
@@ -264,6 +264,7 @@ reason for the review, and the original punches remain visible.
 | Approval operations     | Manager/HR inboxes, bulk actions, correction loops, and workflow history                               |
 | Terminal administration | Configure, activate, pair, monitor, revoke, re-pair, deactivate, or permanently delete tablet kiosks   |
 | Working-time reports    | HR-only CSV/PDF reporting for one, selected, or all employees; optional locations in table/CSV only    |
+| Birthday greeting       | Optional per-employee birth date with a post-login banner and short fireworks when the installation-local date matches |
 
 Production starts with an empty database. The interactive
 `prisma/create-admin.ts` bootstrap offers Solo or Team and creates exactly one

@@ -119,6 +119,8 @@ model Employee {
   weeklyHours                   Decimal                       @db.Decimal(5, 2)
   annualLeaveDays               Decimal                       @db.Decimal(5, 2)
   startDate                     DateTime                      @db.Date
+  /// Optional birthday used only for the post-login birthday greeting.
+  birthDate                     DateTime?                     @db.Date
   overtimeOpeningBalanceMinutes Int                           @default(0)
   /// Legacy German state alias, retained for API compatibility.
   bundesland                    String?                       @db.VarChar(2)

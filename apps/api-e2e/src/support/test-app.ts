@@ -109,6 +109,7 @@ export interface SeedEmployeeInput {
   weeklyHours?: number;
   annualLeaveDays?: number;
   startDate?: Date;
+  birthDate?: Date | null;
   overtimeOpeningBalanceMinutes?: number;
   bundesland?: string;
   holidayCalendar?: string;
@@ -140,6 +141,7 @@ export async function seedEmployee(
       weeklyHours: input.weeklyHours ?? 40,
       annualLeaveDays: input.annualLeaveDays ?? 30,
       startDate: input.startDate ?? defaultStart,
+      birthDate: input.birthDate ?? null,
       overtimeOpeningBalanceMinutes: input.overtimeOpeningBalanceMinutes ?? 0,
       bundesland: input.bundesland ?? 'NW',
       // Existing domain fixtures deliberately exercise German regional calendars.

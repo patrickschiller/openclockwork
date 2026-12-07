@@ -240,6 +240,16 @@ export interface EmployeeDto {
   isActive: boolean;
 }
 
+/**
+ * Detail fetch response for GET /api/employees/:id. The full birth date is
+ * projected only for the current HRAdmin; every other consumer of the
+ * shared employee contract stays free of the field.
+ */
+export interface EmployeeDetailDto extends EmployeeDto {
+  /** Optional birthday as YYYY-MM-DD, or null when unset or not visible to the caller. */
+  birthDate: string | null;
+}
+
 /** Confirmed, self-contained historical facts; never a live schedule reference. */
 export interface ContractPeriodDto {
   id: string;
@@ -300,6 +310,8 @@ export interface CreateEmployeePayload {
   terminalScheduledStart?: string | null;
   managerId: string | null;
   workScheduleId: string | null;
+  /** Optional birthday as YYYY-MM-DD; omit to create the account without one. */
+  birthDate?: string;
 }
 
 export interface UpdateEmployeePayload {
@@ -323,6 +335,8 @@ export interface UpdateEmployeePayload {
   managerId?: string | null;
   workScheduleId?: string | null;
   isActive?: boolean;
+  /** Optional birthday as YYYY-MM-DD or null to clear it; omit to keep the stored value. */
+  birthDate?: string | null;
 }
 
 export interface TimeSummaryDto {
@@ -1004,6 +1018,8 @@ export interface LoginResponse {
   /** Seconds until the access token expires. */
   expiresIn: number;
   employee: EmployeeProfile;
+  /** True when the installation local calendar day matches the account birthday. */
+  showBirthdayGreeting?: boolean;
 }
 
 export interface RefreshResponse {
@@ -1253,7 +1269,7 @@ export const api = {
       `/api/employees${includeInactive ? '?includeInactive=true' : ''}`,
     ),
   employee: (id: string) =>
-    request<EmployeeDto>(`/api/employees/${encodeURIComponent(id)}`),
+    request<EmployeeDetailDto>(`/api/employees/${encodeURIComponent(id)}`),
   employeeDirectory: () =>
     request<EmployeeDirectoryDto[]>('/api/employees/directory'),
   createEmployee: (payload: CreateEmployeePayload) =>

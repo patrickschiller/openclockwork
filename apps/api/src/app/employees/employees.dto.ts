@@ -98,6 +98,22 @@ export class EmployeeDto {
   @ApiProperty() isActive!: boolean;
 }
 
+/**
+ * Detail fetch response. The full birthDate is projected only for the
+ * current HRAdmin; every other consumer of the shared EmployeeDto stays
+ * free of the field.
+ */
+export class EmployeeDetailDto extends EmployeeDto {
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description:
+      'Optional birthday (YYYY-MM-DD), projected only for the current HRAdmin.',
+  })
+  birthDate!: string | null;
+}
+
 function dateOnly(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
@@ -186,6 +202,18 @@ export class CreateEmployeeDto {
   })
   @IsISO8601({ strict: true })
   startDate!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    example: '1990-04-12',
+    description:
+      'Optional birthday as YYYY-MM-DD, up to the current local day. Omitted keeps the stored value on updates.',
+  })
+  @ValidateIf((_object, value) => value !== undefined && value !== null)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  birthDate?: string;
 
   @ApiPropertyOptional({
     example: 0,
@@ -321,6 +349,19 @@ export class UpdateEmployeeDto {
   @IsOptional()
   @IsISO8601({ strict: true })
   startDate?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '1990-04-12',
+    description:
+      'Optional birthday as YYYY-MM-DD or null to clear it. Omitted keeps the stored value.',
+  })
+  @ValidateIf((_object, value) => value !== undefined && value !== null)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  birthDate?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()

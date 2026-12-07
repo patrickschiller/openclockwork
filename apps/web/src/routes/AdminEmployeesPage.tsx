@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, KeyRound, UserMinus, UserPlus, Pencil } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -288,6 +288,7 @@ export function AdminEmployeesPage() {
                             size="icon"
                             variant="ghost"
                             title={t('common.edit')}
+                            aria-label={`${t('common.edit')} ${e.firstName} ${e.lastName}`}
                             onClick={() =>
                               setEditor({ mode: 'edit', employee: e })
                             }
@@ -408,6 +409,26 @@ function EmployeeEditor({
   const { t, enumLabel } = useI18n();
   const isCreate = state.mode === 'create';
   const seed = state.employee;
+  // null means the HR detail fetch is still pending (edit mode); the field
+  // renders empty and disabled until the stored value arrives. Saving while
+  // the fetch is pending omits birthDate, so the server keeps its value.
+  const [birthDate, setBirthDate] = useState<string | null>(
+    isCreate ? '' : null,
+  );
+  // The list projection never carries the birthday; the HR detail fetch does.
+  const detail = useQuery({
+    queryKey: ['employee', { id: seed?.id }],
+    queryFn: () => api.employee(seed!.id),
+    enabled: !isCreate && Boolean(seed),
+    staleTime: Infinity,
+  });
+  // Re-seed the field when the detail arrives or the edited record changes,
+  // so a stale or pending fetch never carries over to another employee.
+  useEffect(() => {
+    if (detail.isSuccess && detail.data?.id === seed?.id) {
+      setBirthDate(detail.data.birthDate ?? '');
+    }
+  }, [detail.isSuccess, detail.data, isCreate, seed?.id]);
   const [draft, setDraft] = useState({
     personalNo: seed?.personalNo ?? '',
     firstName: seed?.firstName ?? '',
@@ -482,6 +503,7 @@ function EmployeeEditor({
           allowDailyBlockBooking: draft.allowDailyBlockBooking,
           ...terminalStartOptions,
         };
+        if (birthDate) payload.birthDate = birthDate;
         return api.createEmployee(payload);
       }
       const id = seed?.id;
@@ -507,6 +529,11 @@ function EmployeeEditor({
         holidayCalendar: draft.holidayCalendar,
         holidayDates,
       };
+      const storedBirthDate =
+        detail.data?.id === id ? (detail.data.birthDate ?? null) : null;
+      if (birthDate !== null && birthDate !== storedBirthDate) {
+        payload.birthDate = birthDate || null;
+      }
       return api.updateEmployee(id, payload);
     },
     onSuccess: onSaved,
@@ -599,6 +626,13 @@ function EmployeeEditor({
             value={draft.startDate}
             onChange={(v) => setDraft({ ...draft, startDate: v })}
             type="date"
+          />
+          <Field
+            label={t('employees.birthDate')}
+            value={birthDate ?? ''}
+            onChange={setBirthDate}
+            type="date"
+            disabled={!isCreate && birthDate === null}
           />
           <Field
             label={t('employees.overtimeBalance')}
@@ -792,11 +826,13 @@ function Field({
   value,
   onChange,
   type = 'text',
+  disabled = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   type?: string;
+  disabled?: boolean;
 }) {
   const id = useId();
   return (
@@ -809,6 +845,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         type={type}
+        disabled={disabled}
       />
     </div>
   );

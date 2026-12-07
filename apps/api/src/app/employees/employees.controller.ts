@@ -26,6 +26,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { EmployeesService } from './employees.service';
 import {
   CreateEmployeeDto,
+  EmployeeDetailDto,
   EmployeeDirectoryDto,
   SetPasswordDto,
   UpdateEmployeeDto,
@@ -58,13 +59,13 @@ export class EmployeesController {
   }
 
   @Get(':id')
-  @ApiOkResponse({ type: EmployeeDto })
+  @ApiOkResponse({ type: EmployeeDetailDto })
   async get(
     @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: JwtUser,
-  ): Promise<EmployeeDto> {
+  ): Promise<EmployeeDetailDto> {
     await this.employees.assertCanRead(id, user);
-    return this.employees.getDtoById(id);
+    return this.employees.getDtoById(id, user);
   }
 
   @Post()

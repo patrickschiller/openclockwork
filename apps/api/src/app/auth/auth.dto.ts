@@ -70,6 +70,38 @@ export interface LoginResponse {
   /** Seconds until the access token expires. */
   expiresIn: number;
   employee: EmployeeProfile;
+  /** True when the installation's local calendar day matches the account's birthday. */
+  showBirthdayGreeting?: boolean;
+}
+
+export class EmployeeProfileDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'email' }) email!: string;
+  @ApiProperty() firstName!: string;
+  @ApiProperty() lastName!: string;
+  @ApiProperty() role!: string;
+  @ApiProperty({ enum: ThemePreference, enumName: 'ThemePreference' })
+  themePreference!: ThemePreference;
+}
+
+/**
+ * Swagger contract for the login response body. The birthday greeting signal
+ * is a plain boolean; the birth date itself never leaves the server.
+ */
+export class LoginResponseDto {
+  @ApiProperty() accessToken!: string;
+  @ApiProperty() refreshToken!: string;
+  @ApiProperty({
+    example: 900,
+    description: 'Access-token lifetime in seconds.',
+  })
+  expiresIn!: number;
+  @ApiProperty({ type: EmployeeProfileDto }) employee!: EmployeeProfileDto;
+  @ApiProperty({
+    description:
+      'True when the installation local calendar day matches the account birthday.',
+  })
+  showBirthdayGreeting?: boolean;
 }
 
 export interface RefreshResponse {
