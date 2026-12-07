@@ -559,6 +559,23 @@ or seed the database to work around it. Preserve a backup and investigate the
 existing data; the bootstrap command is intentionally not an administrator
 recovery or privilege-escalation tool.
 
+## Commercial providers
+
+If you resell OpenClockwork or offer paid hosting for customers, we'd like to hear
+from you when your offer goes live.
+Email [hello@openclockwork.com](mailto:hello@openclockwork.com?subject=%5BOpenClockwork%20Providers%5D)
+with your company name and a link to your public offer. Let us know if you'd
+like your company name and offer link published in the list below. We keep your
+email address private.
+
+Reporting and listing are free and optional. You can use OpenClockwork in your
+own organisation without contacting us.
+
+### Provider list
+
+The list is currently empty. Listed providers operate independently of the
+OpenClockwork project.
+
 ## Voluntary support
 
 OpenClockwork—including the tablet terminal—remains fully available under
@@ -595,9 +612,8 @@ private process in [SECURITY.md](SECURITY.md) for vulnerabilities.
 ## License
 
 OpenClockwork is licensed under the [Apache License 2.0](LICENSE). See
-[NOTICE](NOTICE) for attribution requirements. The name “OpenClockwork” and its
-marks are trademarks of the project authors; the Apache licence does not grant
-rights beyond honest origin attribution.
+[NOTICE](NOTICE) for attribution notices and Section 6 of the license for the
+scope of trademark permissions.
 
 OpenClockwork is created and maintained by
 [Patrick Schiller](https://github.com/patrickschiller) and the open-source

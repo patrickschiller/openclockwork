@@ -6,7 +6,7 @@ If you believe you have found a security vulnerability in OpenClockwork, **pleas
 
 Instead, send a private report by email to:
 
-> **p@trickschiller.de**
+> **hello@openclockwork.com**
 
 Use the subject prefix `[OpenClockwork Security]` so your report is not lost in spam. Encrypted email is welcome — request a PGP key in your initial message and one will be provided.
 
