@@ -12,6 +12,11 @@ import { cockpitDe, cockpitEn } from './cockpit-i18n';
 import { cockpitHistoryDe, cockpitHistoryEn } from './cockpit-history-i18n';
 import { cockpitProxyDe, cockpitProxyEn } from './cockpit-proxy-i18n';
 import { workingTimeDe, workingTimeEn } from './working-time-i18n';
+import {
+  employeeDirectoryDe,
+  employeeDirectoryEn,
+} from './employee-directory-i18n';
+import { employeeProfileDe, employeeProfileEn } from './employee-profile-i18n';
 
 export type Locale = 'de' | 'en';
 type Variables = Record<string, string | number>;
@@ -20,6 +25,8 @@ type Catalog = Record<string, string>;
 const STORAGE_KEY = 'openclockwork.locale';
 
 const de: Catalog = {
+  ...employeeDirectoryDe,
+  ...employeeProfileDe,
   ...workingTimeDe,
   ...cockpitDe,
   ...cockpitHistoryDe,
@@ -241,7 +248,6 @@ const de: Catalog = {
   'employees.holidayDates': 'Zusätzliche Feiertage',
   'employees.holidayDatesHint':
     'Für jedes Land: Feiertage als YYYY-MM-DD eingeben, getrennt durch Komma oder Zeilenumbruch. Diese ergänzen den gewählten Kalender. Ohne Kalender und Datumsangaben werden keine Feiertage abgezogen.',
-  'employees.holidaySummary': '{calendar} · {count} zusätzliche Tage',
   'employees.holidayDatesInvalid':
     'Bitte gültige Datumsangaben im Format YYYY-MM-DD verwenden.',
   'employees.personalNo': 'Personal-Nr',
@@ -251,14 +257,10 @@ const de: Catalog = {
   'employees.startDate': 'Eintrittsdatum',
   'employees.birthDate': 'Geburtsdatum',
   'employees.overtimeBalance': 'Übertrag Überstunden (Minuten, ± erlaubt)',
-  'employees.overtimeBalanceShort': 'Übertrag',
-  'employees.overtimeBalanceHint': '{minutes} min Übertrag',
   'employees.workSchedule': 'Arbeitszeitplan',
   'employees.firstName': 'Vorname',
   'employees.lastName': 'Nachname',
   'employees.initialPassword': 'Initial-Passwort (≥ 8 Zeichen)',
-  'employees.activeHint':
-    'Aktiv (deaktivierte Mitarbeiter:innen können sich nicht einloggen)',
   'employees.passwordFor': 'Für {name} ({email})',
   'language.de': 'Deutsch',
   'language.en': 'Englisch',
@@ -672,21 +674,12 @@ const de: Catalog = {
   'schedules.editorDescription':
     'Rahmen und beliebig viele Kernzeiten pro Wochentag',
   'employees.title': 'Mitarbeiter',
-  'employees.description':
-    'Stammdaten, Rollen, Manager-Zuordnung, Arbeitszeitplan und Aktivierung.',
-  'employees.showInactive': 'inaktive einblenden',
-  'employees.count': '{count} Mitarbeiter:innen',
+  'employees.backToDirectory': 'Zurück zu Mitarbeitern',
   'employees.new': 'Neuer Mitarbeiter',
-  'employees.edit': 'Mitarbeiter bearbeiten',
   'employees.password': 'Passwort setzen',
-  'employees.none': 'Keine Mitarbeiter:innen.',
-  'employees.masterDataCreate': 'Stammdaten + Initial-Passwort',
-  'employees.masterDataEdit': 'Stammdaten anpassen',
-  'employees.noSchedule': '— kein Plan —',
   'employees.webTimeBooking': 'Direkte Web-Zeitbuchung erlauben',
   'employees.webTimeBookingHint':
     'Bei deaktivierter Einstellung erfolgen Kommen und Gehen am Terminal. Tagesblöcke im Web sind in dieser Zeit gesperrt.',
-  'employees.dailyBlock': 'Tagesblock',
   'employees.dailyBlockBooking': 'Direkte Tagesblockbuchung erlauben',
   'employees.dailyBlockBookingHint':
     'Die feste Nettozeit wird aus Wochenstunden und den Arbeitstagen des zugewiesenen Plans berechnet.',
@@ -884,6 +877,8 @@ const de: Catalog = {
 };
 
 const en: Catalog = {
+  ...employeeDirectoryEn,
+  ...employeeProfileEn,
   ...workingTimeEn,
   ...cockpitEn,
   ...cockpitHistoryEn,
@@ -1099,7 +1094,6 @@ const en: Catalog = {
   'employees.holidayDates': 'Additional holidays',
   'employees.holidayDatesHint':
     'For any country: enter holidays as YYYY-MM-DD, separated by commas or line breaks. These supplement the selected calendar. Without a calendar or dates, no holidays are deducted.',
-  'employees.holidaySummary': '{calendar} · {count} additional dates',
   'employees.holidayDatesInvalid': 'Use valid dates in YYYY-MM-DD format.',
   'employees.personalNo': 'Employee number',
   'employees.timeModel': 'Time model',
@@ -1108,13 +1102,10 @@ const en: Catalog = {
   'employees.startDate': 'Employment start date',
   'employees.birthDate': 'Date of birth',
   'employees.overtimeBalance': 'Opening overtime balance (minutes, ± allowed)',
-  'employees.overtimeBalanceShort': 'Opening balance',
-  'employees.overtimeBalanceHint': '{minutes} min opening balance',
   'employees.workSchedule': 'Work schedule',
   'employees.firstName': 'First name',
   'employees.lastName': 'Last name',
   'employees.initialPassword': 'Initial password (≥ 8 characters)',
-  'employees.activeHint': 'Active (inactive employees cannot sign in)',
   'employees.passwordFor': 'For {name} ({email})',
   'nav.dashboard': 'Dashboard',
   'language.de': 'German',
@@ -1522,21 +1513,12 @@ const en: Catalog = {
   'schedules.editorDescription':
     'Working-time frame and any number of core times per weekday',
   'employees.title': 'Employees',
-  'employees.description':
-    'Master data, roles, manager assignment, work schedule, and activation.',
-  'employees.showInactive': 'show inactive',
-  'employees.count': '{count} employees',
+  'employees.backToDirectory': 'Back to employees',
   'employees.new': 'New employee',
-  'employees.edit': 'Edit employee',
   'employees.password': 'Set password',
-  'employees.none': 'No employees.',
-  'employees.masterDataCreate': 'Master data + initial password',
-  'employees.masterDataEdit': 'Edit master data',
-  'employees.noSchedule': '— no schedule —',
   'employees.webTimeBooking': 'Allow direct web time booking',
   'employees.webTimeBookingHint':
     'Turn this off to require a terminal for clocking in and out and disable daily-block booking on the web.',
-  'employees.dailyBlock': 'Daily block',
   'employees.dailyBlockBooking': 'Allow direct daily-block booking',
   'employees.dailyBlockBookingHint':
     'The fixed net duration is derived from weekly hours and the assigned schedule’s working days.',

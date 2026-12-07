@@ -14,18 +14,18 @@
   <a href="https://github.com/patrickschiller/openclockwork/releases/latest"><img src="https://img.shields.io/github/v/release/patrickschiller/openclockwork" alt="Latest GitHub release"></a>
 </p>
 
-OpenClockwork 2.5.0 provides two operating modes in one open-source application.
+OpenClockwork 2.6.0 provides two operating modes in one open-source application.
 **Solo** helps an independent professional track personal work, organise customer
 projects, and produce timesheets without inventing an HR department. **Team**
 supports employee attendance, work schedules, leave, approvals, and tablet
 terminals. Both use the same self-hosted PostgreSQL, API, and responsive PWA.
 
-**New in 2.5.0.** Team employees and HR can cancel pending vacation requests
-and can also cancel approved vacations before they start. HR can record a birth date
-to enable a greeting on the employee's birthday. The release also adds
-revocable login sessions, login throttling, tighter Team access checks, and
-session-checked realtime notifications.
-[2.5.0 release notes](RELEASE_NOTES.md#openclockwork-v250)
+**New in 2.6.0.** HR can search the Team employee directory by name, employee
+number, or email and filter by account status. Each employee has a dedicated
+profile for master data, working time, contract history, and account access.
+On a compact touchscreen, a direct administration link offers to copy the
+address so HR can continue on a desktop or wide tablet.
+[2.6.0 release notes](RELEASE_NOTES.md#openclockwork-v260)
 
 The interface is available in German and English on phones, tablets, and
 desktops. Language is independent of working-time rules: targets, breaks,
@@ -93,6 +93,10 @@ Solo customer-management and billable-timesheet UI.
 - **Team cockpit.** Managers see current direct reports. HR can view the
   organisation. Both can review booking and correction approvals and take
   authorised, recorded actions on behalf of employees.
+- **Employee administration.** Open a profile from the searchable directory
+  and return to the same search and status filter. HR can explicitly save a
+  work schedule and manage the employee's role, password, terminal PIN, and
+  account status. [Team guide](docs/TEAM_MODE.md#manage-an-employee-profile)
 - **Projects and reporting.** Assign employees, structure projects with
   service orders or an activity catalogue, compare PLAN and IST hours, edit
   booking targets, split entries, and export customer or working-time reports
@@ -217,11 +221,9 @@ by default. HR administrators must explicitly include them in the on-screen
 report and CSV export; operators remain responsible for a lawful purpose,
 appropriate access, and retention periods for this personal data.
 
-Upgrading from 2.4.0 to 2.5.0 requires a PostgreSQL and attachment backup,
-two forward database migrations, and matching 2.5.0 API and web images. Users
-with sessions from before the upgrade may need to sign in again. Custom
-Socket.IO consumers should fetch current data from the API when notified.
-[2.5.0 upgrade procedure](UPGRADING.md#required-for-250)
+For an upgrade from 2.5.0, back up PostgreSQL and attachments and deploy
+matching 2.6.0 API and web images. The release uses the 2.5.0 database schema.
+[2.6.0 upgrade procedure](UPGRADING.md#required-for-260)
 
 The PWA is online-first. A running timer remains server state while a device is
 offline; new writes require server confirmation and are not queued as offline
@@ -405,7 +407,7 @@ openssl rand -hex 32
 
 Open `.env.prod` in an editor and replace every `change-me` value:
 
-- Set `OPENCLOCKWORK_VERSION=2.5.0` for this release. Use the same explicit
+- Set `OPENCLOCKWORK_VERSION=2.6.0` for this release. Use the same explicit
   version for the API and web images; never deploy `latest`.
 - Put the first command's output into `POSTGRES_PASSWORD` and replace
   `change-me-database-password` inside `DATABASE_URL` with that exact same
@@ -594,7 +596,7 @@ You can support the project through
 - [Roadmap: planned RFID, billing, and coding-agent usage](ROADMAP.md)
 - [iPad terminal setup and operations (German)](docs/IPAD_TERMINAL_SETUP.de.md)
 - [PIN and authentication audit operations (German)](docs/TERMINAL_AUTH_OPERATIONS.de.md)
-- [2.5.0 release notes](RELEASE_NOTES.md#openclockwork-v250)
+- [2.6.0 release notes](RELEASE_NOTES.md#openclockwork-v260)
 - [Upgrade procedure](UPGRADING.md)
 - [Release process](RELEASING.md)
 - [Host-independent Docker and container operations](docs/CONTAINER_DEPLOYMENT.md)

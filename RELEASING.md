@@ -25,11 +25,10 @@ public-contract impact. Use matching metadata in five places:
 5. Run `RELEASE_TAG=vMAJOR.MINOR.PATCH pnpm release:verify-tag` and the full CI
    suite.
 
-For 2.5.0, upgrade a populated 2.4.0 test database through both migrations.
-Check that employee and HR vacation cancellations restore the leave balance
-and retain the request history. Verify Team birthday greetings using synthetic
-dates. Check direct-report access, login throttling, sign-out revocation, and
-realtime invalidations. Use synthetic data for public examples and test fixtures.
+For 2.6.0, check that HR can search employees, manage a profile and return to the
+same results with keyboard focus restored. Verify the desktop handoff from
+direct administration links on compact touch screens. Check mobile time booking
+and terminal PIN management with synthetic employees.
 
 ## Publish
 
@@ -39,8 +38,8 @@ annotated tag on the exact merge commit and push it:
 ```bash
 git switch main
 git pull --ff-only
-git tag -a v2.5.0 -m "OpenClockwork v2.5.0"
-git push origin v2.5.0
+git tag -a v2.6.0 -m "OpenClockwork v2.6.0"
+git push origin v2.6.0
 ```
 
 The release workflow verifies the tag and notes, runs Nx and API end-to-end
@@ -56,8 +55,8 @@ pulled anonymously by self-hosted installations.
 ## Verify the published release
 
 ```bash
-docker pull ghcr.io/patrickschiller/openclockwork-api:2.5.0
-docker pull ghcr.io/patrickschiller/openclockwork-web:2.5.0
+docker pull ghcr.io/patrickschiller/openclockwork-api:2.6.0
+docker pull ghcr.io/patrickschiller/openclockwork-web:2.6.0
 ```
 
 Confirm that the GitHub Release is marked latest, contains the curated upgrade

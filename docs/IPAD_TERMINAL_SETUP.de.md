@@ -217,15 +217,20 @@ docker compose \
 Wählen Sie bei der Modusfrage ausdrücklich **Team** (die interaktive Vorgabe
 ist Solo) und geben Sie Ihre gewählten Testdaten ein. Verwenden Sie nicht
 `exec -T`, da der Dialog ein Terminal benötigt. Das starke Anfangspasswort
-wird einmal ausgegeben: sicher aufbewahren, damit anmelden und unter
-**Administration → Mitarbeitende** ändern. Bei einem bestehenden Benutzerbestand
+wird einmal ausgegeben. Bewahren Sie es sicher auf, melden Sie sich damit an
+und wählen Sie unter **Einstellungen** den Bereich **Passwort ändern**.
+Bei einem bestehenden Benutzerbestand
 verwenden Sie Ihren vorhandenen HRAdmin-Zugang; führen Sie keinen Reset aus.
 
-Legen Sie anschließend in der Mitarbeiterverwaltung einen separaten
-synthetischen Mitarbeiter mit eigenem Zugang an. Verwenden Sie diesen für den
-Scan auf dem Smartphone. Kiosk und Mitarbeiterbuchung dürfen nicht dieselbe
-Browser-Sitzung verwenden. `DEMO_MODE=false` ist die Vorgabe; es gibt keine
-automatisch angelegten oder vorausgefüllten Demo-Zugänge.
+Öffnen Sie am Desktop **Mitarbeiter → Neuer Mitarbeiter** und legen Sie einen
+synthetischen Mitarbeiter mit eigenem Zugang an. Öffnen Sie für einen PIN-Test
+danach das Profil und wählen Sie unter **Konto & Zugang** die Aktion
+**Terminal-PIN verwalten**. Öffnet HR einen solchen Verwaltungslink auf einem
+kompakten Touchscreen, lässt sich die Adresse unter **Am Desktop öffnen** zur
+Übergabe kopieren. Verwenden Sie den Testzugang für den Scan auf dem Smartphone
+und trennen Sie die Browser-Sitzungen für den Kiosk und die Mitarbeiterbuchung.
+Mit der Vorgabe `DEMO_MODE=false` melden Sie sich mit dem selbst angelegten
+Konto an.
 
 ### Optional: bewusst vorbereitete Demo-Daten
 
@@ -251,7 +256,7 @@ Hinweise stehen in [UPGRADING.md](../UPGRADING.md).
 ## 6. Eigenes Terminal anlegen und koppeln
 
 1. Melden Sie sich auf einem normalen Admin-Gerät als `HRAdmin` an.
-2. Öffnen Sie **Administration → Einstellungen → Terminals** bzw.
+2. Öffnen Sie **Terminals** bzw.
    `/admin/settings/terminals`.
 3. Wählen Sie **Terminal einrichten** und vergeben
    einen eindeutigen Namen, ein optionales Logo, einen frei konfigurierbaren

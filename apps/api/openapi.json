@@ -5605,7 +5605,7 @@
   "info": {
     "title": "OpenClockwork API",
     "description": "Self-hostable working-time tracker — REST + WebSocket surface.",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "contact": {}
   },
   "tags": [],
@@ -6502,7 +6502,7 @@
           },
           "version": {
             "type": "string",
-            "example": "2.5.0"
+            "example": "2.6.0"
           },
           "utcTimestamp": {
             "type": "string",

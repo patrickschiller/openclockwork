@@ -163,6 +163,39 @@ it('shows immutable confirmed facts independently of current profile and schedul
   expect(createContractPeriod).not.toHaveBeenCalled();
 });
 
+it('prefills the latest saved profile facts and preserves a started draft', async () => {
+  const { rerender } = renderWithProviders(
+    <ContractPeriodsPanel employee={employee} schedules={[schedule]} />,
+  );
+  rerender(
+    <ContractPeriodsPanel
+      employee={{ ...employee, weeklyHours: 40 }}
+      schedules={[{ ...schedule, name: 'Updated plan', workingDays: 31 }]}
+    />,
+  );
+  await openDraft();
+  const hours = screen.getByLabelText('Vertrags-Wochenstunden');
+  const plan = screen.getByLabelText(
+    'Planbezeichnung als Momentaufnahme (optional)',
+  );
+  expect(hours).toHaveProperty('value', '40');
+  expect(plan).toHaveProperty('value', 'Updated plan');
+  expect(screen.getByRole('checkbox', { name: 'Freitag' })).toHaveProperty(
+    'checked',
+    true,
+  );
+
+  fireEvent.change(plan, { target: { value: 'Contract plan' } });
+  rerender(
+    <ContractPeriodsPanel
+      employee={{ ...employee, weeklyHours: 24 }}
+      schedules={[{ ...schedule, name: 'New profile plan' }]}
+    />,
+  );
+  expect(hours).toHaveProperty('value', '40');
+  expect(plan).toHaveProperty('value', 'Contract plan');
+});
+
 it('requires a note and explicit HR confirmation and posts self-contained facts, not actor or live references', async () => {
   renderWithProviders(
     <ContractPeriodsPanel employee={employee} schedules={[schedule]} />,
