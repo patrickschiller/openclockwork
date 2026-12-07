@@ -1,9 +1,9 @@
 # OpenClockwork Roadmap
 
 OpenClockwork is a public, Apache-2.0 self-hosted application for personal work
-and Team time and attendance. Version **2.5.0** adds Team vacation cancellation
-and optional birthday greetings, plus updates to login sessions and access
-controls. [Release notes](RELEASE_NOTES.md#openclockwork-v250)
+and Team time and attendance. Version **2.6.0** introduces a searchable Team
+employee directory and dedicated HR profiles for working time, contract history
+and account access. [Release notes](RELEASE_NOTES.md#openclockwork-v260)
 
 The roadmap describes planned scope and dependencies. See
 [FEATURES.md](FEATURES.md) for available capabilities, the
@@ -16,7 +16,7 @@ The roadmap describes planned scope and dependencies. See
 | ----- | -------------------------------------------------- | -------------------------------- |
 | 1     | Country-neutral configuration and defaults         | Released in 1.4.0                |
 | 2     | Personal Solo workflow alongside Team              | Released in 2.0.0                |
-| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.5.0      |
+| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.6.0      |
 | 4     | Optional RFID terminal extension                   | Planned independently of billing |
 | 5     | Customer billing and invoice creation              | Planned for Solo and Team        |
 | 6     | CAUR usage import, attribution, and review         | Can progress alongside stage 5   |
@@ -151,6 +151,15 @@ Remaining internationalisation work:
   can be revoked, and realtime notifications signal clients to refresh their
   data with the usual access checks.
   [PR #70](https://github.com/patrickschiller/openclockwork/pull/70), [PR #71](https://github.com/patrickschiller/openclockwork/pull/71), [PR #72](https://github.com/patrickschiller/openclockwork/pull/72)
+
+### Employee administration in 2.6.0
+
+- HR can find employees by name, personnel number or email and filter by
+  account status. Dedicated profiles bring together personal details, working
+  time, contract history and account access.
+- Employee administration is available on desktop and wide tablets. On a
+  compact touch screen, a direct link offers to copy the address for use on
+  a desktop. [Team mode guide](docs/TEAM_MODE.md#manage-an-employee-profile)
 
 ## 4. Optional RFID terminal extension
 

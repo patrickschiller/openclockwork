@@ -1,0 +1,38 @@
+.employee-directory {
+  container: employee-directory / inline-size;
+}
+
+@container employee-directory (width > 36rem) {
+  .employee-directory-filters {
+    grid-template-columns: minmax(0, 1fr) 12rem;
+  }
+
+  .employee-directory-cell-label {
+    display: none;
+  }
+}
+
+@container employee-directory (width <= 36rem) {
+  .employee-directory-table,
+  .employee-directory-table tbody,
+  .employee-directory-table tr,
+  .employee-directory-table td {
+    display: block;
+  }
+
+  .employee-directory-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .employee-directory-table td + td {
+    padding-block: 0.25rem;
+  }
+
+  .employee-directory-table td:last-child {
+    padding-bottom: 0.75rem;
+  }
+}

@@ -1,14 +1,13 @@
 # OpenClockwork Features
 
-OpenClockwork 2.5.0 provides **Solo** personal work tracking and **Team** time and
+OpenClockwork 2.6.0 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
 data, and configuration under the operator's control, with German and English UI.
 
-In Team mode, employees and HR can cancel pending vacation requests. They can
-also cancel approved vacations before the first day in the installation's
-working timezone. HR can enter an optional birth date to enable a greeting.
-The full date is available only in the HR employee detail view.
-[Release notes](RELEASE_NOTES.md#openclockwork-v250) · [Upgrade guide](UPGRADING.md#required-for-250)
+Team employee administration now has a searchable directory and dedicated HR
+profiles. From an employee's profile, HR can assign a work schedule, review
+confirmed contract periods and manage account access.
+[Release notes](RELEASE_NOTES.md#openclockwork-v260) · [Upgrade guide](UPGRADING.md#required-for-260)
 
 <p align="center">
   <img src="assets/screenshots/tablet/kiosk.png" alt="Paired OpenClockwork tablet kiosk with a rotating QR code" width="100%">
@@ -97,8 +96,12 @@ remain available from More. Team uses:
 4. Requests
 5. More
 
-Calendar, substitutes, absences, approval inboxes, project areas, and HR
-administration remain reachable through the role-aware **More** menu.
+Calendar, substitutes, absences, approval inboxes, project areas, and other HR
+tools are available through the role-aware **More** menu. On a compact
+touchscreen, a direct link to the employee directory, creation form or profile
+shows **Open on desktop**. HR can use **Copy link** to continue at that address
+on a computer or select the address manually if the browser blocks clipboard
+access.
 
 <p align="center">
   <img src="assets/screenshots/mobile/calendar.png" alt="Mobile annual absence calendar" width="45%">
@@ -250,20 +253,30 @@ reason for the review, and the original punches remain visible.
 
 ## HR and administration (Team)
 
-| Capability              | What it provides                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| Employee management     | Manage employee records, assign managers, reset passwords, maintain an optional birth date, and set direct web and daily-block controls |
-| Roles                   | Employee, Manager, and HRAdmin access levels with role-aware navigation and endpoint guards            |
-| Time models             | Full-time, part-time, trust-based working time, and flextime                                           |
-| Work schedules          | Working-day masks, permitted frames, core-time windows, optional stamped breaks or scheduled workdays  |
-| Schedule assignment     | Assign individual schedules or bulk-assign by time model                                               |
-| Leave allowances        | Base leave, carry-over, adjustments, expiry dates, and adjustment reasons                              |
-| Holiday calendars       | Optional regional presets and custom dates used in target hours and vacation calculations              |
-| Absence administration  | Record and review sickness, training, and flextime entries                                             |
-| Approval operations     | Manager/HR inboxes, bulk actions, correction loops, and workflow history                               |
-| Terminal administration | Configure, activate, pair, monitor, revoke, re-pair, deactivate, or permanently delete tablet kiosks   |
-| Working-time reports    | HR-only CSV/PDF reporting for one, selected, or all employees; optional locations in table/CSV only    |
+On a desktop browser or wide tablet, HR can open **Employees** and search by
+name, employee number or email. **Account status** filters the directory to
+**Active**, **Inactive** or **All**. Opening a profile and returning to the
+directory preserves the search, filter and keyboard focus.
+
+| Capability              | What it provides                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Master data             | Name, employee number, email, optional birth date and manager                                                          |
+| Working time            | Time model, weekly hours, leave, holidays, work schedule and direct web or daily-block booking permissions             |
+| Contract history        | View and confirm historical contract periods independently of the current work schedule                                |
+| Account & access        | Set roles and passwords, manage terminal PINs, and deactivate or reactivate accounts                                   |
+| Roles                   | Employee, Manager, and HRAdmin access levels with role-aware navigation and endpoint guards                            |
+| Time models             | Full-time, part-time, trust-based working time, and flextime                                                           |
+| Work schedules          | Working-day masks, permitted frames, core-time windows, optional stamped breaks or scheduled workdays                  |
+| Schedule assignment     | Assign individual schedules or bulk-assign by time model                                                               |
+| Leave allowances        | Base leave, carry-over, adjustments, expiry dates, and adjustment reasons                                              |
+| Holiday calendars       | Optional regional presets and custom dates used in target hours and vacation calculations                              |
+| Absence administration  | Record and review sickness, training, and flextime entries                                                             |
+| Approval operations     | Manager/HR inboxes, bulk actions, correction loops, and workflow history                                               |
+| Terminal administration | Configure, activate, pair, monitor, revoke, re-pair, deactivate, or permanently delete tablet kiosks                   |
+| Working-time reports    | HR-only CSV/PDF reporting for one, selected, or all employees. Optional locations appear in the table and CSV.         |
 | Birthday greeting       | Optional per-employee birth date with a post-login banner and short fireworks when the installation-local date matches |
+
+[Employee profile guide](docs/TEAM_MODE.md#manage-an-employee-profile)
 
 Production starts with an empty database. The interactive
 `prisma/create-admin.ts` bootstrap offers Solo or Team and creates exactly one

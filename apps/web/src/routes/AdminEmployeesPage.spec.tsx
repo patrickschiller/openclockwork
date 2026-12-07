@@ -1,287 +1,197 @@
-import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { Route, Routes } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EmployeeDto } from '../api/client';
 import { renderWithProviders } from '../test-utils';
 import { AdminEmployeesPage } from './AdminEmployeesPage';
+import { EmployeeDirectoryLayout } from './employee-directory-navigation';
 
-const createEmployee = vi.fn();
-const updateEmployee = vi.fn();
-const employees = vi.fn();
-const employeeDetail = vi.fn();
-const contractPeriods = vi.fn();
-const createContractPeriod = vi.fn();
-vi.mock('../api/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../api/client')>()),
-  api: {
-    employees: (...args: unknown[]) => employees(...args),
-    employee: (...args: unknown[]) => employeeDetail(...args),
-    workSchedules: async () => [],
-    contractPeriods: (...args: unknown[]) => contractPeriods(...args),
-    createContractPeriod: (...args: unknown[]) => createContractPeriod(...args),
-    createEmployee: (...args: unknown[]) => createEmployee(...args),
-    updateEmployee: (...args: unknown[]) => updateEmployee(...args),
+const { employees } = vi.hoisted(() => ({ employees: vi.fn() }));
+vi.mock('../api/client', () => ({ api: { employees } }));
+
+const roster = [
+  {
+    id: 'morgan-example',
+    firstName: 'Morgan',
+    lastName: 'Example',
+    personalNo: '1001',
+    email: 'morgan@example.test',
+    isActive: true,
+    role: 'HRAdmin',
   },
-}));
-vi.mock('../app/auth', () => ({ useCurrentUser: () => ({ role: 'HRAdmin' }) }));
+  {
+    id: 'alex-example',
+    firstName: 'Alex',
+    lastName: 'Example',
+    personalNo: '1002',
+    email: 'alex@example.test',
+    isActive: true,
+    role: 'Employee',
+  },
+  {
+    id: 'sam-albert',
+    firstName: 'Sam',
+    lastName: 'Albert',
+    personalNo: '1004',
+    email: 'sam@albert.test',
+    isActive: true,
+    role: 'Manager',
+  },
+  {
+    id: 'taylor-example',
+    firstName: 'Taylor',
+    lastName: 'Example',
+    personalNo: '1003',
+    email: 'taylor@example.test',
+    isActive: false,
+    role: 'Employee',
+  },
+] satisfies Pick<
+  EmployeeDto,
+  'id' | 'firstName' | 'lastName' | 'personalNo' | 'email' | 'role' | 'isActive'
+>[];
 
-const employee = {
-  id: 'employee-1',
-  personalNo: '1001',
-  firstName: 'Alex',
-  lastName: 'Example',
-  email: 'alex@example.test',
-  role: 'Employee',
-  timeModel: 'Vollzeit',
-  weeklyHours: 40,
-  annualLeaveDays: 20,
-  startDate: '2026-01-01',
-  overtimeOpeningBalanceMinutes: 0,
-  holidayCalendar: 'NONE',
-  holidayDates: ['2026-07-01'],
-  isActive: true,
-  managerId: null,
-  workScheduleId: null,
-  workScheduleName: null,
-  allowWebTimeBooking: true,
-  allowDailyBlockBooking: false,
-};
+function renderDirectory() {
+  return renderWithProviders(
+    <Routes>
+      <Route path="admin/employees" element={<EmployeeDirectoryLayout />}>
+        <Route index element={<AdminEmployeesPage />} />
+      </Route>
+    </Routes>,
+    { initialPath: '/admin/employees' },
+  );
+}
+
+function directoryLinks() {
+  return within(screen.getByRole('table', { name: 'Mitarbeiter' }))
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+}
+
+function searchField() {
+  return screen.getByRole('searchbox', {
+    name: 'Name, Personalnummer oder E-Mail',
+  });
+}
+
+function statusFilter() {
+  return screen.getByRole('combobox', { name: 'Kontostatus' });
+}
 
 beforeEach(() => {
-  employees.mockReset().mockResolvedValue([]);
-  employeeDetail.mockReset().mockResolvedValue({
-    ...employee,
-    birthDate: '1990-05-15',
-    workScheduleName: null,
+  employees
+    .mockReset()
+    .mockImplementation(async (includeInactive: boolean) =>
+      includeInactive ? roster : roster.filter((employee) => employee.isActive),
+    );
+});
+
+describe('AdminEmployeesPage', () => {
+  it('initially lists active employees by last name and then first name', async () => {
+    renderDirectory();
+    await screen.findByText('3 Treffer');
+
+    expect(employees).toHaveBeenCalledWith(false);
+    expect(statusFilter()).toHaveProperty('value', 'active');
+    expect(directoryLinks()).toEqual([
+      'Albert, Sam',
+      'Example, Alex',
+      'Example, Morgan',
+    ]);
+    expect(
+      screen.getAllByRole('columnheader').map((header) => header.textContent),
+    ).toEqual(['Name', 'Rolle', 'Kontostatus']);
+    expect(
+      screen
+        .getByRole('link', { name: 'Neuer Mitarbeiter' })
+        .getAttribute('href'),
+    ).toBe('/admin/employees/new');
+    const row = within(screen.getByRole('row', { name: /Albert, Sam/ }));
+    expect(row.getByText('Personal-Nr 1004')).toBeDefined();
+    expect(row.getByText('Vorgesetzte:r')).toBeDefined();
+    expect(row.getByText('Aktiv')).toBeDefined();
   });
-  contractPeriods.mockReset().mockResolvedValue([]);
-  createContractPeriod.mockReset();
-  createEmployee.mockReset().mockResolvedValue(employee);
-  updateEmployee.mockReset().mockResolvedValue(employee);
-});
 
-it('creates an employee without a Germany-specific calendar and saves custom dates', async () => {
-  renderWithProviders(<AdminEmployeesPage />);
-  fireEvent.click(screen.getByRole('button', { name: 'Neu anlegen' }));
-  expect(
-    screen.queryByRole('region', { name: 'Bestätigte Vertragszeiträume' }),
-  ).toBeNull();
-  expect(contractPeriods).not.toHaveBeenCalled();
-  expect(
-    (
-      screen.getByRole('checkbox', {
-        name: /Direkte Web-Zeitbuchung erlauben/,
-      }) as HTMLInputElement
-    ).checked,
-  ).toBe(true);
-  expect(
-    (screen.getByLabelText('Feiertagskalender') as HTMLSelectElement).value,
-  ).toBe('NONE');
-  expect(
-    (screen.getByLabelText('Jahresurlaub (Tage)') as HTMLInputElement).value,
-  ).toBe('0');
-  for (const [label, value] of [
-    ['Personal-Nr', '1001'],
-    ['Vorname', 'Alex'],
-    ['Nachname', 'Example'],
-    ['E-Mail', 'alex@example.test'],
-    ['Initial-Passwort (≥ 8 Zeichen)', 'synthetic-password'],
-  ]) {
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  }
-  fireEvent.change(screen.getByLabelText('Zusätzliche Feiertage'), {
-    target: { value: '2026-07-01, 2026-12-25\n2026-07-01' },
+  it.each([
+    'Alex Example',
+    'EXAMPLE ALEX',
+    'Example, Alex',
+    '1002',
+    'ALEX@EXAMPLE.TEST',
+  ])('finds an employee with %s and reports one result', async (term) => {
+    renderDirectory();
+    await screen.findByText('3 Treffer');
+    fireEvent.change(searchField(), { target: { value: term } });
+
+    expect(directoryLinks()).toEqual(['Example, Alex']);
+    expect(screen.getByRole('status').textContent).toBe('1 Treffer');
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-  await waitFor(() =>
-    expect(createEmployee).toHaveBeenCalledWith(
-      expect.objectContaining({
-        holidayCalendar: 'NONE',
-        holidayDates: ['2026-07-01', '2026-12-25'],
-        annualLeaveDays: 0,
-        allowWebTimeBooking: true,
-      }),
-    ),
-  );
-  expect(createContractPeriod).not.toHaveBeenCalled();
-});
 
-it('updates both the preset calendar and custom dates instead of dropping calendar changes', async () => {
-  employees.mockResolvedValue([employee]);
-  renderWithProviders(<AdminEmployeesPage />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Bearbeiten Alex Example' }),
-  );
-  expect(
-    screen.getByRole('region', { name: 'Bestätigte Vertragszeiträume' }),
-  ).toBeTruthy();
-  await waitFor(() =>
-    expect(contractPeriods).toHaveBeenCalledWith(employee.id),
-  );
-  fireEvent.change(screen.getByLabelText('Feiertagskalender'), {
-    target: { value: 'DE-BY' },
+  it('filters the roster by account status and search together', async () => {
+    renderDirectory();
+    await screen.findByText('3 Treffer');
+    fireEvent.change(searchField(), { target: { value: 'Example' } });
+    expect(screen.getByRole('status').textContent).toBe('2 Treffer');
+
+    fireEvent.change(statusFilter(), { target: { value: 'inactive' } });
+    await screen.findByText('1 Treffer');
+    expect(employees).toHaveBeenCalledWith(true);
+    expect(directoryLinks()).toEqual(['Example, Taylor']);
+    expect(
+      within(screen.getByRole('table')).getByText('Inaktiv'),
+    ).toBeDefined();
+
+    fireEvent.change(statusFilter(), { target: { value: 'all' } });
+    expect(directoryLinks()).toEqual([
+      'Example, Alex',
+      'Example, Morgan',
+      'Example, Taylor',
+    ]);
+    expect(screen.getByRole('status').textContent).toBe('3 Treffer');
   });
-  fireEvent.change(screen.getByLabelText('Zusätzliche Feiertage'), {
-    target: { value: '2026-02-30' },
+
+  it('shows and resets a completed search with no matching accounts', async () => {
+    renderDirectory();
+    await screen.findByText('3 Treffer');
+    fireEvent.change(searchField(), { target: { value: ', ,' } });
+    expect(screen.getByRole('status').textContent).toBe('0 Treffer');
+
+    fireEvent.change(searchField(), { target: { value: '1002' } });
+    fireEvent.change(statusFilter(), { target: { value: 'inactive' } });
+    await screen.findByText('0 Treffer');
+    expect(screen.queryByRole('table')).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Suche und Filter zurücksetzen' }),
+    );
+    expect(searchField()).toHaveProperty('value', '');
+    expect(statusFilter()).toHaveProperty('value', 'active');
+    expect(document.activeElement).toBe(searchField());
+    expect(await screen.findByText('3 Treffer')).toBeDefined();
   });
-  expect(
-    screen.getByRole('button', { name: 'Speichern' }).hasAttribute('disabled'),
-  ).toBe(true);
-  fireEvent.change(screen.getByLabelText('Zusätzliche Feiertage'), {
-    target: { value: '2026-08-08' },
+
+  it('shows a loading state without a result count until the roster loads', () => {
+    employees.mockReturnValue(new Promise(() => undefined));
+    renderDirectory();
+    expect(screen.getByRole('status').textContent).toBe('Lädt …');
+    expect(screen.queryByText('0 Treffer')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
   });
-  fireEvent.click(
-    screen.getByRole('checkbox', {
-      name: /Direkte Web-Zeitbuchung erlauben/,
-    }),
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-  await waitFor(() =>
-    expect(updateEmployee).toHaveBeenCalledWith(
-      'employee-1',
-      expect.objectContaining({
-        holidayCalendar: 'DE-BY',
-        holidayDates: ['2026-08-08'],
-        allowWebTimeBooking: false,
-      }),
-    ),
-  );
-  expect(createContractPeriod).not.toHaveBeenCalled();
-});
 
-it('loads the saved terminal requirement and lets HR re-enable direct web booking', async () => {
-  employees.mockResolvedValue([{ ...employee, allowWebTimeBooking: false }]);
-  renderWithProviders(<AdminEmployeesPage />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Bearbeiten Alex Example' }),
-  );
-  const allowWebBooking = screen.getByRole('checkbox', {
-    name: /Direkte Web-Zeitbuchung erlauben/,
-  }) as HTMLInputElement;
-  expect(allowWebBooking.checked).toBe(false);
+  it('shows a load error instead of empty results and offers a retry', async () => {
+    employees.mockRejectedValueOnce(new Error('Unavailable'));
+    renderDirectory();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(
+      'Das Mitarbeiterverzeichnis konnte nicht geladen werden.',
+    );
+    expect(screen.queryByText('0 Treffer')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
 
-  fireEvent.click(allowWebBooking);
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-
-  await waitFor(() =>
-    expect(updateEmployee).toHaveBeenCalledWith(
-      employee.id,
-      expect.objectContaining({ allowWebTimeBooking: true }),
-    ),
-  );
-});
-
-it('creates an employee without a birth date when the field stays empty', async () => {
-  renderWithProviders(<AdminEmployeesPage />);
-  fireEvent.click(screen.getByRole('button', { name: 'Neu anlegen' }));
-  for (const [label, value] of [
-    ['Personal-Nr', '1001'],
-    ['Vorname', 'Alex'],
-    ['Nachname', 'Example'],
-    ['E-Mail', 'alex@example.test'],
-    ['Initial-Passwort (≥ 8 Zeichen)', 'synthetic-password'],
-  ]) {
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  }
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-  await waitFor(() => expect(createEmployee).toHaveBeenCalled());
-  expect(createEmployee.mock.calls[0][0]).not.toHaveProperty('birthDate');
-});
-
-it('prefills the birth date from the HR detail fetch and saves a correction', async () => {
-  employees.mockResolvedValue([employee]);
-  renderWithProviders(<AdminEmployeesPage />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Bearbeiten Alex Example' }),
-  );
-  const field = await screen.findByLabelText('Geburtsdatum');
-  await waitFor(() =>
-    expect((field as HTMLInputElement).value).toBe('1990-05-15'),
-  );
-  fireEvent.change(field, { target: { value: '1990-05-16' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-  await waitFor(() =>
-    expect(updateEmployee).toHaveBeenCalledWith(
-      employee.id,
-      expect.objectContaining({ birthDate: '1990-05-16' }),
-    ),
-  );
-});
-
-it('clears the stored birth date when HR empties the field', async () => {
-  employees.mockResolvedValue([employee]);
-  renderWithProviders(<AdminEmployeesPage />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Bearbeiten Alex Example' }),
-  );
-  const field = await screen.findByLabelText('Geburtsdatum');
-  await waitFor(() =>
-    expect((field as HTMLInputElement).value).toBe('1990-05-15'),
-  );
-  fireEvent.change(field, { target: { value: '' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-  await waitFor(() =>
-    expect(updateEmployee).toHaveBeenCalledWith(
-      employee.id,
-      expect.objectContaining({ birthDate: null }),
-    ),
-  );
-});
-
-it('omits the birth date when saving while the HR detail fetch is still pending', async () => {
-  let resolveDetail: ((value: unknown) => void) | undefined;
-  employeeDetail.mockReturnValue(
-    new Promise((resolve) => {
-      resolveDetail = resolve;
-    }),
-  );
-  employees.mockResolvedValue([employee]);
-  renderWithProviders(<AdminEmployeesPage />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Bearbeiten Alex Example' }),
-  );
-  const field = await screen.findByLabelText('Geburtsdatum');
-  await waitFor(() =>
-    expect(field.hasAttribute('disabled')).toBe(true),
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-  await waitFor(() => expect(updateEmployee).toHaveBeenCalled());
-  expect(updateEmployee.mock.calls[0][1]).not.toHaveProperty('birthDate');
-  resolveDetail?.({ ...employee, birthDate: '1990-05-15' });
-});
-
-it('switches to the newly selected employee and drops the previous birth date', async () => {
-  const other = {
-    ...employee,
-    id: 'employee-2',
-    firstName: 'Bea',
-    lastName: 'Berry',
-    workScheduleName: null,
-  };
-  employees.mockResolvedValue([employee, other]);
-  employeeDetail
-    .mockResolvedValueOnce({ ...employee, birthDate: '1990-05-15' })
-    .mockResolvedValueOnce({ ...other, birthDate: '1985-11-02' });
-  renderWithProviders(<AdminEmployeesPage />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Bearbeiten Alex Example' }),
-  );
-  const field = await screen.findByLabelText('Geburtsdatum');
-  await waitFor(() =>
-    expect((field as HTMLInputElement).value).toBe('1990-05-15'),
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Bearbeiten Bea Berry' }),
-  );
-  const otherField = await screen.findByLabelText('Geburtsdatum');
-  await waitFor(() =>
-    expect((otherField as HTMLInputElement).value).toBe('1985-11-02'),
-  );
-  fireEvent.change(otherField, { target: { value: '1985-11-03' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-  await waitFor(() =>
-    expect(updateEmployee).toHaveBeenCalledWith(
-      'employee-2',
-      expect.objectContaining({ birthDate: '1985-11-03' }),
-    ),
-  );
+    fireEvent.click(
+      within(alert).getByRole('button', { name: 'Erneut laden' }),
+    );
+    expect(await screen.findByText('3 Treffer')).toBeDefined();
+    expect(employees).toHaveBeenCalledTimes(2);
+  });
 });

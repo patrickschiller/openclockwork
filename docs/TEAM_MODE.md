@@ -13,8 +13,8 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For release 2.5.0, set
-`OPENCLOCKWORK_VERSION=2.5.0` in the private `.env.prod` file. Configure all
+For release 2.6.0, set
+`OPENCLOCKWORK_VERSION=2.6.0` in the private `.env.prod` file. Configure all
 required independent secrets, browser origins, the installation's IANA working
 timezone (`TZ`), stable volume names, and TLS before using real personal data.
 
@@ -79,9 +79,14 @@ switch succeeds.
 2. **Create work schedules.** Choose working days, permitted frames, core-time
    windows, and any automatic break rules. Assign schedules to employees or
    bulk-assign by time model.
-3. **Create employees and reporting relationships.** Enter start dates, weekly
-   hours, roles, managers, holiday calendars, and actual leave entitlements.
-   HR creates employee accounts directly.
+3. **Create employees and reporting relationships.** On a desktop or wide
+   tablet, open **Employees** and choose **New employee**. Enter start dates,
+   weekly hours, roles, managers, holiday calendars, and actual leave entitlements.
+   The directory shows each person's name, employee number, role, and account
+   status. Use **Name, employee number, or email** to search and **Account
+   status** to choose **Active**, **Inactive**, or **All**. The result count
+   reflects both selections. Open a person's name to manage their profile.
+   **Back to employees** returns to the same search and status filter.
 4. **Review accounts.** Configure opening time balances, annual leave,
    carry-over, expiry, and reasoned adjustments as applicable. Check calculations
    against representative contractual cases before operational use.
@@ -105,6 +110,32 @@ A terminal's displayed timezone is independent and does not change employee
 accounting. Multiple concurrent employee working timezones are not implemented.
 Treat changing `TZ` after work has been recorded as a migration decision, not a
 cosmetic preference.
+
+### Manage an employee profile
+
+On a desktop or wide tablet, select the person's name in **Employees**. Use
+**Account status → Inactive** to find a deactivated account.
+
+On a compact touchscreen, a direct link to **Employees**, **New employee**,
+or a profile shows **Open on desktop**. Choose **Copy link** to copy the
+installation address and the requested page path. If your browser blocks
+clipboard access, select and copy the displayed address manually. Choose
+**Go to dashboard** to return to day-to-day tasks.
+
+- **Master data** holds the employee's name, employee number, email, optional
+  date of birth, and manager. Choose **Save master data** after editing.
+- **Working time** holds the time model, weekly hours, leave, holidays, and
+  booking options. Choose a **Work schedule** and select **Save working time**
+  to apply it.
+- **Contract history** shows confirmed contract periods and lets HR confirm
+  or supersede a period. Saving working time leaves confirmed periods intact.
+- In **Account & access**, select **Save role** after changing the role. Use
+  **Set password** to update the employee's web password. To generate or replace
+  a PIN, open **Employees → employee name → Account & access → Manage terminal
+  PIN** and choose **Generate a new PIN**. The dialog shows the PIN once.
+  When you select **Deactivate**, confirm the employee's name and the loss of
+  sign-in and terminal booking access.
+  Use **Reactivate** on an inactive profile to restore access.
 
 ### Scheduled workday calculation
 
@@ -142,8 +173,9 @@ entries, adjust their allocation, split work, and use the supported
 retroactive-range assignment workflow.
 
 In **Employees**, an HR administrator can set **Allow direct web time booking**
-when creating or editing a record. The setting is enabled by default for new
-and existing employees. Turn it off to require an authorised QR or PIN
+when creating a record or editing **Working time** in a profile. Select
+**Save working time** after changing an existing profile. The setting is enabled
+by default for new and existing employees. Turn it off to require an authorised QR or PIN
 terminal for clock-in and clock-out. In the browser and the installed PWA,
 the **Booking** page then links to **Terminal**. The server applies the
 current setting on every direct web booking request, including requests from
