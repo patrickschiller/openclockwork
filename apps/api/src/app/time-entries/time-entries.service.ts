@@ -938,7 +938,7 @@ export class TimeEntriesService {
           select: { employeeId: true, projectId: true, voidedAt: true },
         });
         if (!entry) throw new NotFoundException(`Time entry ${id} not found`);
-        this.assertSelfOrAdmin(entry.employeeId, user);
+        await this.assertSelfOrManagerOrAdmin(entry.employeeId, user);
         await this.assertTransactionAccess(
           tx,
           entry.employeeId,
@@ -2035,7 +2035,7 @@ export class TimeEntriesService {
           'Solo access is limited to your own time entries',
         );
     }
-    this.assertSelfOrAdmin(employeeId, user);
+    await this.assertSelfOrManagerOrAdmin(employeeId, user);
   }
 
   private assertMutable(
@@ -2094,25 +2094,27 @@ export class TimeEntriesService {
         throw new ForbiddenException(
           'Solo writes are limited to your own entries',
         );
-    } else if (actorId !== employeeId) {
+    }
+    const employee = await tx.employee.findUnique({
+      where: { id: employeeId },
+      select: { isActive: true, managerId: true },
+    });
+    if (!employee?.isActive)
+      throw new ForbiddenException('Employee account is not active');
+    if (!isSolo && actorId !== employeeId) {
       const actor = await tx.employee.findUnique({
         where: { id: actorId },
         select: { isActive: true, role: true },
       });
       if (
         !actor?.isActive ||
-        (actor.role !== 'Manager' && actor.role !== 'HRAdmin')
+        (actor.role !== 'HRAdmin' &&
+          (actor.role !== 'Manager' || employee.managerId !== actorId))
       )
         throw new ForbiddenException(
-          'Current manager or administrator access is required',
+          'Current direct manager or administrator access is required',
         );
     }
-    const employee = await tx.employee.findUnique({
-      where: { id: employeeId },
-      select: { isActive: true },
-    });
-    if (!employee?.isActive)
-      throw new ForbiddenException('Employee account is not active');
     return isSolo;
   }
 
@@ -2384,13 +2386,20 @@ export class TimeEntriesService {
     });
   }
 
-  private assertSelfOrAdmin(employeeId: string, user: JwtUser): void {
-    const isAdmin = user.role === 'Manager' || user.role === 'HRAdmin';
-    if (employeeId !== user.id && !isAdmin) {
-      throw new ForbiddenException(
-        'Only the owner or a Manager/HRAdmin may modify this entry',
-      );
-    }
+  private async assertSelfOrManagerOrAdmin(
+    employeeId: string,
+    user: JwtUser,
+  ): Promise<void> {
+    if (employeeId === user.id || user.role === 'HRAdmin') return;
+    const isDirectManager =
+      user.role === 'Manager' &&
+      (await this.prisma.employee.count({
+        where: { id: employeeId, managerId: user.id },
+      })) > 0;
+    if (isDirectManager) return;
+    throw new ForbiddenException(
+      'Only the owner, their direct Manager, or an HRAdmin may access this entry',
+    );
   }
 
   private clearClockOutAudit() {

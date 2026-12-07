@@ -10,6 +10,8 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
+  Max,
   MaxLength,
 } from 'class-validator';
 import type { Request, Prisma } from '@prisma/client';
@@ -217,6 +219,42 @@ export interface BulkResult {
   error?: string;
 }
 
+export class VacationSearchQueryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  employeeId!: string;
+
+  @ApiProperty({
+    format: 'date',
+    description:
+      'First calendar day of the inclusive search range (up to 1830 days).',
+  })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  from!: string;
+
+  @ApiProperty({
+    format: 'date',
+    description: 'Last calendar day of the search range.',
+  })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  to!: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 200, default: 100 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Cursor returned as nextCursor for the same search.',
+  })
+  @IsOptional()
+  @IsUUID()
+  cursor?: string;
+}
+
 export class RequestDto {
   @ApiProperty({ type: String, nullable: true, format: 'uuid' })
   targetTimeEntryId!: string | null;
@@ -277,6 +315,14 @@ export class RequestDto {
   decisionNote!: string | null;
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
+}
+
+export class VacationSearchPageDto {
+  @ApiProperty({ type: [RequestDto] })
+  items!: RequestDto[];
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  nextCursor!: string | null;
 }
 
 export function toRequestDto(

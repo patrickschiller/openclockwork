@@ -1444,6 +1444,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/requests/vacation-search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['RequestsController_searchVacations'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/requests/time-adjustment-targets': {
     parameters: {
       query?: never;
@@ -3623,6 +3639,11 @@ export interface components {
       decisionNote: string | null;
       /** Format: date-time */
       createdAt: string;
+    };
+    VacationSearchPageDto: {
+      items: components['schemas']['RequestDto'][];
+      /** Format: uuid */
+      nextCursor: string | null;
     };
     CreateRequestDto: {
       /** Format: uuid */
@@ -6595,6 +6616,34 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RequestDto'];
+        };
+      };
+    };
+  };
+  RequestsController_searchVacations: {
+    parameters: {
+      query: {
+        employeeId: string;
+        /** @description First calendar day of the inclusive search range (up to 1830 days). */
+        from: string;
+        /** @description Last calendar day of the search range. */
+        to: string;
+        limit?: number;
+        /** @description Cursor returned as nextCursor for the same search. */
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VacationSearchPageDto'];
         };
       };
     };

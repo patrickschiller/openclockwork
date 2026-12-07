@@ -7,7 +7,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { InstallationService } from '../installation/installation.service';
 
-/** Preserve legacy Team reads while enforcing authenticated Solo ownership. */
+/** Authenticate every project request and enforce Solo ownership boundaries. */
 @Injectable()
 export class SoloProjectAccessGuard extends JwtAuthGuard {
   constructor(private readonly installation: InstallationService) {
@@ -15,8 +15,8 @@ export class SoloProjectAccessGuard extends JwtAuthGuard {
   }
 
   override async canActivate(context: ExecutionContext): Promise<boolean> {
-    if (!(await this.installation.isSolo())) return true;
     await super.canActivate(context);
+    if (!(await this.installation.isSolo())) return true;
     const request = context.switchToHttp().getRequest<{
       user: JwtUser;
       query: { employeeId?: string };

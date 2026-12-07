@@ -46,7 +46,7 @@ describe('Solo customers, project ownership and customer statements', () => {
     ).body as { id: string; name: string };
   }
 
-  it('requires Solo ownership and keeps legacy Team project reads public', async () => {
+  it('requires authentication in Team mode and preserves Solo owner isolation', async () => {
     const owner = await seedEmployee(ctx.prisma, {
       personalNo: 'TEAM',
       firstName: 'Team',
@@ -54,8 +54,24 @@ describe('Solo customers, project ownership and customer statements', () => {
       email: 'team-admin@test.local',
       role: 'HRAdmin',
     });
+    const outsider = await seedEmployee(ctx.prisma, {
+      personalNo: 'OUTSIDE',
+      firstName: 'Other',
+      lastName: 'Employee',
+      email: 'other@test.local',
+      role: 'HRAdmin',
+    });
     const token = await login(ctx.http, owner.email);
-    await ctx.http.get('/api/projects').expect(200);
+    const outsiderToken = await login(ctx.http, outsider.email);
+    await ctx.http.get('/api/projects').expect(401);
+    await ctx.http
+      .get('/api/projects')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    await ctx.http
+      .get('/api/projects')
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .expect(200);
     await ctx.http
       .get('/api/customers')
       .set('Authorization', `Bearer ${token}`)
@@ -75,6 +91,10 @@ describe('Solo customers, project ownership and customer statements', () => {
       .get('/api/projects')
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
+    await ctx.http
+      .get('/api/projects')
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .expect(403);
   });
 
   it('creates minimal customers and assigns new projects to the owner atomically', async () => {

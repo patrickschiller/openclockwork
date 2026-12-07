@@ -32,6 +32,8 @@ import {
   TransitionDto,
   UpdateDraftRequestDto,
   TransitionWithRequiredNoteDto,
+  VacationSearchPageDto,
+  VacationSearchQueryDto,
   type BulkResult,
   RequestDto,
   type RequestEventDto,
@@ -66,6 +68,15 @@ export class RequestsController {
       },
       user.id,
     );
+  }
+
+  @Get('vacation-search')
+  @ApiOkResponse({ type: VacationSearchPageDto })
+  searchVacations(
+    @Query() query: VacationSearchQueryDto,
+    @CurrentUser() user: JwtUser,
+  ): Promise<VacationSearchPageDto> {
+    return this.service.searchVacations(query, user);
   }
 
   @Get('time-adjustment-targets')

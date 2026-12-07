@@ -24,24 +24,25 @@ describe('TimeEntries × Projects — clock-in, retroactive assignment, split', 
   });
 
   async function fixture() {
-    const worker = await seedEmployee(ctx.prisma, {
-      personalNo: '1001',
-      firstName: 'Willi',
-      lastName: 'Worker',
-      email: 'worker@test.local',
-    });
-    const other = await seedEmployee(ctx.prisma, {
-      personalNo: '1002',
-      firstName: 'Olga',
-      lastName: 'Other',
-      email: 'other@test.local',
-    });
     const manager = await seedEmployee(ctx.prisma, {
       personalNo: '0010',
       firstName: 'Mara',
       lastName: 'Manager',
       email: 'manager@test.local',
       role: 'Manager',
+    });
+    const worker = await seedEmployee(ctx.prisma, {
+      personalNo: '1001',
+      firstName: 'Willi',
+      lastName: 'Worker',
+      email: 'worker@test.local',
+      managerId: manager.id,
+    });
+    const other = await seedEmployee(ctx.prisma, {
+      personalNo: '1002',
+      firstName: 'Olga',
+      lastName: 'Other',
+      email: 'other@test.local',
     });
     const assigned = await seedProject(ctx.prisma, {
       code: 'P-ASSIGNED',
@@ -77,6 +78,16 @@ describe('TimeEntries × Projects — clock-in, retroactive assignment, split', 
       foreign,
       ordered,
     };
+  }
+
+  function seedUnrelatedManager() {
+    return seedEmployee(ctx.prisma, {
+      personalNo: '0011',
+      firstName: 'Uma',
+      lastName: 'Unrelated',
+      email: 'unrelated-manager@test.local',
+      role: 'Manager',
+    });
   }
 
   /** Closed mid-day entry (always inside the 07:00–23:00 frame). */
@@ -123,6 +134,32 @@ describe('TimeEntries × Projects — clock-in, retroactive assignment, split', 
       },
     });
   }
+
+  describe('Manager time-entry scope', () => {
+    it('allows a direct Manager to list report entries and rejects an unrelated Manager', async () => {
+      const { worker, manager } = await fixture();
+      const unrelatedManager = await seedUnrelatedManager();
+      const entry = await seedClosedEntry(worker.id);
+      const managerToken = await login(ctx.http, manager.email);
+      const unrelatedManagerToken = await login(
+        ctx.http,
+        unrelatedManager.email,
+      );
+
+      const visible = await ctx.http
+        .get(`/api/timeentries?employeeId=${worker.id}`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .expect(200);
+      expect(
+        visible.body.some((row: { id: string }) => row.id === entry.id),
+      ).toBe(true);
+
+      await ctx.http
+        .get(`/api/timeentries?employeeId=${worker.id}`)
+        .set('Authorization', `Bearer ${unrelatedManagerToken}`)
+        .expect(403);
+    });
+  });
 
   describe('clock-in with project', () => {
     it('books the entry onto an assigned active project', async () => {
@@ -234,11 +271,16 @@ describe('TimeEntries × Projects — clock-in, retroactive assignment, split', 
         .expect(403);
     });
 
-    it('approved entries are editable (lock removed); foreign entries need Manager/HRAdmin', async () => {
+    it('approved entries are editable; only the direct Manager/HRAdmin may edit foreign entries', async () => {
       const { worker, other, manager, assigned } = await fixture();
+      const unrelatedManager = await seedUnrelatedManager();
       const workerToken = await login(ctx.http, worker.email);
       const otherToken = await login(ctx.http, other.email);
       const managerToken = await login(ctx.http, manager.email);
+      const unrelatedManagerToken = await login(
+        ctx.http,
+        unrelatedManager.email,
+      );
 
       // Closed entries auto-approve, so retroactive booking must work on them.
       const approved = await seedClosedEntry(worker.id, { status: 'Approved' });
@@ -254,6 +296,11 @@ describe('TimeEntries × Projects — clock-in, retroactive assignment, split', 
         .patch(`/api/timeentries/${entry.id}`)
         .set('Authorization', `Bearer ${otherToken}`)
         .send({ projectId: null })
+        .expect(403);
+      await ctx.http
+        .patch(`/api/timeentries/${entry.id}`)
+        .set('Authorization', `Bearer ${unrelatedManagerToken}`)
+        .send({ projectId: assigned.id })
         .expect(403);
       await ctx.http
         .patch(`/api/timeentries/${entry.id}`)
@@ -497,10 +544,15 @@ describe('TimeEntries × Projects — clock-in, retroactive assignment, split', 
       expect(res.body.second.status).toBe('Rejected');
     });
 
-    it('foreign entries can only be split by Manager/HRAdmin', async () => {
+    it('foreign entries can only be split by the direct Manager/HRAdmin', async () => {
       const { worker, other, manager } = await fixture();
+      const unrelatedManager = await seedUnrelatedManager();
       const otherToken = await login(ctx.http, other.email);
       const managerToken = await login(ctx.http, manager.email);
+      const unrelatedManagerToken = await login(
+        ctx.http,
+        unrelatedManager.email,
+      );
       const entry = await seedClosedEntry(worker.id);
       const at = new Date(
         entry.clockIn.getTime() + 60 * 60 * 1000,
@@ -509,6 +561,11 @@ describe('TimeEntries × Projects — clock-in, retroactive assignment, split', 
       await ctx.http
         .post(`/api/timeentries/${entry.id}/split`)
         .set('Authorization', `Bearer ${otherToken}`)
+        .send({ at })
+        .expect(403);
+      await ctx.http
+        .post(`/api/timeentries/${entry.id}/split`)
+        .set('Authorization', `Bearer ${unrelatedManagerToken}`)
         .send({ at })
         .expect(403);
       await ctx.http

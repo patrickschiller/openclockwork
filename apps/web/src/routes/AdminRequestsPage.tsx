@@ -26,6 +26,7 @@ import { api, type BulkResult, type RequestDto } from '../api/client';
 import { useCurrentUser } from '../app/auth';
 import { cn } from '@/lib/utils';
 import { useI18n } from '../app/i18n';
+import { HrVacationSearch } from '../components/HrVacationSearch';
 import { refreshTeamCockpit } from '../components/team-cockpit/cache';
 import { TimeEntryApprovals } from '../components/timeentries/TimeEntryApprovals';
 
@@ -154,6 +155,10 @@ export function AdminRequestsPage() {
           )}
         </CardContent>
       </Card>
+
+      {user.role === 'HRAdmin' && (
+        <HrVacationSearch key={user.id} onAudit={setDrawerId} />
+      )}
 
       <Card>
         <CardHeader>
