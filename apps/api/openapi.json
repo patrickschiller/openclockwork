@@ -690,7 +690,14 @@
         },
         "responses": {
           "200": {
-            "description": "Authentication succeeded."
+            "description": "Authentication succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponseDto"
+                }
+              }
+            }
           },
           "429": {
             "description": "The account or network source exceeded its login budget."
@@ -903,7 +910,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EmployeeDto"
+                  "$ref": "#/components/schemas/EmployeeDetailDto"
                 }
               }
             }
@@ -6377,6 +6384,77 @@
         },
         "required": ["email", "password"]
       },
+      "ThemePreference": {
+        "type": "string",
+        "enum": ["Light", "Dark", "System"]
+      },
+      "EmployeeProfileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "themePreference": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThemePreference"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "firstName",
+          "lastName",
+          "role",
+          "themePreference"
+        ]
+      },
+      "LoginResponseDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "number",
+            "example": 900,
+            "description": "Access-token lifetime in seconds."
+          },
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeProfileDto"
+          },
+          "showBirthdayGreeting": {
+            "type": "boolean",
+            "description": "True when the installation local calendar day matches the account birthday."
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "expiresIn",
+          "employee",
+          "showBirthdayGreeting"
+        ]
+      },
       "RefreshDto": {
         "type": "object",
         "properties": {
@@ -6396,11 +6474,6 @@
           }
         },
         "required": ["refreshToken"]
-      },
-      "ThemePreference": {
-        "type": "string",
-        "enum": ["Light", "Dark", "System"],
-        "description": "Light / Dark / System. System follows the OS color-scheme media query in the browser."
       },
       "UpdatePreferencesDto": {
         "type": "object",
@@ -6563,6 +6636,122 @@
         },
         "required": ["id", "firstName", "lastName"]
       },
+      "EmployeeDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "personalNo": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string"
+          },
+          "timeModel": {
+            "type": "string"
+          },
+          "weeklyHours": {
+            "type": "number"
+          },
+          "annualLeaveDays": {
+            "type": "number"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "overtimeOpeningBalanceMinutes": {
+            "type": "number"
+          },
+          "bundesland": {
+            "type": "string",
+            "nullable": true
+          },
+          "holidayCalendar": {
+            "type": "string"
+          },
+          "holidayDates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowWebTimeBooking": {
+            "type": "boolean",
+            "description": "Allows direct web time booking in Team mode."
+          },
+          "allowDailyBlockBooking": {
+            "type": "boolean"
+          },
+          "terminalExactStart": {
+            "type": "boolean"
+          },
+          "terminalScheduledStart": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "workScheduleId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "workScheduleName": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "birthDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Optional birthday (YYYY-MM-DD), projected only for the current HRAdmin."
+          }
+        },
+        "required": [
+          "id",
+          "personalNo",
+          "firstName",
+          "lastName",
+          "email",
+          "role",
+          "timeModel",
+          "weeklyHours",
+          "annualLeaveDays",
+          "startDate",
+          "overtimeOpeningBalanceMinutes",
+          "bundesland",
+          "holidayCalendar",
+          "holidayDates",
+          "allowWebTimeBooking",
+          "allowDailyBlockBooking",
+          "terminalExactStart",
+          "terminalScheduledStart",
+          "managerId",
+          "workScheduleId",
+          "workScheduleName",
+          "isActive",
+          "birthDate"
+        ]
+      },
       "CreateEmployeeDto": {
         "type": "object",
         "properties": {
@@ -6621,6 +6810,12 @@
             "type": "string",
             "example": "2026-04-01",
             "description": "ISO date when the employee starts; target working hours are counted from here."
+          },
+          "birthDate": {
+            "type": "string",
+            "format": "date",
+            "example": "1990-04-12",
+            "description": "Optional birthday as YYYY-MM-DD, up to the current local day. Omitted keeps the stored value on updates."
           },
           "overtimeOpeningBalanceMinutes": {
             "type": "number",
@@ -6768,6 +6963,13 @@
           "startDate": {
             "type": "string",
             "example": "2026-04-01"
+          },
+          "birthDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "1990-04-12",
+            "description": "Optional birthday as YYYY-MM-DD or null to clear it. Omitted keeps the stored value."
           },
           "overtimeOpeningBalanceMinutes": {
             "type": "number"

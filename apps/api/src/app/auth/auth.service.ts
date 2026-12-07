@@ -12,7 +12,10 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { ThemePreference, type Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { InstallationService } from '../installation/installation.service';
+import {
+  InstallationService,
+  localDate,
+} from '../installation/installation.service';
 import type { JwtPayload } from './jwt.strategy';
 import type {
   EmployeeProfile,
@@ -88,9 +91,12 @@ export class AuthService {
         expiresAt: issued.refreshExpiresAt,
       },
     });
+    const showBirthdayGreeting =
+      settings.mode === 'Team' && isBirthdayToday(employee.birthDate);
     return {
       ...issued.tokens,
       employee: this.toProfile(employee),
+      showBirthdayGreeting,
     };
   }
 
@@ -459,4 +465,16 @@ export class AuthService {
       HttpStatus.TOO_MANY_REQUESTS,
     );
   }
+}
+
+/**
+ * Birthday comparison for the post-login greeting. The stored birthDate is a
+ * PostgreSQL calendar date, so month and day are read in UTC; `localDate()`
+ * resolves the installation's calendar day (TZ-aware).
+ */
+function isBirthdayToday(birthDate: Date | null | undefined): boolean {
+  if (!birthDate) return false;
+  const today = localDate();
+  const birthMonthDay = `${String(birthDate.getUTCMonth() + 1).padStart(2, '0')}-${String(birthDate.getUTCDate()).padStart(2, '0')}`;
+  return today.slice(5, 10) === birthMonthDay;
 }

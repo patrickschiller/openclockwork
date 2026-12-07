@@ -28,6 +28,7 @@ import {
   UpdateOwnProfileDto,
   RefreshDto,
   UpdatePreferencesDto,
+  LoginResponseDto,
   type EmployeeProfile,
   type LoginResponse,
   type RefreshResponse,
@@ -64,7 +65,10 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOkResponse({ description: 'Authentication succeeded.' })
+  @ApiOkResponse({
+    description: 'Authentication succeeded.',
+    type: LoginResponseDto,
+  })
   @ApiTooManyRequestsResponse({
     description: 'The account or network source exceeded its login budget.',
   })

@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { localDate } from '../installation/installation.service';
 import type { Employee, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import type { JwtUser } from '../auth/jwt.strategy';
@@ -14,6 +15,7 @@ import { prepareScheduledWorkdayVersions } from '../work-schedules/scheduled-wor
 import {
   toEmployeeDto,
   type CreateEmployeeDto,
+  type EmployeeDetailDto,
   type EmployeeDirectoryDto,
   type EmployeeDto,
   type UpdateEmployeeDto,
@@ -90,19 +92,32 @@ export class EmployeesService {
     return employee;
   }
 
-  async getDtoById(id: string): Promise<EmployeeDto> {
+  /**
+   * Detail fetch with a role-specific birthday projection. The full birthDate
+   * is only returned for the current HRAdmin; other actors get null so the
+   * field never leaks through lists, profiles or exports.
+   */
+  async getDtoById(id: string, actor: JwtUser): Promise<EmployeeDetailDto> {
     const employee = await this.prisma.employee.findUnique({
       where: { id },
       include: { workSchedule: true },
     });
     if (!employee) throw new NotFoundException(`Employee ${id} not found`);
-    return toEmployeeDto(employee);
+    const dto: EmployeeDetailDto = {
+      ...toEmployeeDto(employee),
+      birthDate:
+        actor.role === 'HRAdmin' && employee.birthDate
+          ? employee.birthDate.toISOString().slice(0, 10)
+          : null,
+    };
+    return dto;
   }
 
   async create(dto: CreateEmployeeDto): Promise<EmployeeDto> {
     if (dto.managerId) {
       await this.assertManagerEligible(dto.managerId);
     }
+    assertValidBirthDate(dto.birthDate ?? null);
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     try {
       const created = await this.prisma.$transaction(async (tx) => {
@@ -126,6 +141,7 @@ export class EmployeesService {
             weeklyHours: dto.weeklyHours,
             annualLeaveDays: dto.annualLeaveDays,
             startDate: new Date(dto.startDate),
+            birthDate: dto.birthDate ? new Date(`${dto.birthDate}T00:00:00.000Z`) : null,
             overtimeOpeningBalanceMinutes:
               dto.overtimeOpeningBalanceMinutes ?? 0,
             ...holidaySettings(dto),
@@ -186,6 +202,11 @@ export class EmployeesService {
     if (dto.annualLeaveDays !== undefined)
       data.annualLeaveDays = dto.annualLeaveDays;
     if (dto.startDate !== undefined) data.startDate = new Date(dto.startDate);
+    if (dto.birthDate !== undefined) {
+      assertValidBirthDate(dto.birthDate);
+      data.birthDate =
+        dto.birthDate === null ? null : new Date(`${dto.birthDate}T00:00:00.000Z`);
+    }
     if (dto.overtimeOpeningBalanceMinutes !== undefined) {
       data.overtimeOpeningBalanceMinutes = dto.overtimeOpeningBalanceMinutes;
     }
@@ -318,6 +339,32 @@ export class EmployeesService {
         'Manager must have role Manager or HRAdmin',
       );
     }
+  }
+}
+
+/** Reject birthdays after the current local calendar day (or invalid dates). */
+/**
+ * Validate an optional birth date: strict YYYY-MM-DD, an actual calendar day
+ * confirmed by a round trip through the same UTC conversion the database
+ * stores, and no later than the installation-local today. Invalid or future
+ * values are rejected so stored data stays untouched.
+ */
+function assertValidBirthDate(value: string | null): void {
+  if (!value) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new BadRequestException('Birth date must be a valid date');
+  }
+  const [year, month, day] = value.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    throw new BadRequestException('Birth date must be a valid date');
+  }
+  if (value > localDate()) {
+    throw new BadRequestException('Birth date cannot be in the future');
   }
 }
 

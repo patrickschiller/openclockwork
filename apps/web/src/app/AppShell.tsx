@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   DropdownMenu,
@@ -19,11 +19,20 @@ import { ThemeToggle } from './ThemeToggle';
 import { LanguageToggle } from './LanguageToggle';
 import { useI18n } from './i18n';
 import { DemoNotice } from './DemoNotice';
+import {
+  BirthdayCelebration,
+  BIRTHDAY_DISMISS_EVENT,
+} from './BirthdayCelebration';
 import { BrandMark } from './BrandMark';
 import { APP_VERSION } from './app-version';
 
 export function AppShell({ solo = false }: { solo?: boolean }) {
-  const { user, logout } = useAuth();
+  const {
+    user,
+    logout,
+    birthdayGreeting,
+    dismissBirthdayGreeting,
+  } = useAuth();
   const { t, enumLabel } = useI18n();
   useRealtimeInvalidation();
   const install = useInstallPrompt();
@@ -38,6 +47,13 @@ export function AppShell({ solo = false }: { solo?: boolean }) {
     [items],
   );
   const location = useLocation();
+
+  useEffect(() => {
+    if (!birthdayGreeting) return;
+    const handleDismiss = () => dismissBirthdayGreeting();
+    window.addEventListener(BIRTHDAY_DISMISS_EVENT, handleDismiss);
+    return () => window.removeEventListener(BIRTHDAY_DISMISS_EVENT, handleDismiss);
+  }, [birthdayGreeting, dismissBirthdayGreeting]);
 
   return (
     <div className="flex min-h-dvh bg-background text-foreground">
@@ -116,6 +132,8 @@ export function AppShell({ solo = false }: { solo?: boolean }) {
         </header>
 
         <DemoNotice className="mx-4 mt-4 w-auto md:mx-6" />
+
+        {birthdayGreeting && !solo && <BirthdayCelebration />}
 
         {install.available && (
           <div className="flex items-center gap-3 border-b bg-muted/40 px-4 py-2 text-sm md:px-6">

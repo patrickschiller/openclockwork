@@ -2204,6 +2204,30 @@ export interface components {
       /** @example openclockwork */
       password: string;
     };
+    /** @enum {string} */
+    ThemePreference: 'Light' | 'Dark' | 'System';
+    EmployeeProfileDto: {
+      /** Format: uuid */
+      id: string;
+      /** Format: email */
+      email: string;
+      firstName: string;
+      lastName: string;
+      role: string;
+      themePreference: components['schemas']['ThemePreference'];
+    };
+    LoginResponseDto: {
+      accessToken: string;
+      refreshToken: string;
+      /**
+       * @description Access-token lifetime in seconds.
+       * @example 900
+       */
+      expiresIn: number;
+      employee: components['schemas']['EmployeeProfileDto'];
+      /** @description True when the installation local calendar day matches the account birthday. */
+      showBirthdayGreeting: boolean;
+    };
     RefreshDto: {
       /** @description A refresh token previously returned from /auth/login or /auth/refresh. */
       refreshToken: string;
@@ -2212,11 +2236,6 @@ export interface components {
       /** @description The refresh token for the session family that should be revoked. */
       refreshToken: string;
     };
-    /**
-     * @description Light / Dark / System. System follows the OS color-scheme media query in the browser.
-     * @enum {string}
-     */
-    ThemePreference: 'Light' | 'Dark' | 'System';
     UpdatePreferencesDto: {
       /** @description Light / Dark / System. System follows the OS color-scheme media query in the browser. */
       themePreference: components['schemas']['ThemePreference'];
@@ -2267,6 +2286,41 @@ export interface components {
       firstName: string;
       lastName: string;
     };
+    EmployeeDetailDto: {
+      /** Format: uuid */
+      id: string;
+      personalNo: string;
+      firstName: string;
+      lastName: string;
+      /** Format: email */
+      email: string;
+      role: string;
+      timeModel: string;
+      weeklyHours: number;
+      annualLeaveDays: number;
+      /** Format: date */
+      startDate: string;
+      overtimeOpeningBalanceMinutes: number;
+      bundesland: string | null;
+      holidayCalendar: string;
+      holidayDates: string[];
+      /** @description Allows direct web time booking in Team mode. */
+      allowWebTimeBooking: boolean;
+      allowDailyBlockBooking: boolean;
+      terminalExactStart: boolean;
+      terminalScheduledStart: string | null;
+      /** Format: uuid */
+      managerId: string | null;
+      /** Format: uuid */
+      workScheduleId: string | null;
+      workScheduleName: string | null;
+      isActive: boolean;
+      /**
+       * Format: date
+       * @description Optional birthday (YYYY-MM-DD), projected only for the current HRAdmin.
+       */
+      birthDate: string | null;
+    };
     CreateEmployeeDto: {
       /** @example 1001 */
       personalNo: string;
@@ -2301,6 +2355,12 @@ export interface components {
        * @example 2026-04-01
        */
       startDate: string;
+      /**
+       * Format: date
+       * @description Optional birthday as YYYY-MM-DD, up to the current local day. Omitted keeps the stored value on updates.
+       * @example 1990-04-12
+       */
+      birthDate?: string;
       /**
        * @description One-time overtime carry-over in minutes (signed).
        * @example 0
@@ -2394,6 +2454,12 @@ export interface components {
       annualLeaveDays?: number;
       /** @example 2026-04-01 */
       startDate?: string;
+      /**
+       * Format: date
+       * @description Optional birthday as YYYY-MM-DD or null to clear it. Omitted keeps the stored value.
+       * @example 1990-04-12
+       */
+      birthDate?: string | null;
       overtimeOpeningBalanceMinutes?: number;
       /**
        * @deprecated
@@ -4491,7 +4557,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['LoginResponseDto'];
+        };
       };
       /** @description The account or network source exceeded its login budget. */
       429: {
@@ -4664,7 +4732,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['EmployeeDto'];
+          'application/json': components['schemas']['EmployeeDetailDto'];
         };
       };
     };

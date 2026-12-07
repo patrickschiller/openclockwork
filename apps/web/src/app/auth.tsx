@@ -35,6 +35,15 @@ interface AuthContextValue {
   logout: () => void;
   /** Patch fields of the cached user in-place, e.g. after a preferences update. */
   patchUser: (patch: Partial<AuthUser>) => void;
+  /**
+   * True right after an interactive login whose installation-local calendar
+   * day matches the account birthday. Transient per session: cleared on
+   * logout, account change and session expiry so a restored or refreshed
+   * session never re-triggers the greeting.
+   */
+  birthdayGreeting: boolean;
+  /** Dismiss the post-login birthday greeting (banner + fireworks). */
+  dismissBirthdayGreeting: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -78,6 +87,7 @@ function readStoredUser(): AuthUser | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(readStoredUser);
   const [loading, setLoading] = useState(false);
+  const [birthdayGreeting, setBirthdayGreeting] = useState(false);
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -92,6 +102,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         writeStored(TOKEN_STORAGE_KEY, result.accessToken);
         writeStored(REFRESH_STORAGE_KEY, result.refreshToken);
         setUser(result.employee);
+        // The greeting belongs to this interactive login only. A restored,
+        // refreshed or re-focused session must never re-trigger it.
+        setBirthdayGreeting(result.showBirthdayGreeting === true);
         queryClient.invalidateQueries();
       } finally {
         setLoading(false);
@@ -108,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // is reloaded before React effects have a chance to run.
     writeStored(USER_STORAGE_KEY, null);
     setUser(null);
+    setBirthdayGreeting(false);
     queryClient.clear();
   }, [queryClient]);
 
@@ -129,7 +143,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
       if (event.key === USER_STORAGE_KEY) {
-        setUser(readStoredUser());
+        const nextUser = readStoredUser();
+        setUser((current) => {
+          // Another tab switched the account; the pending greeting belongs
+          // to the previous one and must not follow into the new session.
+          if (current && nextUser && current.id !== nextUser.id) {
+            setBirthdayGreeting(false);
+          }
+          return nextUser;
+        });
         return;
       }
 
@@ -173,9 +195,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser((current) => (current ? { ...current, ...patch } : current));
   }, []);
 
+  const dismissBirthdayGreeting = useCallback(() => {
+    setBirthdayGreeting(false);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, loading, login, logout, patchUser }),
-    [user, loading, login, logout, patchUser],
+    () => ({
+      user,
+      loading,
+      login,
+      logout,
+      patchUser,
+      birthdayGreeting,
+      dismissBirthdayGreeting,
+    }),
+    [user, loading, login, logout, patchUser, birthdayGreeting, dismissBirthdayGreeting],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
