@@ -198,9 +198,8 @@ describe('Auth — POST /api/auth/login', () => {
       expect(res.body.showBirthdayGreeting).toBe(false);
     });
 
-    it('compares month and day only, so February 29 matches every leap year', async () => {
-      const [, , day] = localToday().split('-').map(Number);
-      const leap = new Date(Date.UTC(new Date().getUTCFullYear(), 1, 29));
+    it('matches a stored February 29 birthday only on February 29', async () => {
+      const leap = new Date(Date.UTC(2024, 1, 29));
       await seedEmployee(ctx.prisma, {
         personalNo: 'BDAY-4',
         firstName: 'Fen',
@@ -212,9 +211,7 @@ describe('Auth — POST /api/auth/login', () => {
         .post('/api/auth/login')
         .send({ email: 'feb29@test.local', password: 'test1234' })
         .expect(200);
-      expect(res.body.showBirthdayGreeting).toBe(
-        day === 29 && new Date().getMonth() === 1,
-      );
+      expect(res.body.showBirthdayGreeting).toBe(localToday().slice(5) === '02-29');
     });
 
     it('keeps refresh, profile and terminal contracts free of the signal', async () => {
