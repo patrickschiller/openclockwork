@@ -1,8 +1,9 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import { AppShell } from './AppShell';
 import { BIRTHDAY_DISMISS_EVENT } from './BirthdayCelebration';
+import { renderWithProviders } from '../test-utils';
 
 const authMock = vi.hoisted(() => ({
   birthdayGreeting: true,
@@ -42,7 +43,6 @@ vi.mock('./ThemeToggle', () => ({
   ThemeToggle: () => null,
 }));
 
-const matchMediaMock = vi.fn();
 function setReducedMotion(reduce: boolean) {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
@@ -58,8 +58,6 @@ function setReducedMotion(reduce: boolean) {
     }),
   });
 }
-
-import { renderWithProviders } from '../test-utils';
 
 function renderShell() {
   return renderWithProviders(

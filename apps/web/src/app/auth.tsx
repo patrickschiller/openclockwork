@@ -125,7 +125,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
   }, [queryClient]);
 
-  const logout = clearSession;
+  const logout = useCallback(() => {
+    let refreshToken: string | null = null;
+    try {
+      refreshToken = window.localStorage?.getItem(REFRESH_STORAGE_KEY) ?? null;
+    } catch {
+      /* localStorage may be unavailable in hardened browser contexts */
+    }
+    // Local logout is immediate; server revocation is deliberately best effort
+    // so an offline API cannot leave a shared browser visibly signed in.
+    clearSession();
+    if (refreshToken) {
+      void api.logout({ refreshToken }).catch(() => undefined);
+    }
+  }, [clearSession]);
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {

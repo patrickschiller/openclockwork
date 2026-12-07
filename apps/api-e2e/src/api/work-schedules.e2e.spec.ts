@@ -56,20 +56,73 @@ describe('WorkSchedules — CRUD + assignment', () => {
     shortBreakMinutes: 0,
   };
 
-  it('non-HR cannot create a schedule (401 without token, 403 as employee)', async () => {
+  it('non-HR cannot create a schedule', async () => {
     await ctx.http.post('/api/work-schedules').send(samplePayload).expect(401);
-    await seedEmployee(ctx.prisma, {
+    const employee = await seedEmployee(ctx.prisma, {
       personalNo: '1001',
       firstName: 'Reg',
       lastName: 'Ular',
       email: 'reg@test.local',
     });
-    const empToken = await login(ctx.http, 'reg@test.local');
-    await ctx.http
+    const manager = await seedEmployee(ctx.prisma, {
+      personalNo: '0010',
+      firstName: 'Mara',
+      lastName: 'Manager',
+      email: 'manager@test.local',
+      role: 'Manager',
+    });
+    for (const actor of [employee, manager]) {
+      const token = await login(ctx.http, actor.email);
+      await ctx.http
+        .post('/api/work-schedules')
+        .set('Authorization', `Bearer ${token}`)
+        .send(samplePayload)
+        .expect(403);
+    }
+  });
+
+  it('schedule reads require an HRAdmin', async () => {
+    const hrToken = await setupHR();
+    const created = await ctx.http
       .post('/api/work-schedules')
-      .set('Authorization', `Bearer ${empToken}`)
+      .set('Authorization', `Bearer ${hrToken}`)
       .send(samplePayload)
-      .expect(403);
+      .expect(201);
+    const employee = await seedEmployee(ctx.prisma, {
+      personalNo: '1001',
+      firstName: 'Reg',
+      lastName: 'Ular',
+      email: 'reg@test.local',
+    });
+    const manager = await seedEmployee(ctx.prisma, {
+      personalNo: '0010',
+      firstName: 'Mara',
+      lastName: 'Manager',
+      email: 'manager@test.local',
+      role: 'Manager',
+    });
+
+    await ctx.http.get('/api/work-schedules').expect(401);
+    await ctx.http.get(`/api/work-schedules/${created.body.id}`).expect(401);
+    for (const actor of [employee, manager]) {
+      const token = await login(ctx.http, actor.email);
+      await ctx.http
+        .get('/api/work-schedules')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+      await ctx.http
+        .get(`/api/work-schedules/${created.body.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+    }
+    await ctx.http
+      .get('/api/work-schedules')
+      .set('Authorization', `Bearer ${hrToken}`)
+      .expect(200);
+    await ctx.http
+      .get(`/api/work-schedules/${created.body.id}`)
+      .set('Authorization', `Bearer ${hrToken}`)
+      .expect(200);
   });
 
   it('HR can create + read + update + delete a schedule', async () => {
@@ -83,13 +136,17 @@ describe('WorkSchedules — CRUD + assignment', () => {
     expect(created.body.coreTimes.length).toBe(2);
     expect(created.body.workingDays).toBe(31);
 
-    const list = await ctx.http.get('/api/work-schedules').expect(200);
+    const list = await ctx.http
+      .get('/api/work-schedules')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
     expect(
       list.body.some((s: { id: string }) => s.id === created.body.id),
     ).toBe(true);
 
     const got = await ctx.http
       .get(`/api/work-schedules/${created.body.id}`)
+      .set('Authorization', `Bearer ${token}`)
       .expect(200);
     expect(got.body.id).toBe(created.body.id);
 
@@ -104,7 +161,10 @@ describe('WorkSchedules — CRUD + assignment', () => {
       .delete(`/api/work-schedules/${created.body.id}`)
       .set('Authorization', `Bearer ${token}`)
       .expect(204);
-    await ctx.http.get(`/api/work-schedules/${created.body.id}`).expect(404);
+    await ctx.http
+      .get(`/api/work-schedules/${created.body.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(404);
   });
 
   it('rejects schedules whose frame or core windows do not increase', async () => {
@@ -147,6 +207,7 @@ describe('WorkSchedules — CRUD + assignment', () => {
       .expect(201);
     const reread = await ctx.http
       .get(`/api/work-schedules/${first.body.id}`)
+      .set('Authorization', `Bearer ${token}`)
       .expect(200);
     expect(reread.body.isDefault).toBe(false);
     expect(second.body.isDefault).toBe(true);
@@ -228,6 +289,7 @@ describe('WorkSchedules — CRUD + assignment', () => {
     await update({ ...samplePayload, scheduledWorkday }).expect(400);
     const reread = await ctx.http
       .get(`/api/work-schedules/${created.body.id}`)
+      .set('Authorization', authorization)
       .expect(200);
     expect(reread.body.terminalRules).toEqual(terminalRules);
     expect(reread.body.scheduledWorkday).toBeNull();

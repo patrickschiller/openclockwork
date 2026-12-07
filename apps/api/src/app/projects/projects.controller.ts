@@ -21,7 +21,6 @@ import {
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { ProjectsService } from './projects.service';
@@ -47,7 +46,10 @@ export class ProjectsController {
   constructor(private readonly projects: ProjectsService) {}
 
   @Get()
+  @ApiBearerAuth()
   @ApiOkResponse({ type: [ProjectDto] })
+  @UseGuards(RolesGuard)
+  @Roles('Manager', 'HRAdmin')
   list(
     @Query('includeInactive') includeInactive?: string,
   ): Promise<ProjectDto[]> {
@@ -58,29 +60,34 @@ export class ProjectsController {
   // declaration order and ParseUUIDPipe would reject them with a 400.
   @Get('assignments')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   listAssignments(): Promise<ProjectAssignmentDto[]> {
     return this.projects.listAssignments();
   }
 
   @Get('bookable')
+  @ApiBearerAuth()
   @ApiOkResponse({ type: [BookableProjectDto] })
   listBookable(
     @Query('employeeId', new ParseUUIDPipe()) employeeId: string,
+    @CurrentUser() user: JwtUser,
   ): Promise<BookableProjectDto[]> {
-    return this.projects.listBookable(employeeId);
+    return this.projects.listBookable(employeeId, user);
   }
 
   @Get(':id')
+  @ApiBearerAuth()
   @ApiOkResponse({ type: ProjectDto })
+  @UseGuards(RolesGuard)
+  @Roles('Manager', 'HRAdmin')
   get(@Param('id', new ParseUUIDPipe()) id: string): Promise<ProjectDto> {
     return this.projects.getById(id);
   }
 
   @Get(':id/report')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   report(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -97,7 +104,7 @@ export class ProjectsController {
   @Post()
   @ApiCreatedResponse({ type: ProjectDto })
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   create(
     @Body() dto: UpsertProjectDto,
@@ -109,7 +116,7 @@ export class ProjectsController {
   @Put(':id')
   @ApiOkResponse({ type: ProjectDto })
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -121,7 +128,7 @@ export class ProjectsController {
 
   @Delete(':id')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(
@@ -138,7 +145,7 @@ export class ProjectsController {
       'Project contains activities (PROJECT_HAS_ACTIVITIES), the order number already exists, or the order exceeds the project plan.',
   })
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   createServiceOrder(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -151,7 +158,7 @@ export class ProjectsController {
   @Put(':id/service-orders/:orderId')
   @ApiOkResponse({ type: ServiceOrderDto })
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   updateServiceOrder(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -164,7 +171,7 @@ export class ProjectsController {
 
   @Delete(':id/service-orders/:orderId')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   @HttpCode(HttpStatus.NO_CONTENT)
   removeServiceOrder(
@@ -182,7 +189,7 @@ export class ProjectsController {
   })
   @ApiNotFoundResponse({ description: 'Project not found.' })
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   listActivities(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -198,7 +205,7 @@ export class ProjectsController {
       'Project contains service orders (PROJECT_HAS_SERVICE_ORDERS) or the activity name already exists.',
   })
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   createActivity(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -215,7 +222,7 @@ export class ProjectsController {
     description: 'Activity name already exists in this project.',
   })
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   updateActivity(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -233,7 +240,7 @@ export class ProjectsController {
     description: 'Activity is referenced by a time entry.',
   })
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   @HttpCode(HttpStatus.NO_CONTENT)
   removeActivity(
@@ -246,7 +253,7 @@ export class ProjectsController {
 
   @Put(':id/assignments/:employeeId')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   @HttpCode(HttpStatus.NO_CONTENT)
   assign(
@@ -259,7 +266,7 @@ export class ProjectsController {
 
   @Delete(':id/assignments/:employeeId')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   @HttpCode(HttpStatus.NO_CONTENT)
   unassign(

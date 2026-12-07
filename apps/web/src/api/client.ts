@@ -1028,6 +1028,10 @@ export interface RefreshResponse {
   expiresIn: number;
 }
 
+export interface LogoutPayload {
+  refreshToken: string;
+}
+
 export const TOKEN_STORAGE_KEY = 'openclockwork.accessToken';
 export const REFRESH_STORAGE_KEY = 'openclockwork.refreshToken';
 export const AUTH_SESSION_EXPIRED_EVENT = 'openclockwork:auth-session-expired';
@@ -1075,35 +1079,112 @@ function storeTokens(access: string | null, refresh: string | null): void {
  * /auth/refresh.
  */
 let refreshInFlight: Promise<string | null> | null = null;
+const AUTH_REFRESH_LOCK_NAME = 'openclockwork:refresh-token';
 
-async function tryRefreshOnce(): Promise<string | null> {
-  if (refreshInFlight) return refreshInFlight;
+interface TokenIdentity {
+  sub: string;
+  sid: string;
+}
+
+/** Decode only enough unverified JWT payload to correlate browser storage.
+ * Authorization still relies exclusively on server-side signature checks. */
+function tokenIdentity(token: string): TokenIdentity | null {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return null;
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = JSON.parse(
+      atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')),
+    ) as { sub?: unknown; sid?: unknown };
+    return typeof decoded.sub === 'string' && typeof decoded.sid === 'string'
+      ? { sub: decoded.sub, sid: decoded.sid }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function sameSessionFamily(...tokens: string[]): boolean {
+  const identities = tokens.map(tokenIdentity);
+  const first = identities[0];
+  return Boolean(
+    first &&
+    identities.every(
+      (identity) => identity?.sub === first.sub && identity.sid === first.sid,
+    ),
+  );
+}
+
+async function refreshAfterLock(
+  expectedRefreshToken: string,
+): Promise<string | null> {
   const refreshToken = readRefreshToken();
   if (!refreshToken) {
     notifySessionExpired();
     return null;
   }
-  refreshInFlight = (async () => {
-    try {
-      const res = await fetch(`${baseUrl}/api/auth/refresh`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({ refreshToken }),
-      });
-      if (!res.ok) {
-        // Refresh itself failed — clear the slate so the user is forced to log in.
-        storeTokens(null, null);
-        return null;
-      }
-      const body = (await res.json()) as RefreshResponse;
-      storeTokens(body.accessToken, body.refreshToken);
-      return body.accessToken;
-    } catch {
+  // Another tab may have completed rotation while this tab waited for the
+  // origin-wide Web Lock. Reuse its new access token instead of replaying the
+  // now-consumed refresh token.
+  if (refreshToken !== expectedRefreshToken) {
+    const accessToken = readToken();
+    if (
+      accessToken &&
+      sameSessionFamily(expectedRefreshToken, refreshToken, accessToken)
+    ) {
+      return accessToken;
+    }
+    // Storage may instead contain a logout followed by a different user's
+    // login. Do not retry the old request under that new identity, and do not
+    // clear the unrelated session.
+    return null;
+  }
+  try {
+    const res = await fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) {
+      // Refresh itself failed — clear the slate so the user is forced to log in.
       storeTokens(null, null);
       return null;
+    }
+    const body = (await res.json()) as RefreshResponse;
+    storeTokens(body.accessToken, body.refreshToken);
+    return body.accessToken;
+  } catch {
+    storeTokens(null, null);
+    return null;
+  }
+}
+
+async function tryRefreshOnce(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  const expectedRefreshToken = readRefreshToken();
+  if (!expectedRefreshToken) {
+    notifySessionExpired();
+    return null;
+  }
+  refreshInFlight = (async () => {
+    try {
+      const locks =
+        typeof navigator !== 'undefined' ? navigator.locks : undefined;
+      if (locks) {
+        return await locks.request(AUTH_REFRESH_LOCK_NAME, () =>
+          refreshAfterLock(expectedRefreshToken),
+        );
+      }
+      // Older browsers retain the existing per-tab coalescing. The server's
+      // single-use rotation remains authoritative if two such tabs race.
+      return await refreshAfterLock(expectedRefreshToken);
+    } catch {
+      // A present-but-unusable LockManager must not make offline recovery
+      // worse; fall back to the same guarded refresh path.
+      return refreshAfterLock(expectedRefreshToken);
     } finally {
       refreshInFlight = null;
     }
@@ -1255,6 +1336,11 @@ export const api = {
   health: () => request<HealthResponse>('/api/health'),
   login: (payload: LoginPayload) =>
     request<LoginResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  logout: (payload: LogoutPayload) =>
+    request<void>('/api/auth/logout', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -1485,6 +1571,22 @@ export const api = {
     const qs = params.toString();
     return request<RequestDto[]>(`/api/requests${qs ? `?${qs}` : ''}`);
   },
+  searchVacations: (filters: {
+    employeeId: string;
+    from: string;
+    to: string;
+    cursor?: string;
+  }) => {
+    const params = new URLSearchParams({
+      employeeId: filters.employeeId,
+      from: filters.from,
+      to: filters.to,
+    });
+    if (filters.cursor) params.set('cursor', filters.cursor);
+    return request<{ items: RequestDto[]; nextCursor: string | null }>(
+      `/api/requests/vacation-search?${params}`,
+    );
+  },
   timeAdjustmentTargets: () =>
     request<TimeAdjustmentTargetDto[]>('/api/requests/time-adjustment-targets'),
   requestTimeEntryAudit: (id: string) =>
@@ -1583,10 +1685,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ actorId, note }),
     }),
-  cancelRequest: (id: string, actorId: string, note?: string) =>
+  cancelRequest: (
+    id: string,
+    actorId: string,
+    note?: string,
+    expectedUpdatedAt?: string,
+  ) =>
     request<RequestDto>(`/api/requests/${id}/cancel`, {
       method: 'POST',
-      body: JSON.stringify({ actorId, note: note ?? null }),
+      body: JSON.stringify({ actorId, note: note ?? null, expectedUpdatedAt }),
     }),
   bulkApproveRequests: (
     actorId: string,

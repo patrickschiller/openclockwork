@@ -1,11 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_SESSION_EXPIRED_EVENT,
   REFRESH_STORAGE_KEY,
   TOKEN_STORAGE_KEY,
-  api,
 } from '../api/client';
 import { AuthProvider, useAuth } from './auth';
 
@@ -68,8 +67,13 @@ describe('AuthProvider', () => {
     localStorageMock.clear();
     login.mockReset();
   });
+  afterEach(() => vi.unstubAllGlobals());
 
-  it('clears the employee session and cached profile synchronously on logout', () => {
+  it('clears locally first and best-effort revokes the server session on logout', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
     localStorageMock.setItem(TOKEN_STORAGE_KEY, 'access-token');
     localStorageMock.setItem(REFRESH_STORAGE_KEY, 'refresh-token');
     localStorageMock.setItem(
@@ -100,6 +104,14 @@ describe('AuthProvider', () => {
     expect(localStorageMock.getItem(TOKEN_STORAGE_KEY)).toBeNull();
     expect(localStorageMock.getItem(REFRESH_STORAGE_KEY)).toBeNull();
     expect(localStorageMock.getItem(USER_STORAGE_KEY)).toBeNull();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/logout',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ refreshToken: 'refresh-token' }),
+      }),
+    );
   });
 
   it('logs an admin tab out when a same-origin kiosk tab clears its access token', () => {

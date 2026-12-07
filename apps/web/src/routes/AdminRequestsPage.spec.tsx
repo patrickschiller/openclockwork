@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithProviders } from '../test-utils';
 import { AdminRequestsPage } from './AdminRequestsPage';
-import { api } from '../api/client';
+import { api, ApiError, type RequestDto } from '../api/client';
+
+const actor = vi.hoisted(() => ({ role: 'Manager' }));
 
 const request = {
   id: 'request-42',
@@ -15,8 +17,10 @@ const request = {
   from: '2026-05-04T00:00:00.000Z',
   to: '2026-05-08T00:00:00.000Z',
   calculatedDays: 5,
+  updatedAt: '2026-05-01T12:00:00.000Z',
 };
-vi.mock('../api/client', () => ({
+vi.mock('../api/client', async (importOriginal) => ({
+  ApiError: (await importOriginal<typeof import('../api/client')>()).ApiError,
   api: {
     timeEntryApprovals: vi.fn().mockResolvedValue([]),
     listRequests: vi
@@ -25,6 +29,13 @@ vi.mock('../api/client', () => ({
         filter.currentApproverId ? [request] : [],
       ),
     requestTimeEntryAudit: vi.fn().mockResolvedValue([]),
+    employeeDirectory: vi
+      .fn()
+      .mockResolvedValue([
+        { id: 'owner', firstName: 'Anna', lastName: 'Example' },
+      ]),
+    searchVacations: vi.fn(),
+    cancelRequest: vi.fn(),
     getRequest: vi.fn().mockImplementation(async () => request),
     getRequestEvents: vi
       .fn()
@@ -35,14 +46,19 @@ vi.mock('../api/client', () => ({
 }));
 vi.mock('../app/auth', () => ({
   useCurrentUser: () => ({
-    id: 'manager',
+    id: actor.role === 'HRAdmin' ? 'hr' : 'manager',
     firstName: 'Marc',
     lastName: 'Example',
-    role: 'Manager',
+    role: actor.role,
   }),
+}));
+vi.mock('../app/installation', () => ({
+  useInstallation: () => ({ data: { timeZone: 'Europe/Berlin' } }),
 }));
 
 afterEach(() => {
+  actor.role = 'Manager';
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllEnvs();
 });
@@ -53,6 +69,11 @@ describe('request identity in approval context (#42)', () => {
     expect(await screen.findByText(/Anna Example · Urlaub/)).toBeDefined();
     expect(await screen.findByText('Zeitbuchungen')).toBeDefined();
     expect(api.timeEntryApprovals).toHaveBeenCalledWith('review');
+    expect(screen.queryByRole('heading', { name: 'Urlaubssuche' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Urlaub stornieren' }),
+    ).toBeNull();
+    expect(api.employeeDirectory).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Verlauf' }));
     expect(
       await screen.findByText(/Anna Example · Urlaub · 4.5.2026/),
@@ -116,5 +137,120 @@ describe('request identity in approval context (#42)', () => {
     expect(
       screen.getAllByText('Bruttodauer: 1.222,333 s → 4.822,333 s (Δ 3.600 s)'),
     ).toHaveLength(3);
+  });
+});
+
+describe('HR vacation search', () => {
+  async function searchAsHr() {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-05-01T12:00:00Z'));
+    actor.role = 'HRAdmin';
+    vi.mocked(api.listRequests).mockResolvedValue([]);
+    renderWithProviders(<AdminRequestsPage />);
+    expect(
+      await screen.findByRole('heading', { name: 'Urlaubssuche' }),
+    ).toBeDefined();
+    await screen.findByRole('option', { name: 'Anna Example' });
+    fireEvent.change(screen.getByLabelText('Mitarbeiter:in'), {
+      target: { value: 'owner' },
+    });
+    fireEvent.change(screen.getByLabelText('Von'), {
+      target: { value: '2026-05-01' },
+    });
+    fireEvent.change(screen.getByLabelText('Bis'), {
+      target: { value: '2026-06-01' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Urlaub suchen' }));
+  }
+
+  it.each(['PendingSubstitute', 'Approved'] as const)(
+    'finds and cancels a %s vacation outside recent activity',
+    async (workflowState) => {
+      const found = {
+        ...request,
+        workflowState,
+        status: workflowState === 'Approved' ? 'Approved' : 'Submitted',
+      } as RequestDto;
+      const recent = {
+        ...found,
+        id: 'recent-vacation',
+        workflowState: 'Cancelled',
+        status: 'Cancelled',
+      } as RequestDto;
+      let secondPage = found;
+      vi.mocked(api.searchVacations).mockImplementation(async ({ cursor }) =>
+        cursor
+          ? { items: [secondPage], nextCursor: null }
+          : { items: [recent], nextCursor: 'next-page' },
+      );
+      vi.mocked(api.cancelRequest).mockImplementation(async () => {
+        secondPage = {
+          ...found,
+          workflowState: 'Cancelled',
+          status: 'Cancelled',
+        };
+        return secondPage;
+      });
+      await searchAsHr();
+      expect(
+        screen.queryByRole('button', { name: 'Urlaub stornieren' }),
+      ).toBeNull();
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Nächste Seite' }),
+      );
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Urlaub stornieren' }),
+      );
+      expect(api.searchVacations).toHaveBeenLastCalledWith({
+        employeeId: 'owner',
+        from: '2026-05-01',
+        to: '2026-06-01',
+        cursor: 'next-page',
+      });
+      const dialog = screen.getByRole('dialog', { name: 'Urlaub stornieren?' });
+      expect(
+        within(dialog).getByText(/Anna Example · 4\.5\.2026 bis 8\.5\.2026/),
+      ).toBeDefined();
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Urlaub stornieren' }),
+      );
+      expect(
+        await screen.findByText('Der Urlaub wurde storniert.'),
+      ).toBeDefined();
+      expect(api.cancelRequest).toHaveBeenCalledWith(
+        found.id,
+        'hr',
+        undefined,
+        found.updatedAt,
+      );
+      expect(screen.getByText('Storniert')).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Verlauf' })).toBeDefined();
+      expect(
+        screen.queryByRole('button', { name: 'Urlaub stornieren' }),
+      ).toBeNull();
+    },
+  );
+
+  it('reports a rejected cancellation and keeps the vacation effective', async () => {
+    vi.mocked(api.searchVacations).mockResolvedValue({
+      items: [request as RequestDto],
+      nextCursor: null,
+    });
+    vi.mocked(api.cancelRequest).mockRejectedValueOnce(
+      new ApiError(403, 'Forbidden'),
+    );
+    await searchAsHr();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Urlaub stornieren' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Urlaub stornieren?' });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Urlaub stornieren' }),
+    );
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      'Du kannst diesen Urlaub nicht stornieren.',
+    );
+    expect(screen.queryByText('Storniert')).toBeNull();
+    expect(api.searchVacations).toHaveBeenCalledTimes(2);
   });
 });

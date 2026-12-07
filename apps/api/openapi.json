@@ -690,7 +690,7 @@
         },
         "responses": {
           "200": {
-            "description": "",
+            "description": "Authentication succeeded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -698,6 +698,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "The account or network source exceeded its login budget."
           }
         },
         "tags": ["auth"]
@@ -720,6 +723,28 @@
         "responses": {
           "200": {
             "description": ""
+          }
+        },
+        "tags": ["auth"]
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The refresh session was revoked."
           }
         },
         "tags": ["auth"]
@@ -1136,6 +1161,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": ["work-schedules"]
       },
       "post": {
@@ -1196,6 +1226,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": ["work-schedules"]
       },
       "put": {
@@ -1364,6 +1399,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": ["projects"]
       },
       "post": {
@@ -1444,6 +1484,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": ["projects"]
       }
     },
@@ -1472,6 +1517,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": ["projects"]
       },
       "put": {
@@ -4073,6 +4123,81 @@
         "tags": ["requests"]
       }
     },
+    "/api/requests/vacation-search": {
+      "get": {
+        "operationId": "RequestsController_searchVacations",
+        "parameters": [
+          {
+            "name": "employeeId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "First calendar day of the inclusive search range (up to 1830 days).",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Last calendar day of the search range.",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Cursor returned as nextCursor for the same search.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VacationSearchPageDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["requests"]
+      }
+    },
     "/api/requests/time-adjustment-targets": {
       "get": {
         "operationId": "RequestsController_timeAdjustmentTargets",
@@ -6336,6 +6461,16 @@
           "refreshToken": {
             "type": "string",
             "description": "A refresh token previously returned from /auth/login or /auth/refresh."
+          }
+        },
+        "required": ["refreshToken"]
+      },
+      "LogoutDto": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "description": "The refresh token for the session family that should be revoked."
           }
         },
         "required": ["refreshToken"]
@@ -10367,6 +10502,23 @@
           "decisionNote",
           "createdAt"
         ]
+      },
+      "VacationSearchPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": ["items", "nextCursor"]
       },
       "CreateRequestDto": {
         "type": "object",

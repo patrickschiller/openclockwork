@@ -29,6 +29,16 @@ export class RefreshDto {
   refreshToken!: string;
 }
 
+export class LogoutDto {
+  @ApiProperty({
+    description:
+      'The refresh token for the session family that should be revoked.',
+  })
+  @IsString()
+  @MinLength(1)
+  refreshToken!: string;
+}
+
 export class UpdatePreferencesDto {
   @ApiProperty({
     enum: ThemePreference,

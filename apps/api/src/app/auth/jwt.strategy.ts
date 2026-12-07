@@ -11,6 +11,8 @@ export interface JwtPayload {
   sub: string;
   email: string;
   role: Role;
+  /** Server-side session family for tokens issued after session rotation. */
+  sid?: string;
   /** Token type — guards against using a refresh-token as an access-token. */
   typ: TokenType;
   ver?: number;
@@ -53,6 +55,18 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
     if (!employee?.isActive || (payload.ver ?? 0) !== employee.authVersion)
       throw new UnauthorizedException('Session no longer valid');
+    if (payload.sid) {
+      const session = await this.prisma.authSession.findFirst({
+        where: {
+          id: payload.sid,
+          employeeId: employee.id,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        select: { id: true },
+      });
+      if (!session) throw new UnauthorizedException('Session no longer valid');
+    }
     return {
       id: employee.id,
       email: employee.email,

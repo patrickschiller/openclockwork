@@ -34,9 +34,50 @@ describe('vacation workflow', () => {
   it('Cancel from PendingManager → Cancelled', () => {
     expect(nextState('PendingManager', 'cancel')).toBe('Cancelled');
   });
-  it('Cannot cancel a final state', () => {
-    expect(() => nextState('Approved', 'cancel')).toThrow(InvalidWorkflowTransitionError);
+  it('Cannot cancel an approved request without vacation context', () => {
+    expect(() => nextState('Approved', 'cancel')).toThrow(
+      InvalidWorkflowTransitionError,
+    );
   });
+  it('Can cancel an approved vacation whose first calendar day is tomorrow locally', () => {
+    expect(
+      nextState('Approved', 'cancel', {
+        hasSubstitute: false,
+        approvedVacation: {
+          from: new Date('2026-05-04T00:00:00.000Z'),
+          today: '2026-05-03',
+        },
+      }),
+    ).toBe('Cancelled');
+  });
+  it.each(['2026-05-04', '2026-05-05'])(
+    'Cannot cancel an approved vacation on or after its first local day (%s)',
+    (today) => {
+      expect(() =>
+        nextState('Approved', 'cancel', {
+          hasSubstitute: false,
+          approvedVacation: {
+            from: new Date('2026-05-04T00:00:00.000Z'),
+            today,
+          },
+        }),
+      ).toThrow(InvalidWorkflowTransitionError);
+    },
+  );
+  it.each(['Rejected', 'Cancelled'] as const)(
+    'Cannot cancel a %s vacation',
+    (state) => {
+      expect(() =>
+        nextState(state, 'cancel', {
+          hasSubstitute: false,
+          approvedVacation: {
+            from: new Date('2026-05-04T00:00:00.000Z'),
+            today: '2026-05-03',
+          },
+        }),
+      ).toThrow(InvalidWorkflowTransitionError);
+    },
+  );
   it('Invalid transitions throw', () => {
     expect(() => nextState('PendingManager', 'substitute_accept')).toThrow(InvalidWorkflowTransitionError);
   });

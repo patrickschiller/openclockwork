@@ -22,24 +22,25 @@ describe('POST /timeentries/book-project — retroactive range booking', () => {
   });
 
   async function fixture() {
-    const worker = await seedEmployee(ctx.prisma, {
-      personalNo: '1001',
-      firstName: 'Willi',
-      lastName: 'Worker',
-      email: 'worker@test.local',
-    });
-    const other = await seedEmployee(ctx.prisma, {
-      personalNo: '1002',
-      firstName: 'Olga',
-      lastName: 'Other',
-      email: 'other@test.local',
-    });
     const manager = await seedEmployee(ctx.prisma, {
       personalNo: '0010',
       firstName: 'Mara',
       lastName: 'Manager',
       email: 'manager@test.local',
       role: 'Manager',
+    });
+    const worker = await seedEmployee(ctx.prisma, {
+      personalNo: '1001',
+      firstName: 'Willi',
+      lastName: 'Worker',
+      email: 'worker@test.local',
+      managerId: manager.id,
+    });
+    const other = await seedEmployee(ctx.prisma, {
+      personalNo: '1002',
+      firstName: 'Olga',
+      lastName: 'Other',
+      email: 'other@test.local',
     });
     const project = await seedProject(ctx.prisma, {
       code: 'P-RANGE',
@@ -51,7 +52,24 @@ describe('POST /timeentries/book-project — retroactive range booking', () => {
       serviceOrders: [{ orderNo: 'SA-1', title: 'Design' }],
     });
     const foreign = await seedProject(ctx.prisma, { code: 'P-FOREIGN' });
-    return { worker, other, manager, project, ordered, foreign };
+    return {
+      worker,
+      other,
+      manager,
+      project,
+      ordered,
+      foreign,
+    };
+  }
+
+  function seedUnrelatedManager() {
+    return seedEmployee(ctx.prisma, {
+      personalNo: '0011',
+      firstName: 'Uma',
+      lastName: 'Unrelated',
+      email: 'unrelated-manager@test.local',
+      role: 'Manager',
+    });
   }
 
   /** Today at the given UTC hour (fractions allowed, e.g. 12.5 = 12:30Z). */
@@ -294,10 +312,12 @@ describe('POST /timeentries/book-project — retroactive range booking', () => {
     ).toBe(true);
   });
 
-  it('foreign ranges need Manager/HRAdmin', async () => {
+  it('foreign ranges need the direct Manager/HRAdmin', async () => {
     const { worker, other, manager, project } = await fixture();
+    const unrelatedManager = await seedUnrelatedManager();
     const otherToken = await login(ctx.http, other.email);
     const managerToken = await login(ctx.http, manager.email);
+    const unrelatedManagerToken = await login(ctx.http, unrelatedManager.email);
     await seedEntry(worker.id, 9, 15);
 
     const payload = {
@@ -313,6 +333,11 @@ describe('POST /timeentries/book-project — retroactive range booking', () => {
     await ctx.http
       .post('/api/timeentries/book-project')
       .set('Authorization', `Bearer ${otherToken}`)
+      .send(payload)
+      .expect(403);
+    await ctx.http
+      .post('/api/timeentries/book-project')
+      .set('Authorization', `Bearer ${unrelatedManagerToken}`)
       .send(payload)
       .expect(403);
     await ctx.http

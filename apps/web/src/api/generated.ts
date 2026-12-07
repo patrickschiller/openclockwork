@@ -276,6 +276,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/auth/logout': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_logout'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/auth/me/preferences': {
     parameters: {
       query?: never;
@@ -1428,6 +1444,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/requests/vacation-search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['RequestsController_searchVacations'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/requests/time-adjustment-targets': {
     parameters: {
       query?: never;
@@ -2198,6 +2230,10 @@ export interface components {
     };
     RefreshDto: {
       /** @description A refresh token previously returned from /auth/login or /auth/refresh. */
+      refreshToken: string;
+    };
+    LogoutDto: {
+      /** @description The refresh token for the session family that should be revoked. */
       refreshToken: string;
     };
     UpdatePreferencesDto: {
@@ -3670,6 +3706,11 @@ export interface components {
       /** Format: date-time */
       createdAt: string;
     };
+    VacationSearchPageDto: {
+      items: components['schemas']['RequestDto'][];
+      /** Format: uuid */
+      nextCursor: string | null;
+    };
     CreateRequestDto: {
       /** Format: uuid */
       targetTimeEntryId?: string | null;
@@ -4511,6 +4552,7 @@ export interface operations {
       };
     };
     responses: {
+      /** @description Authentication succeeded. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -4518,6 +4560,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['LoginResponseDto'];
         };
+      };
+      /** @description The account or network source exceeded its login budget. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -4535,6 +4584,28 @@ export interface operations {
     };
     responses: {
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AuthController_logout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LogoutDto'];
+      };
+    };
+    responses: {
+      /** @description The refresh session was revoked. */
+      204: {
         headers: {
           [name: string]: unknown;
         };
@@ -6613,6 +6684,34 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['RequestDto'];
+        };
+      };
+    };
+  };
+  RequestsController_searchVacations: {
+    parameters: {
+      query: {
+        employeeId: string;
+        /** @description First calendar day of the inclusive search range (up to 1830 days). */
+        from: string;
+        /** @description Last calendar day of the search range. */
+        to: string;
+        limit?: number;
+        /** @description Cursor returned as nextCursor for the same search. */
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VacationSearchPageDto'];
         };
       };
     };

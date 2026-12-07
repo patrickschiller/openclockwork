@@ -2,17 +2,28 @@ import {
   Body,
   Controller,
   Get,
+  HttpException,
   HttpCode,
   HttpStatus,
   Patch,
   Post,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiTags,
+  ApiTooManyRequestsResponse,
+} from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 import { CurrentUser } from './current-user.decorator';
 import { AuthService } from './auth.service';
 import {
   LoginDto,
+  LogoutDto,
   ChangePasswordDto,
   UpdateOwnProfileDto,
   RefreshDto,
@@ -54,15 +65,51 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOkResponse({ type: LoginResponseDto })
-  login(@Body() dto: LoginDto): Promise<LoginResponse> {
-    return this.auth.login(dto.email, dto.password);
+  @ApiOkResponse({
+    description: 'Authentication succeeded.',
+    type: LoginResponseDto,
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'The account or network source exceeded its login budget.',
+  })
+  async login(
+    @Body() dto: LoginDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LoginResponse> {
+    try {
+      // Do not trust a caller-provided forwarding header. Express `ip` is the
+      // peer address unless the deployment explicitly configures trusted proxies.
+      const source =
+        request.ip ?? request.socket.remoteAddress ?? 'unknown-peer';
+      return await this.auth.login(dto.email, dto.password, source);
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 429) {
+        const body = error.getResponse();
+        const retryAfterSeconds =
+          typeof body === 'object' &&
+          body !== null &&
+          'retryAfterSeconds' in body &&
+          typeof body.retryAfterSeconds === 'number'
+            ? body.retryAfterSeconds
+            : 60;
+        response.setHeader('Retry-After', String(retryAfterSeconds));
+      }
+      throw error;
+    }
   }
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   refresh(@Body() dto: RefreshDto): Promise<RefreshResponse> {
     return this.auth.refresh(dto.refreshToken);
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse({ description: 'The refresh session was revoked.' })
+  logout(@Body() dto: LogoutDto): Promise<void> {
+    return this.auth.logout(dto.refreshToken);
   }
 
   @Get('me')

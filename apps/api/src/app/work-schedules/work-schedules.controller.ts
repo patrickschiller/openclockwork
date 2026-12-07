@@ -30,7 +30,10 @@ import {
 } from './work-schedules.dto';
 
 @ApiTags('work-schedules')
+@ApiBearerAuth()
 @Controller('work-schedules')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('HRAdmin')
 export class WorkSchedulesController {
   constructor(private readonly schedules: WorkSchedulesService) {}
 
@@ -50,18 +53,12 @@ export class WorkSchedulesController {
 
   @Post()
   @ApiCreatedResponse({ type: WorkScheduleResponse })
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('HRAdmin')
   create(@Body() dto: UpsertWorkScheduleDto): Promise<WorkScheduleResponse> {
     return this.schedules.create(dto);
   }
 
   @Put(':id')
   @ApiOkResponse({ type: WorkScheduleResponse })
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('HRAdmin')
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpsertWorkScheduleDto,
@@ -70,18 +67,12 @@ export class WorkSchedulesController {
   }
 
   @Delete(':id')
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('HRAdmin')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
     return this.schedules.remove(id);
   }
 
   @Post(':id/assign')
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('HRAdmin')
   assign(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: AssignToEmployeeDto,
@@ -90,9 +81,6 @@ export class WorkSchedulesController {
   }
 
   @Post(':id/bulk-assign')
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('HRAdmin')
   bulkAssign(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: BulkAssignDto,
