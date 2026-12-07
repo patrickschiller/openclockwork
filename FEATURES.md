@@ -1,16 +1,14 @@
 # OpenClockwork Features
 
-OpenClockwork 2.4.0 provides **Solo** personal work tracking and **Team** time and
+OpenClockwork 2.5.0 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
 data, and configuration under the operator's control, with German and English UI.
 
-In Team mode, enabled PIN terminals offer project activity selection and
-switching during a shift. HR can opt into scheduled workday accounting for
-fixed daytime schedules. Credit starts at the later of clock-in and scheduled
-start. The calculation deducts a break once per eligible workday and shows
-time after the scheduled end separately.
-See the [release notes](RELEASE_NOTES.md#openclockwork-v240) and
-[upgrade guide](UPGRADING.md).
+In Team mode, employees and HR can cancel pending vacation requests. They can
+also cancel approved vacations before the first day in the installation's
+working timezone. HR can enter an optional birth date to enable a greeting.
+The full date is available only in the HR employee detail view.
+[Release notes](RELEASE_NOTES.md#openclockwork-v250) · [Upgrade guide](UPGRADING.md#required-for-250)
 
 <p align="center">
   <img src="assets/screenshots/tablet/kiosk.png" alt="Paired OpenClockwork tablet kiosk with a rotating QR code" width="100%">
@@ -189,6 +187,7 @@ See [the German iPad setup guide](docs/IPAD_TERMINAL_SETUP.de.md).
 | Time accounts                     | Calculated target hours, actual hours, overtime, and opening balances                                           |
 | Annual calendar                   | Year view for vacation, home office, special leave, sickness, training, and flextime                            |
 | Requests                          | Vacation, home-office, special-leave, and time-adjustment workflows                                             |
+| Vacation cancellation             | Employees and HR can cancel pending requests or upcoming approved vacations, with balance and history updates |
 | Half-day vacation                 | Independent first-day and last-day half-day selection                                                           |
 | Live leave preview                | Available, approved, submitted, and calculated leave shown while creating a request                             |
 | Substitute inbox                  | Accept or decline requests when named as a substitute                                                           |
@@ -365,12 +364,13 @@ local rules and calendar coverage for each period in use.
 - JWT access/refresh authentication for interactive users
 - Employee identity taken from the authenticated token for live booking APIs
 - Role-based guards for employee, manager, and HR endpoints
-- Personnel/account access scoped to self, managed team, or HR; colleague
-  selectors use an authenticated names-only directory
+- Personnel and account access scoped to self, direct reports, or HR.
+  Colleague selectors use an authenticated names-only directory.
 - Dedicated API-key protection for machine-to-machine ERP exports
-- Authenticated Socket.IO connections
-- Password hashing and refresh-token rotation
-- Session-version invalidation after password changes or owner recovery
+- Authenticated Socket.IO notifications with session validation before delivery
+- Password hashing and durable login throttling by account and request source
+- Server-side refresh sessions with token rotation, replay detection, and
+  revocation for logout and credential changes
 - Owner-only Solo access and stale-revision checks on personal mutations
 - Separate `TERMINAL_QR_SECRET` for kiosk pairing and QR signing material
 - Hash-only device credential storage and immediate revocation
@@ -408,7 +408,7 @@ The generated and committed OpenAPI specification lives at
   block creation
 - Paginated ERP time-entry exports with project, service-order, and activity
   references
-- Socket.IO events for realtime client refreshes
+- Socket.IO invalidations prompt clients to fetch fresh data through the API
 - Health endpoint for deployment checks
 - Generated TypeScript client types for the web application
 - Language-neutral API values translated by the web catalogue

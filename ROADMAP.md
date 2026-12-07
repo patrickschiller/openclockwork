@@ -1,9 +1,9 @@
 # OpenClockwork Roadmap
 
 OpenClockwork is a public, Apache-2.0 self-hosted application for personal work
-and Team time and attendance. Version **2.4.0** adds project activity selection
-at PIN terminals and optional scheduled workday accounting for Team schedules.
-[Release notes](RELEASE_NOTES.md)
+and Team time and attendance. Version **2.5.0** adds Team vacation cancellation
+and optional birthday greetings, plus updates to login sessions and access
+controls. [Release notes](RELEASE_NOTES.md#openclockwork-v250)
 
 The roadmap describes planned scope and dependencies. See
 [FEATURES.md](FEATURES.md) for available capabilities, the
@@ -16,7 +16,7 @@ The roadmap describes planned scope and dependencies. See
 | ----- | -------------------------------------------------- | -------------------------------- |
 | 1     | Country-neutral configuration and defaults         | Released in 1.4.0                |
 | 2     | Personal Solo workflow alongside Team              | Released in 2.0.0                |
-| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.4.0      |
+| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.5.0      |
 | 4     | Optional RFID terminal extension                   | Planned independently of billing |
 | 5     | Customer billing and invoice creation              | Planned for Solo and Team        |
 | 6     | CAUR usage import, attribution, and review         | Can progress alongside stage 5   |
@@ -139,6 +139,18 @@ Remaining internationalisation work:
   scheduled end in the working-time table and CSV. [PR #68](https://github.com/patrickschiller/openclockwork/pull/68)
 - The project activity discussion also covers quantity tracking.
   [Discussion #39](https://github.com/patrickschiller/openclockwork/discussions/39)
+
+### Vacation cancellation and account security in 2.5.0
+
+- Team employees and HR can cancel pending vacation requests and can also cancel
+  approved vacations before they start. Cancellation restores the balance and
+  retains request history. [PR #73](https://github.com/patrickschiller/openclockwork/pull/73)
+- HR can record an optional birth date for a personal greeting at Team sign-in.
+  [PR #76](https://github.com/patrickschiller/openclockwork/pull/76)
+- Team authorization limits manager access to direct reports. Login sessions
+  can be revoked, and realtime notifications signal clients to refresh their
+  data with the usual access checks.
+  [PR #70](https://github.com/patrickschiller/openclockwork/pull/70), [PR #71](https://github.com/patrickschiller/openclockwork/pull/71), [PR #72](https://github.com/patrickschiller/openclockwork/pull/72)
 
 ## 4. Optional RFID terminal extension
 
