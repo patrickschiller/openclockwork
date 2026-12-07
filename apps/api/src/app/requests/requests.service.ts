@@ -16,11 +16,14 @@ import {
   calculateVacationDays,
   calculateWorkingDays,
   deriveStatus,
+  InvalidWorkflowTransitionError,
   nextState,
   type WorkflowEvent,
+  type WorkflowState,
 } from 'shared';
 import { VacationBalanceService } from '../accounts/vacation-balance.service';
 import { EmployeesService } from '../employees/employees.service';
+import { dateOnly, localDate } from '../installation/installation.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestNotificationService } from '../notifications/request-notification.service';
 import { EventsGateway } from '../events/events.gateway';
@@ -41,6 +44,8 @@ import {
   type RequestDto,
   type RequestEventDto,
   type UpdateDraftRequestDto,
+  type VacationSearchPageDto,
+  type VacationSearchQueryDto,
 } from './requests.dto';
 
 export interface ListRequestsFilter {
@@ -55,6 +60,8 @@ export interface ListRequestsFilter {
 const employeeInclude = {
   employee: { select: { firstName: true, lastName: true } },
 } as const;
+const MAX_VACATION_SEARCH_DAYS = 1830;
+const DAY_MS = 86_400_000;
 type RequestWithEmployee = Prisma.RequestGetPayload<{
   include: typeof employeeInclude;
 }>;
@@ -93,6 +100,58 @@ export class RequestsService {
       include: employeeInclude,
     });
     return rows.map(toRequestDto);
+  }
+
+  async searchVacations(
+    query: VacationSearchQueryDto,
+    actor: JwtUser,
+  ): Promise<VacationSearchPageDto> {
+    if (actor.role !== 'HRAdmin')
+      throw new ForbiddenException('Only HR admins may search vacations');
+    await this.adjustments.assertTeam(this.prisma);
+
+    const from = dateOnly(query.from);
+    const toExclusive = dateOnly(query.to);
+    toExclusive.setUTCDate(toExclusive.getUTCDate() + 1);
+    const days = (toExclusive.getTime() - from.getTime()) / DAY_MS;
+    if (days < 1 || days > MAX_VACATION_SEARCH_DAYS)
+      throw new BadRequestException(
+        'Search range must be 1 to 1830 calendar days',
+      );
+
+    const limit = query.limit ?? 100;
+    const where: Prisma.RequestWhereInput = {
+      employeeId: query.employeeId,
+      type: 'Vacation',
+      from: { lt: toExclusive },
+      to: { gte: from },
+    };
+    if (query.cursor) {
+      const anchor = await this.prisma.request.findFirst({
+        where: { ...where, id: query.cursor },
+        select: { id: true, createdAt: true },
+      });
+      if (!anchor)
+        throw new BadRequestException(
+          'Cursor does not match the vacation search',
+        );
+      where.OR = [
+        { createdAt: { lt: anchor.createdAt } },
+        { createdAt: anchor.createdAt, id: { lt: anchor.id } },
+      ];
+    }
+
+    const rows = await this.prisma.request.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      include: employeeInclude,
+    });
+    const items = rows.slice(0, limit).map(toRequestDto);
+    return {
+      items,
+      nextCursor: rows.length > limit ? rows[limit - 1].id : null,
+    };
   }
 
   async getById(id: string, actorId: string): Promise<RequestDto> {
@@ -850,12 +909,13 @@ export class RequestsService {
         );
       }
     }
-    if (request.targetTimeEntryId && request.workflowState === 'Approved')
-      throw new ConflictException(
-        'An applied correction cannot be undone by cancelling its request; submit a new correction',
-      );
-    this.assertExpectedVersion(request, expectedUpdatedAt);
-    return this.transitionVacation(request, 'cancel', actorId, note);
+    return this.transitionVacation(
+      request,
+      'cancel',
+      actorId,
+      note,
+      expectedUpdatedAt,
+    );
   }
 
   // ----- Internal -----
@@ -865,7 +925,7 @@ export class RequestsService {
     expected: Request,
     event: WorkflowEvent,
     actorId: string,
-  ): Promise<void> {
+  ): Promise<Request> {
     await this.lockEmployee(tx, expected.employeeId);
     await this.adjustments.assertTeam(tx);
     const [request, actor, employee] = await Promise.all([
@@ -907,12 +967,18 @@ export class RequestsService {
         actor.role !== 'HRAdmin' &&
         !(
           actor.role === 'Manager' &&
+          request.workflowState !== 'Approved' &&
           employee.managerId === actor.id &&
           request.currentApproverId === actor.id
         )
       )
         throw new ForbiddenException('Cancellation is no longer authorized');
     }
+    return request;
+  }
+
+  private now(): Date {
+    return new Date();
   }
 
   private async transitionVacation(
@@ -920,6 +986,7 @@ export class RequestsService {
     event: WorkflowEvent,
     actorId: string,
     note: string | null,
+    expectedUpdatedAt?: string,
   ): Promise<RequestDto> {
     if (
       request.type === 'TimeAdjustment' &&
@@ -928,16 +995,7 @@ export class RequestsService {
         event === 'hr_confirm')
     )
       return this.approveTimeAdjustment(request, event, actorId, note);
-    const target = nextState(request.workflowState, event, {
-      hasSubstitute: !!request.substituteId,
-    });
-    const status = deriveStatus(target);
-
-    const data: Prisma.RequestUncheckedUpdateInput = {
-      workflowState: target,
-      status,
-    };
-
+    const data: Prisma.RequestUncheckedUpdateInput = {};
     const eventKind = mapEventToKind(event);
     const employeeId = request.employeeId;
 
@@ -977,13 +1035,53 @@ export class RequestsService {
       data.decisionNote = note;
       data.currentApproverId = null;
     }
-    if (event === 'cancel') {
-      data.cancelledAt = new Date();
-      data.currentApproverId = null;
-    }
-
     const updated = await this.prisma.$transaction(async (tx) => {
-      await this.assertTransitionAuthority(tx, request, event, actorId);
+      const current = await this.assertTransitionAuthority(
+        tx,
+        request,
+        event,
+        actorId,
+      );
+      let approvedVacation: { from: Date; today: string } | undefined;
+      if (event === 'cancel') {
+        this.assertExpectedVersion(current, expectedUpdatedAt);
+        if (current.targetTimeEntryId && current.workflowState === 'Approved') {
+          throw new ConflictException(
+            'An applied correction cannot be undone by cancelling its request; submit a new correction',
+          );
+        }
+        const now = this.now();
+        if (
+          current.type === 'Vacation' &&
+          current.workflowState === 'Approved'
+        ) {
+          approvedVacation = { from: current.from, today: localDate(now) };
+        }
+        data.cancelledAt = now;
+        data.currentApproverId = null;
+      }
+
+      let target: WorkflowState;
+      try {
+        target = nextState(current.workflowState, event, {
+          hasSubstitute: !!current.substituteId,
+          approvedVacation,
+        });
+      } catch (error) {
+        if (
+          event === 'cancel' &&
+          error instanceof InvalidWorkflowTransitionError
+        )
+          throw new ConflictException(
+            approvedVacation
+              ? 'Approved vacation can only be cancelled before it starts'
+              : error.message,
+          );
+        throw error;
+      }
+      data.workflowState = target;
+      data.status = deriveStatus(target);
+
       if (event === 'substitute_accept') {
         const employee = await tx.employee.findUniqueOrThrow({
           where: { id: employeeId },

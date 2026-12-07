@@ -16,7 +16,10 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { ApiError } from '../api/client';
 import { renderWithProviders } from '../test-utils';
+import { CalendarPage } from './CalendarPage';
+import { DashboardPage } from './DashboardPage';
 import { RequestsPage } from './RequestsPage';
 
 const listRequestsMock = vi.fn();
@@ -31,8 +34,23 @@ const createRequestMock = vi.fn();
 const targetsMock = vi.fn();
 const requestAuditMock = vi.fn();
 const cancelRequestMock = vi.fn();
+const vacationBalanceMock = vi.fn();
+const fullBalance = {
+  employeeId: 'requester',
+  year: 2026,
+  baseDays: 30,
+  carryOverDays: 0,
+  adjustmentDays: 0,
+  totalEntitlement: 30,
+  remainingDays: 30,
+  approvedDays: 0,
+  pendingDays: 0,
+  carryOverExpiresOn: null,
+  adjustmentReason: null,
+};
 
-vi.mock('../api/client', () => ({
+vi.mock('../api/client', async (importOriginal) => ({
+  ApiError: (await importOriginal<typeof import('../api/client')>()).ApiError,
   api: {
     createRequest: (...args: unknown[]) => createRequestMock(...args),
     timeAdjustmentTargets: (...args: unknown[]) => targetsMock(...args),
@@ -45,15 +63,20 @@ vi.mock('../api/client', () => ({
     resubmitRequest: (...args: unknown[]) => resubmitRequestMock(...args),
     employeeDirectory: (...args: unknown[]) => employeeDirectoryMock(...args),
     employees: (...args: unknown[]) => employeesMock(...args),
-    vacationBalance: vi.fn().mockResolvedValue({
-      remainingDays: 30,
-      totalEntitlement: 30,
-      approvedDays: 0,
-      pendingDays: 0,
-    }),
+    vacationBalance: (...args: unknown[]) => vacationBalanceMock(...args),
+    account: vi
+      .fn()
+      .mockResolvedValue({ overtimeMinutes: 0, asOf: '2026-05-01T12:00:00Z' }),
+    absences: vi.fn().mockResolvedValue([]),
+    violations: vi.fn().mockResolvedValue([]),
+    timeEntries: vi.fn().mockResolvedValue([]),
     createVacationRequest: (...args: unknown[]) =>
       createVacationRequestMock(...args),
   },
+}));
+
+vi.mock('../app/installation', () => ({
+  useInstallation: () => ({ data: { timeZone: 'Europe/Berlin' } }),
 }));
 
 vi.mock('../app/auth', () => ({
@@ -74,7 +97,10 @@ describe('request creation and draft revision', () => {
     if (originalTimezone === undefined) delete process.env.TZ;
     else process.env.TZ = originalTimezone;
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
   beforeEach(() => {
     // Persisted locale wins over navigator.languages. Isolate it on Node 20
     // (jsdom storage) as well as newer Node versions (native localStorage).
@@ -91,6 +117,7 @@ describe('request creation and draft revision', () => {
     targetsMock.mockReset().mockResolvedValue([]);
     requestAuditMock.mockReset().mockResolvedValue([]);
     cancelRequestMock.mockReset().mockResolvedValue({});
+    vacationBalanceMock.mockReset().mockResolvedValue(fullBalance);
     getRequestMock.mockReset();
     getRequestEventsMock.mockReset().mockResolvedValue([]);
     updateDraftRequestMock.mockReset().mockResolvedValue({});
@@ -150,6 +177,178 @@ describe('request creation and draft revision', () => {
     calculatedDays: 4.5,
     updatedAt: '2026-05-01T12:00:00.001Z',
   };
+
+  it.each(['PendingManager', 'Approved'])(
+    'confirms and refreshes the same own vacation in state %s',
+    async (workflowState) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-05-01T12:00:00Z'));
+      const request = {
+        ...draft,
+        workflowState,
+        status: workflowState === 'Approved' ? 'Approved' : 'Submitted',
+      };
+      let listedRequest = request;
+      listRequestsMock.mockImplementation(async ({ status }) =>
+        status && status !== listedRequest.status ? [] : [listedRequest],
+      );
+      vacationBalanceMock.mockResolvedValue({
+        ...fullBalance,
+        remainingDays: 25.5,
+        approvedDays: workflowState === 'Approved' ? 4.5 : 0,
+        pendingDays: workflowState === 'Approved' ? 0 : 4.5,
+      });
+      let finishCancellation!: () => void;
+      cancelRequestMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishCancellation = () => {
+              listedRequest = {
+                ...request,
+                workflowState: 'Cancelled',
+                status: 'Cancelled',
+              };
+              vacationBalanceMock.mockResolvedValue(fullBalance);
+              resolve(listedRequest);
+            };
+          }),
+      );
+      const { queryClient } = renderWithProviders(
+        <>
+          <RequestsPage />
+          <DashboardPage />
+          <CalendarPage />
+        </>,
+      );
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+      expect(
+        (await screen.findByRole('progressbar')).getAttribute('aria-valuenow'),
+      ).toBe('4.5');
+      expect(await screen.findAllByTitle(/^Urlaub \(/)).toHaveLength(5);
+      const action = await screen.findByRole('button', {
+        name: 'Urlaub stornieren',
+      });
+      fireEvent.click(action);
+      let dialog = screen.getByRole('dialog', { name: 'Urlaub stornieren?' });
+      expect(
+        within(dialog).getByText(/Anna Example · 4\.5\.2026 bis 8\.5\.2026/),
+      ).toBeDefined();
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Abbrechen' }),
+      );
+      expect(cancelRequestMock).not.toHaveBeenCalled();
+
+      fireEvent.click(action);
+      dialog = screen.getByRole('dialog', { name: 'Urlaub stornieren?' });
+      const confirm = within(dialog).getByRole('button', {
+        name: 'Urlaub stornieren',
+      });
+      fireEvent.click(confirm);
+      fireEvent.click(confirm);
+      await waitFor(() => expect(cancelRequestMock).toHaveBeenCalledTimes(1));
+      expect(cancelRequestMock).toHaveBeenCalledWith(
+        request.id,
+        'requester',
+        undefined,
+        request.updatedAt,
+      );
+      expect((confirm as HTMLButtonElement).disabled).toBe(true);
+      await act(async () => finishCancellation());
+
+      expect(await screen.findByText('Storniert')).toBeDefined();
+      expect((await screen.findByRole('status')).textContent).toBe(
+        'Der Urlaub wurde storniert.',
+      );
+      expect(
+        screen.queryByRole('button', { name: 'Urlaub stornieren' }),
+      ).toBeNull();
+      expect(
+        screen.getByRole('progressbar').getAttribute('aria-valuenow'),
+      ).toBe('0');
+      expect(screen.queryAllByTitle(/^Urlaub \(/)).toHaveLength(0);
+      for (const key of [
+        'requests',
+        'vacation-balance',
+        'request-events',
+        'team-cockpit',
+      ]) {
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: [key] });
+      }
+    },
+  );
+
+  it('hides cancellation once approved vacation begins in the installation zone, including a half day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-05-03T22:30:00Z'));
+    listRequestsMock.mockResolvedValue([
+      { ...draft, workflowState: 'Approved', status: 'Approved' },
+      {
+        ...draft,
+        id: 'foreign-request',
+        employeeId: 'other',
+        workflowState: 'PendingHr',
+      },
+      {
+        ...draft,
+        id: 'correct-time',
+        type: 'TimeAdjustment',
+        workflowState: 'PendingHr',
+      },
+    ]);
+    renderWithProviders(<RequestsPage />);
+    expect(await screen.findByText('Genehmigt')).toBeDefined();
+    expect(
+      screen.queryByRole('button', { name: 'Urlaub stornieren' }),
+    ).toBeNull();
+  });
+
+  it('loads the changed vacation after a conflict and asks for a fresh confirmation', async () => {
+    const request = { ...draft, workflowState: 'PendingHr' };
+    const revised = {
+      ...request,
+      to: '2026-05-07T00:00:00.000Z',
+      updatedAt: '2026-05-01T12:00:01.000Z',
+    };
+    listRequestsMock.mockResolvedValue([request]);
+    cancelRequestMock.mockImplementationOnce(async () => {
+      listRequestsMock.mockResolvedValue([revised]);
+      throw new ApiError(409, 'Request changed');
+    });
+    renderWithProviders(<RequestsPage />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Urlaub stornieren' }),
+    );
+    let dialog = screen.getByRole('dialog', { name: 'Urlaub stornieren?' });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Urlaub stornieren' }),
+    );
+    await within(dialog).findByText(/prüfe den aktuellen Antrag/);
+    expect(
+      (
+        within(dialog).getByRole('button', {
+          name: 'Urlaub stornieren',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(cancelRequestMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Urlaub stornieren' }),
+    );
+    dialog = screen.getByRole('dialog', { name: 'Urlaub stornieren?' });
+    expect(within(dialog).getByText(/4\.5\.2026 bis 7\.5\.2026/)).toBeDefined();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Urlaub stornieren' }),
+    );
+    await waitFor(() =>
+      expect(cancelRequestMock).toHaveBeenLastCalledWith(
+        request.id,
+        'requester',
+        undefined,
+        revised.updatedAt,
+      ),
+    );
+  });
 
   it('opens a draft by keyboard-accessible action with current values/name/reason and resubmits the same ID', async () => {
     listRequestsMock.mockResolvedValue([draft]);

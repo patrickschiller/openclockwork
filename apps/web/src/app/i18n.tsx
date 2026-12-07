@@ -145,6 +145,28 @@ const de: Catalog = {
   'requests.balanceHint':
     '{remaining} Tage verfügbar ({total} gesamt − {approved} genehmigt − {pending} eingereicht).',
   'requests.cancelStale': 'Diesen Antrag stornieren',
+  'requests.vacationCancelAction': 'Urlaub stornieren',
+  'requests.vacationCancelTitle': 'Urlaub stornieren?',
+  'requests.vacationCancelSubject': '{employee} · {from} bis {to} · {status}',
+  'requests.vacationCancelled': 'Der Urlaub wurde storniert.',
+  'requests.vacationCancelConflict':
+    'Der Urlaub kann in diesem Stand nicht storniert werden. Schließe das Fenster und prüfe den aktuellen Antrag.',
+  'requests.vacationCancelForbidden':
+    'Du kannst diesen Urlaub nicht stornieren.',
+  'requests.vacationCancelFailed': 'Der Urlaub konnte nicht storniert werden.',
+  'approvals.vacationSearchTitle': 'Urlaubssuche',
+  'approvals.vacationSearchEmployee': 'Person auswählen',
+  'approvals.vacationSearchSubmit': 'Urlaub suchen',
+  'approvals.vacationSearchInvalid':
+    'Wähle einen Zeitraum von höchstens {max} Tagen. Das Enddatum muss am oder nach dem Startdatum liegen.',
+  'approvals.vacationSearchEmployeesFailed':
+    'Die Personenauswahl konnte nicht geladen werden.',
+  'approvals.vacationSearchFailed': 'Die Urlaubssuche ist fehlgeschlagen.',
+  'approvals.vacationSearchEmpty':
+    'Für diesen Zeitraum wurden keine Urlaubsanträge gefunden.',
+  'approvals.vacationSearchPrevious': 'Vorherige Seite',
+  'approvals.vacationSearchNext': 'Nächste Seite',
+  'approvals.vacationSearchPage': 'Seite {page}',
   'requests.adjustmentMode': 'Art der Zeitkorrektur',
   'requests.missingBooking': 'Fehlende Buchung nachtragen',
   'requests.correctBooking': 'Bestehende Buchung korrigieren',
@@ -978,6 +1000,27 @@ const en: Catalog = {
   'requests.balanceHint':
     '{remaining} days available ({total} total − {approved} approved − {pending} submitted).',
   'requests.cancelStale': 'Cancel this request',
+  'requests.vacationCancelAction': 'Cancel vacation',
+  'requests.vacationCancelTitle': 'Cancel vacation?',
+  'requests.vacationCancelSubject': '{employee} · {from} to {to} · {status}',
+  'requests.vacationCancelled': 'The vacation was cancelled.',
+  'requests.vacationCancelConflict':
+    'The vacation cannot be cancelled in this state. Close this dialog and review the current request.',
+  'requests.vacationCancelForbidden': 'You cannot cancel this vacation.',
+  'requests.vacationCancelFailed': 'The vacation could not be cancelled.',
+  'approvals.vacationSearchTitle': 'Vacation search',
+  'approvals.vacationSearchEmployee': 'Select a person',
+  'approvals.vacationSearchSubmit': 'Search vacations',
+  'approvals.vacationSearchInvalid':
+    'Choose a period of up to {max} days. The end date must be on or after the start date.',
+  'approvals.vacationSearchEmployeesFailed':
+    'The employee list could not be loaded.',
+  'approvals.vacationSearchFailed': 'The vacation search failed.',
+  'approvals.vacationSearchEmpty':
+    'No vacation requests were found for this period.',
+  'approvals.vacationSearchPrevious': 'Previous page',
+  'approvals.vacationSearchNext': 'Next page',
+  'approvals.vacationSearchPage': 'Page {page}',
   'requests.adjustmentMode': 'Time adjustment mode',
   'requests.missingBooking': 'Add missing booking',
   'requests.correctBooking': 'Correct existing booking',
