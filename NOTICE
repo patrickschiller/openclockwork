@@ -1,5 +1,6 @@
 OpenClockwork
 Copyright 2026 The OpenClockwork Authors
+https://github.com/patrickschiller/openclockwork
 
 This product is licensed under the Apache License, Version 2.0
 (the "License"); you may not use this file except in compliance
@@ -17,26 +18,8 @@ ORIGIN AND TRADEMARK
 
 OpenClockwork was created and is maintained by Patrick Schiller and the
 contributors listed in the project's commit history. The name "OpenClockwork"
-and any associated logos are trademarks of the project authors. The Apache
-License grants no rights to use these trademarks except as required to
-describe the origin of the Work and to reproduce the content of this NOTICE
-file (see Section 6 of the License).
-
-ATTRIBUTION FOR DERIVATIVE WORKS AND REDISTRIBUTIONS
-
-If you redistribute OpenClockwork — in source or binary form, modified or
-unmodified, embedded in a larger product, or as part of a hosted service —
-you MUST:
-
-  1. Retain this NOTICE file (or include its contents verbatim) in any
-     redistributed source tree.
-  2. Reproduce the attribution "OpenClockwork — https://github.com/patrickschiller/openclockwork"
-     in any documentation, About screen, or other location where third-party
-     attributions are normally displayed for end users.
-  3. State clearly that your derivative work or hosted service is based on
-     OpenClockwork. Do not imply official endorsement, sponsorship, or
-     affiliation with the OpenClockwork project unless explicitly granted
-     in writing.
+and any associated logos are trademarks of the project authors. Section 6
+of the Apache License describes the scope of trademark permissions.
 
 THIRD-PARTY DEPENDENCIES
 
