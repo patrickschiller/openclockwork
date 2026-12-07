@@ -799,9 +799,29 @@ test('Terminal PIN: HR can inspect PIN status and the real audit log without red
 }) => {
   await signInAsHr(page);
   await page.goto('/admin/employees');
-  const row = page.getByRole('row').filter({ hasText: terminal.personalNo });
-  await row.getByRole('button', { name: 'Terminal-PIN verwalten' }).click();
-  const dialog = page.getByRole('dialog');
+  await page
+    .getByRole('searchbox', { name: 'Name, Personalnummer oder E-Mail' })
+    .fill(terminal.personalNo);
+  await page
+    .getByRole('table')
+    .getByRole('link', { name: /Synthetic/ })
+    .click();
+  const account = page.getByRole('region', { name: 'Konto & Zugang' });
+  const managePin = account.getByRole('button', {
+    name: 'Terminal-PIN verwalten',
+  });
+  await managePin.click();
+  const dialog = page.getByRole('dialog', { name: 'Terminal-PIN verwalten' });
+  await expect(dialog.getByText('PIN aktiv', { exact: true })).toBeVisible();
+  await expect(dialog.locator('output')).toHaveCount(0);
+
+  page.once('dialog', (confirmation) => void confirmation.accept());
+  await dialog.getByRole('button', { name: 'Neuen PIN erzeugen' }).click();
+  const oneTimePin = dialog.locator('output');
+  await expect(oneTimePin).toBeVisible();
+  expect(/^\d{8}$/.test((await oneTimePin.textContent()) ?? '')).toBe(true);
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await managePin.click();
   await expect(dialog.getByText('PIN aktiv', { exact: true })).toBeVisible();
   await expect(dialog.locator('output')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
@@ -821,18 +841,21 @@ test('Terminal PIN: HR can inspect PIN status and the real audit log without red
     waitForPinAudit(),
     page.getByLabel('Methode', { exact: true }).selectOption('PIN'),
   ]);
-  const auditRow = page
+  const auditedResets = page
     .getByRole('row')
     .filter({ hasText: terminal.employeeId })
     .filter({ has: page.locator('[title="PinReset"]') });
   const next = page.getByRole('button', { name: 'Nächste Seite', exact: true });
   const reload = page.getByRole('button', { name: 'Protokoll laden' });
   // Parallel booking scenarios can add more events than fit on the first page.
+  let resetCount = 0;
   for (let scanned = 0; scanned < 8; scanned += 1) {
     await expect(reload).toBeEnabled();
-    if ((await auditRow.isVisible()) || !(await next.isEnabled())) break;
+    resetCount += await auditedResets.count();
+    if (resetCount >= 2 || !(await next.isEnabled())) break;
     await Promise.all([waitForPinAudit(), next.click()]);
   }
-  await expect(auditRow).toBeVisible();
+  // The fixture creates the original PIN, and the profile generates its replacement.
+  expect(resetCount).toBe(2);
   await expect(page.locator('output')).toHaveCount(0);
 });

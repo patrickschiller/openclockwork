@@ -5,6 +5,10 @@ import { LoginPage } from '../routes/LoginPage';
 import { useI18n } from './i18n';
 import { useInstallation } from './installation';
 import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { EmployeeDirectoryLayout } from '../routes/employee-directory-navigation';
+import { EmployeeAdministrationDesktopNotice } from '../routes/EmployeeAdministrationDesktopNotice';
+import { useCompactTouchscreen } from './use-compact-touchscreen';
 
 const SoloDashboardPage = lazy(() =>
   import('../routes/solo/SoloDashboardPage').then((m) => ({
@@ -100,6 +104,16 @@ const AdminEmployeesPage = lazy(() =>
     default: m.AdminEmployeesPage,
   })),
 );
+const AdminEmployeeProfilePage = lazy(() =>
+  import('../routes/AdminEmployeeProfilePage').then((m) => ({
+    default: m.AdminEmployeeProfilePage,
+  })),
+);
+const AdminEmployeeCreatePage = lazy(() =>
+  import('../routes/AdminEmployeeProfilePage').then((m) => ({
+    default: m.AdminEmployeeCreatePage,
+  })),
+);
 const AdminWorkingTimesPage = lazy(() =>
   import('../routes/AdminWorkingTimesPage').then((m) => ({
     default: m.AdminWorkingTimesPage,
@@ -140,6 +154,7 @@ export function App() {
   const installation = useInstallation();
   const location = useLocation();
   const solo = installation.data?.mode === 'Solo';
+  const compactTouchscreen = useCompactTouchscreen();
 
   if (user && location.pathname !== '/kiosk' && !installation.data) {
     if (installation.isLoading) return <RouteFallback />;
@@ -182,7 +197,7 @@ export function App() {
             )}
           </Route>
         ) : (
-          <Route element={<AppShell />}>
+          <Route element={<AppShell compactTouchscreen={compactTouchscreen} />}>
             <Route index element={<DashboardPage />} />
             <Route path="booking" element={<BookingPage />} />
             <Route path="terminal" element={<TerminalScanPage />} />
@@ -210,7 +225,27 @@ export function App() {
               />
             )}
             <Route path="admin/schedules" element={<AdminSchedulesPage />} />
-            <Route path="admin/employees" element={<AdminEmployeesPage />} />
+            <Route
+              path="admin/employees"
+              element={
+                user.role !== 'HRAdmin' ? (
+                  <Alert variant="destructive">
+                    <AlertDescription>{t('common.hrOnly')}</AlertDescription>
+                  </Alert>
+                ) : compactTouchscreen ? (
+                  <EmployeeAdministrationDesktopNotice />
+                ) : (
+                  <EmployeeDirectoryLayout key={user.id} />
+                )
+              }
+            >
+              <Route index element={<AdminEmployeesPage />} />
+              <Route path="new" element={<AdminEmployeeCreatePage />} />
+              <Route
+                path=":employeeId"
+                element={<AdminEmployeeProfilePage />}
+              />
+            </Route>
             <Route
               path="admin/settings/terminals"
               element={<AdminTerminalsPage />}

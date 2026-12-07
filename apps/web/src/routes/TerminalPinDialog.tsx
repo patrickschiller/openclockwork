@@ -15,9 +15,11 @@ import { useI18n } from '../app/i18n';
 export function TerminalPinDialog({
   employee,
   onClose,
+  onCloseAutoFocus,
 }: {
   employee: EmployeeDto;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t, formatDateTime } = useI18n();
   const [status, setStatus] = useState<TerminalPinStatus | null>(null);
@@ -144,7 +146,11 @@ export function TerminalPinDialog({
         if (!open) close();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere]"
+        showCloseButton={false}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>{t('terminalPin.manage')}</DialogTitle>
           <DialogDescription>
@@ -191,6 +197,7 @@ export function TerminalPinDialog({
         {updated && !pin && <p role="status">{t('terminalPin.updated')}</p>}
         <div className="flex flex-wrap gap-2">
           <Button
+            className="h-auto max-w-full whitespace-normal"
             disabled={pending || !status || !employee.isActive}
             onClick={() => void change('reset')}
           >
@@ -198,6 +205,7 @@ export function TerminalPinDialog({
           </Button>
           <Button
             variant="outline"
+            className="h-auto max-w-full whitespace-normal"
             disabled={pending || !status?.enabled}
             onClick={() => void change('disable')}
           >
@@ -205,6 +213,7 @@ export function TerminalPinDialog({
           </Button>
           <Button
             variant="outline"
+            className="h-auto max-w-full whitespace-normal"
             disabled={pending || !locked || !status?.enabled}
             onClick={() => void change('unlock')}
           >

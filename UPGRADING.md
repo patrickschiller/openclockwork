@@ -27,6 +27,20 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Required for 2.6.0
+
+From 2.5.0, back up PostgreSQL and attachments and follow the
+[deployment procedure](#1-prepare-and-back-up) using matching 2.6.0 API and web
+images. This release uses the 2.5.0 database schema. Use the existing mode,
+volumes, working timezone and credentials. If you skip an older release, follow
+its requirements below.
+
+Reopen browser and PWA tabs. In Team mode, verify that HR can open existing
+employee profiles and view confirmed contract periods on desktop. Try a direct
+profile link on a compact touch screen and check the desktop handoff. Verify
+mobile booking with a test employee.
+[Team mode guide](docs/TEAM_MODE.md#manage-an-employee-profile)
+
 ## Required for 2.5.0
 
 From 2.4.0, pause writers, back up PostgreSQL and attachments, and follow the
@@ -558,7 +572,7 @@ opt-ins listed above.
 ## 2. Select and pull the release
 
 Set `OPENCLOCKWORK_VERSION` in `.env.prod` to the exact version from the GitHub
-Release, **`2.5.0` for this upgrade**, after preserving the old configuration in
+Release, **`2.6.0` for this upgrade**, after preserving the old configuration in
 the backup set. Pin matching API/web versions or verified digests. Do not use
 `latest`, a mutable `:local` image, or a source-build override for an unattended
 production upgrade. Keep the same PostgreSQL major version; a PostgreSQL major

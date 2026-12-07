@@ -1,3 +1,42 @@
+# OpenClockwork v2.6.0
+
+## Employee administration in Team mode
+
+- HR can find employees by name, personnel number or email and filter by
+  account status. The directory uses a compact table on wider screens and
+  stacked rows in narrow desktop windows. Returning from a profile restores
+  the search, filter and keyboard focus.
+- Open an employee directly to manage their personal details, working time,
+  contract history and account access. Work schedule assignments are saved
+  explicitly and confirmed contract periods are preserved. The profile also
+  provides role, password, terminal PIN and activation controls.
+- Employee administration is available on desktop and wide tablets. On small
+  touch screens, direct links open an **Open on desktop** page with an option
+  to copy the exact destination. Employees can still book time, scan QR codes,
+  manage requests and open the calendar on mobile.
+  [Team mode guide](https://github.com/patrickschiller/openclockwork/blob/v2.6.0/docs/TEAM_MODE.md#manage-an-employee-profile)
+
+## Other changes
+
+- Documented the optional commercial provider listing and aligned the Apache
+  License 2.0 text and attribution notices.
+  [PR #78](https://github.com/patrickschiller/openclockwork/pull/78)
+
+## Upgrading from 2.5.0
+
+- Deploy matching 2.6.0 API and web images using the existing database schema,
+  database volume and attachment volume. Reopen browser and PWA tabs to load
+  the new interface.
+  [Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.6.0/UPGRADING.md#required-for-260)
+- The OpenAPI document carries version 2.6.0 with the existing employee
+  endpoints, payloads and server-side authorization rules.
+  [OpenAPI contract](https://github.com/patrickschiller/openclockwork/blob/v2.6.0/apps/api/openapi.json)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.6.0`
+- `ghcr.io/patrickschiller/openclockwork-web:2.6.0`
+
 # OpenClockwork v2.5.0
 
 ## Vacation cancellation and birthday greetings in Team mode

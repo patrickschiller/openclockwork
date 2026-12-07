@@ -26,7 +26,13 @@ import {
 import { BrandMark } from './BrandMark';
 import { APP_VERSION } from './app-version';
 
-export function AppShell({ solo = false }: { solo?: boolean }) {
+export function AppShell({
+  solo = false,
+  compactTouchscreen = false,
+}: {
+  solo?: boolean;
+  compactTouchscreen?: boolean;
+}) {
   const {
     user,
     logout,
@@ -37,7 +43,13 @@ export function AppShell({ solo = false }: { solo?: boolean }) {
   useRealtimeInvalidation();
   const install = useInstallPrompt();
   const role = user?.role ?? 'Employee';
-  const items = useMemo(() => visibleNavItems(role, solo), [role, solo]);
+  const items = useMemo(
+    () =>
+      visibleNavItems(role, solo).filter(
+        (item) => !compactTouchscreen || item.to !== '/admin/employees',
+      ),
+    [role, solo, compactTouchscreen],
+  );
   const bottomItems = useMemo(
     () => items.filter((i) => i.showInBottomNav),
     [items],

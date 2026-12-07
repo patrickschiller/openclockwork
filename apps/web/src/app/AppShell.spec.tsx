@@ -14,6 +14,8 @@ const runtimeWindow = window as Window & {
   __OPENClockwork_CONFIG__?: { demoMode?: boolean };
 };
 
+const authState = vi.hoisted(() => ({ role: 'Manager' }));
+
 vi.mock('./auth', () => ({
   useAuth: () => ({
     user: {
@@ -21,7 +23,7 @@ vi.mock('./auth', () => ({
       email: 'marc.becker@openclockwork.test',
       firstName: 'Marc',
       lastName: 'Becker',
-      role: 'Manager',
+      role: authState.role,
       themePreference: 'System',
     },
     logout: vi.fn(),
@@ -47,6 +49,7 @@ vi.mock('./ThemeToggle', () => ({
 
 describe('AppShell', () => {
   afterEach(() => {
+    authState.role = 'Manager';
     delete runtimeWindow.__OPENClockwork_CONFIG__;
     vi.restoreAllMocks();
   });
@@ -132,6 +135,43 @@ describe('AppShell', () => {
     expect(await screen.findByText('Approval inbox')).toBeDefined();
     expect(screen.queryByRole('menu')).toBeNull();
   });
+
+  it.each([true, false])(
+    'limits only employee administration in both HR menus (compact touchscreen: %s)',
+    async (compactTouchscreen) => {
+      authState.role = 'HRAdmin';
+      render(
+        <MemoryRouter>
+          <AppShell compactTouchscreen={compactTouchscreen} />
+        </MemoryRouter>,
+      );
+
+      const sidebar = within(
+        screen.getByRole('navigation', { name: 'Hauptnavigation' }),
+      );
+      expect(
+        sidebar.getByRole('link', { name: 'Arbeitszeitpläne' }),
+      ).toBeTruthy();
+      expect(
+        Boolean(sidebar.queryByRole('link', { name: 'Mitarbeiter' })),
+      ).toBe(!compactTouchscreen);
+
+      fireEvent.keyDown(
+        screen.getByRole('button', { name: 'Weitere Bereiche öffnen' }),
+        { key: 'Enter' },
+      );
+      const overflow = within(await screen.findByRole('menu'));
+      expect(
+        overflow.getByRole('menuitem', { name: 'Genehmigungen' }),
+      ).toBeTruthy();
+      expect(
+        overflow.getByRole('menuitem', { name: 'Arbeitszeitpläne' }),
+      ).toBeTruthy();
+      expect(
+        Boolean(overflow.queryByRole('menuitem', { name: 'Mitarbeiter' })),
+      ).toBe(!compactTouchscreen);
+    },
+  );
 
   describe.each([
     { locale: 'de', versionLabel: 'OpenClockwork-Version' },

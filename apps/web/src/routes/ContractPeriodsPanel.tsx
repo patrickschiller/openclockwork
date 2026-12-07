@@ -26,7 +26,7 @@ const TIME_MODELS: TimeModel[] = [
   'Vertrauensarbeitszeit',
 ];
 const selectClass =
-  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
+  'flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm';
 
 function validDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-01-01') return false;
@@ -39,6 +39,28 @@ function validDate(value: string): boolean {
 function localToday(): string {
   const today = new Date();
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+}
+
+function initialContractDraft(
+  employee: EmployeeDto,
+  schedules: WorkScheduleDto[],
+) {
+  const schedule = employee.workScheduleId
+    ? schedules.find((item) => item.id === employee.workScheduleId)
+    : schedules.find((item) => item.isDefault);
+  return {
+    effectiveFrom: localToday(),
+    effectiveTo: '',
+    employmentStart: employee.startDate,
+    employmentEnd: '',
+    weeklyHours: String(employee.weeklyHours),
+    timeModel: employee.timeModel,
+    workingDays: schedule?.workingDays ?? 31,
+    scheduleLabel: schedule?.name ?? employee.workScheduleName ?? '',
+    holidayCalendar: employee.holidayCalendar,
+    holidayDatesText: employee.holidayDates.join(', '),
+    confirmationNote: '',
+  };
 }
 
 function FactInput({
@@ -56,11 +78,12 @@ function FactInput({
 }) {
   const id = useId();
   return (
-    <div className="space-y-1">
+    <div className="min-w-0 space-y-1">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
         type={type}
+        className="min-w-0"
         step={type === 'number' ? '0.01' : undefined}
         min={type === 'number' ? 0 : undefined}
         max={type === 'number' ? 168 : undefined}
@@ -76,33 +99,21 @@ function FactInput({
 export function ContractPeriodsPanel({
   employee,
   schedules,
+  title,
 }: {
   employee: EmployeeDto;
   schedules: WorkScheduleDto[];
+  title?: string;
 }) {
   const user = useCurrentUser();
   const { t, enumLabel, formatDate, formatDateTime, languageTag } = useI18n();
   const queryClient = useQueryClient();
   const panelId = useId();
   const isHr = user.role === 'HRAdmin';
-  const [draft, setDraft] = useState(() => {
-    const schedule = employee.workScheduleId
-      ? schedules.find((item) => item.id === employee.workScheduleId)
-      : schedules.find((item) => item.isDefault);
-    return {
-      effectiveFrom: localToday(),
-      effectiveTo: '',
-      employmentStart: employee.startDate,
-      employmentEnd: '',
-      weeklyHours: String(employee.weeklyHours),
-      timeModel: employee.timeModel,
-      workingDays: schedule?.workingDays ?? 31,
-      scheduleLabel: schedule?.name ?? employee.workScheduleName ?? '',
-      holidayCalendar: employee.holidayCalendar,
-      holidayDatesText: employee.holidayDates.join(', '),
-      confirmationNote: '',
-    };
-  });
+  const [startedDraft, setDraft] = useState<ReturnType<
+    typeof initialContractDraft
+  > | null>(null);
+  const draft = startedDraft ?? initialContractDraft(employee, schedules);
   const [confirmed, setConfirmed] = useState(false);
   const [saved, setSaved] = useState(false);
   // Capture the revision on explicit selection, not from a subsequently refreshed query.
@@ -118,7 +129,7 @@ export function ContractPeriodsPanel({
     enabled: isHr,
   });
   const update = (value: Partial<typeof draft>) => {
-    setDraft((previous) => ({ ...previous, ...value }));
+    setDraft((previous) => ({ ...(previous ?? draft), ...value }));
     setConfirmed(false);
     setSaved(false);
   };
@@ -185,7 +196,10 @@ export function ContractPeriodsPanel({
       setSaved(true);
       setConfirmed(false);
       setSupersession(null);
-      setDraft((previous) => ({ ...previous, confirmationNote: '' }));
+      setDraft((previous) => ({
+        ...(previous ?? draft),
+        confirmationNote: '',
+      }));
       void queryClient.invalidateQueries({
         queryKey: ['contract-periods', employee.id],
       });
@@ -203,7 +217,7 @@ export function ContractPeriodsPanel({
   const fact = (label: string, value: ReactNode) => (
     <div>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="break-words">{value}</dd>
+      <dd className="[overflow-wrap:anywhere]">{value}</dd>
     </div>
   );
 
@@ -211,10 +225,10 @@ export function ContractPeriodsPanel({
   return (
     <section
       aria-labelledby={`${panelId}-title`}
-      className="space-y-4 rounded-md border p-4"
+      className="min-w-0 space-y-4 rounded-md border p-4 [overflow-wrap:anywhere]"
     >
       <h2 id={`${panelId}-title`} className="font-semibold">
-        {t('contracts.title')}
+        {title ?? t('contracts.title')}
       </h2>
       <p className="text-sm text-muted-foreground">
         {t('contracts.description')}
@@ -228,6 +242,7 @@ export function ContractPeriodsPanel({
           type="button"
           variant="outline"
           size="sm"
+          className="h-auto whitespace-normal py-2"
           disabled={history.isFetching || save.isPending}
           onClick={() => {
             setSupersession(null);
@@ -259,7 +274,7 @@ export function ContractPeriodsPanel({
               {periodRange(period)} · {t('contracts.revision')}{' '}
               {period.revision}
             </summary>
-            <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
+            <dl className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
               {fact(
                 t('contracts.employmentStart'),
                 formatDate(period.employmentStart),
@@ -301,7 +316,14 @@ export function ContractPeriodsPanel({
             </dl>
           </details>
         ))}
-      <details className="rounded border p-3">
+      <details
+        className="rounded border p-3"
+        onToggle={(event) => {
+          if (event.currentTarget.open && !startedDraft) {
+            setDraft((previous) => previous ?? draft);
+          }
+        }}
+      >
         <summary className="cursor-pointer font-medium">
           {t('contracts.new')}
         </summary>
@@ -311,7 +333,7 @@ export function ContractPeriodsPanel({
           </Alert>
           <fieldset
             disabled={save.isPending}
-            className="grid gap-3 sm:grid-cols-2"
+            className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"
           >
             <legend className="sr-only">{t('contracts.new')}</legend>
             <FactInput
@@ -363,7 +385,7 @@ export function ContractPeriodsPanel({
                 ))}
               </select>
             </div>
-            <fieldset className="sm:col-span-2">
+            <fieldset className="min-w-0 sm:col-span-2">
               <legend className="mb-2 text-sm font-medium">
                 {t('contracts.workingDays')}
               </legend>
@@ -532,6 +554,7 @@ export function ContractPeriodsPanel({
           )}
           <Button
             type="button"
+            className="h-auto max-w-full whitespace-normal py-2"
             disabled={
               !factsValid ||
               !confirmed ||

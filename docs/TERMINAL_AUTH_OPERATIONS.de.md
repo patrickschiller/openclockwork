@@ -23,9 +23,12 @@ Siehe [Upgrade-Anleitung](../UPGRADING.md).
 2. Unter Administration → Einstellungen → Terminals QR und/oder PIN aktivieren.
    Ein aktives Terminal benötigt mindestens eine Methode. Das Gerät wie bisher
    per kurzlebigem Pairing-Code unter `/kiosk/pair` koppeln.
-3. In der Mitarbeiterverwaltung einen Terminal-PIN erzeugen. HR sieht ihn
-   einmalig und übergibt ihn persönlich. Das Webpasswort bleibt separat.
-   Verlorene Ausgabe durch erneuten Reset ersetzen; der alte PIN wird ungültig.
+3. Am Desktop oder auf einem breiten Tablet **Mitarbeiter → Name der Person →
+   Konto & Zugang → Terminal-PIN verwalten** öffnen und **Neuen PIN erzeugen**
+   wählen. HR sieht den PIN einmalig und übergibt ihn persönlich. Das Webpasswort
+   wird im selben Profil separat verwaltet. Wird der PIN erneut erzeugt,
+   verliert der vorherige seine Gültigkeit. Ein Direktlink zum Profil bietet auf
+   einem kleinen Touchscreen **Am Desktop öffnen** und **Link kopieren** an.
 4. Am Kiosk Personalnummer exakt einschließlich führender Nullen und PIN
    eingeben. Erst die anschließende ausdrückliche Bestätigung bucht.
    Bei aktiviertem Geofence muss der Kiosk eine frische gültige Position liefern.
@@ -47,9 +50,10 @@ Es gibt kein Offline-Stempeln.
 
 HR aktiviert **Pausen am Terminal stempeln** im Arbeitszeitplan und weist ihn
 den betreffenden Mitarbeiter:innen zu. Der Plan kann Sollstarts, feste
-Pausenfenster und eine Kurzpause mit Toleranzen enthalten. In der
-Mitarbeiterverwaltung lässt sich ein Sollstart auswählen oder der minutengenaue
-Beginn einstellen. Die Einstellungen gelten ab der nächsten begonnenen Schicht.
+Pausenfenster und eine Kurzpause mit Toleranzen enthalten. In **Mitarbeiter →
+Name der Person → Arbeitszeit** lässt sich ein Sollstart auswählen oder
+**Arbeitsbeginn minutengenau übernehmen** aktivieren. Mit **Arbeitszeit speichern**
+bestätigen. Die Einstellungen gelten ab der nächsten begonnenen Schicht.
 
 Während einer offenen Schicht bietet die PIN-Anmeldung die passende
 Pausenaktion neben dem Feierabend an. Beim QR-Ablauf wird die Aktion vor dem
@@ -112,8 +116,8 @@ Audit-Rechte oder Rollentrennung unsicher sind. Das optionale
 `docker-compose.terminal-pin.yml` trennt Migrationsjob und API-Start; es setzt
 `MIGRATION_DATABASE_URL`, Runtime-Passwort und unabhängige PIN-/Audit-Secrets
 voraus. Mit der Produktions-Compose-Datei und passenden API-/Web-Images ab
-Version 2.1.0 kombinieren. Für Release 2.5.0 gilt
-`OPENCLOCKWORK_VERSION=2.5.0`. Das Overlay
+Version 2.1.0 kombinieren. Für Release 2.6.0 gilt
+`OPENCLOCKWORK_VERSION=2.6.0`. Das Overlay
 ersetzt den Migrationsstart in der API durch den getrennten Job. `DATABASE_URL`
 verwendet danach den Runtime-Benutzer mit demselben Passwort, das
 `TERMINAL_RUNTIME_DB_PASSWORD` für die Rolleneinrichtung bereitstellt.
