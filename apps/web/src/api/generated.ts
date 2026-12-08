@@ -941,6 +941,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    /**
+     * Switch the signed-in employee’s running project booking
+     * @description Closes the current segment and starts its successor at the same instant. Team mode requires direct web booking permission and a different assigned project or active service order.
+     */
     post: operations['TimeEntriesController_switchProject'];
     delete?: never;
     options?: never;
@@ -3131,7 +3135,7 @@ export interface components {
     ClockOutDto: {
       /**
        * Format: uuid
-       * @description Required in Solo mode to identify the timer being stopped.
+       * @description Required in Solo mode. Pass the running timer ID in Team to reject a stale stop after a project switch.
        */
       id?: string;
       /** @description Required in Solo mode. */
@@ -5949,6 +5953,20 @@ export interface operations {
         content: {
           'application/json': components['schemas']['SplitTimeEntryResult'];
         };
+      };
+      /** @description The timer is not owned by the caller or web booking is disabled. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The running timer changed or the new segment would overlap existing work. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

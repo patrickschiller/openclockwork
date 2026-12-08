@@ -2880,6 +2880,7 @@
     },
     "/api/timeentries/{id}/switch-project": {
       "post": {
+        "description": "Closes the current segment and starts its successor at the same instant. Team mode requires direct web booking permission and a different assigned project or active service order.",
         "operationId": "TimeEntriesController_switchProject",
         "parameters": [
           {
@@ -2911,6 +2912,12 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The timer is not owned by the caller or web booking is disabled."
+          },
+          "409": {
+            "description": "The running timer changed or the new segment would overlap existing work."
           }
         },
         "security": [
@@ -2918,6 +2925,7 @@
             "bearer": []
           }
         ],
+        "summary": "Switch the signed-in employee’s running project booking",
         "tags": ["time-entries"]
       }
     },
@@ -8953,7 +8961,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "Required in Solo mode to identify the timer being stopped."
+            "description": "Required in Solo mode. Pass the running timer ID in Team to reject a stale stop after a project switch."
           },
           "revision": {
             "type": "number",

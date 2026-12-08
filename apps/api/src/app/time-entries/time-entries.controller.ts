@@ -16,6 +16,8 @@ import {
   ApiForbiddenResponse,
   ApiTags,
   ApiQuery,
+  ApiOperation,
+  ApiConflictResponse,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -227,7 +229,20 @@ export class TimeEntriesController {
   }
 
   @Post(':id/switch-project')
+  @ApiOperation({
+    summary: 'Switch the signed-in employee’s running project booking',
+    description:
+      'Closes the current segment and starts its successor at the same instant. Team mode requires direct web booking permission and a different assigned project or active service order.',
+  })
   @ApiCreatedResponse({ type: SplitTimeEntryResult })
+  @ApiForbiddenResponse({
+    description:
+      'The timer is not owned by the caller or web booking is disabled.',
+  })
+  @ApiConflictResponse({
+    description:
+      'The running timer changed or the new segment would overlap existing work.',
+  })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   switchProject(

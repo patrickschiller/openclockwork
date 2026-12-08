@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
 import { ApiError, type EmployeeRole } from '../api/client';
 import { renderWithProviders } from '../test-utils';
 
@@ -9,6 +10,7 @@ const timeEntryApprovalsMock = vi.fn().mockResolvedValue([]);
 const approvalHistoryMock = vi.fn().mockResolvedValue([]);
 const clockInMock = vi.fn();
 const clockOutMock = vi.fn();
+const switchProjectMock = vi.fn();
 const dailyBlockOptionMock = vi.fn();
 const createDailyBlockMock = vi.fn();
 const bookableProjectsMock = vi.fn().mockResolvedValue([]);
@@ -28,6 +30,7 @@ vi.mock('../api/client', async (importOriginal) => ({
       approvalHistoryMock(...args),
     clockIn: (...args: unknown[]) => clockInMock(...args),
     clockOut: (...args: unknown[]) => clockOutMock(...args),
+    switchTimeEntryProject: (...args: unknown[]) => switchProjectMock(...args),
     dailyBlockOption: (...args: unknown[]) => dailyBlockOptionMock(...args),
     createDailyBlock: (...args: unknown[]) => createDailyBlockMock(...args),
     bookableProjects: (...args: unknown[]) => bookableProjectsMock(...args),
@@ -112,6 +115,7 @@ describe('BookingPage', () => {
       .mockClear()
       .mockResolvedValue(entryFixture({ clockOut: null, status: 'Open' }));
     clockOutMock.mockClear();
+    switchProjectMock.mockReset();
     dailyBlockOptionMock.mockClear().mockResolvedValue({
       enabled: false,
       dailyNetMinutes: 480,
@@ -274,6 +278,111 @@ describe('BookingPage', () => {
       await waitFor(() => expect(employeeMock).toHaveBeenCalledTimes(2));
     },
   );
+
+  it('displays the running project and switches it with a required order and optional description', async () => {
+    const originallyRunning = entryFixture({
+      revision: 3,
+      clockOut: null,
+      status: 'Open',
+      projectId: 'p-1',
+      projectCode: 'PRJ-001',
+      projectName: 'Website Relaunch',
+      summary: null,
+    });
+    timeEntriesMock.mockResolvedValue([originallyRunning]);
+    bookableProjectsMock.mockResolvedValue(PROJECTS);
+    switchProjectMock.mockImplementation(async () => {
+      const first = {
+        ...originallyRunning,
+        clockOut: '2026-05-04T10:00:00.000Z',
+      };
+      const second = entryFixture({
+        id: 't-2',
+        revision: 0,
+        clockIn: first.clockOut,
+        clockOut: null,
+        status: 'Open',
+        projectId: 'p-2',
+        projectCode: 'PRJ-002',
+        projectName: 'ERP-Einführung',
+        serviceOrderId: 'so-1',
+        serviceOrderNo: 'SA-1',
+        serviceOrderTitle: 'Datenmigration',
+        activity: 'Daten importieren',
+        summary: null,
+      });
+      timeEntriesMock.mockResolvedValue([second, first]);
+      return { first, second };
+    });
+    const { BookingPage } = await import('./BookingPage');
+    renderWithProviders(<BookingPage />);
+
+    expect(
+      await screen.findByText('Aktuelles Projekt: PRJ-001 · Website Relaunch'),
+    ).toBeDefined();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Projekt wechseln' }),
+    );
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Projekt'), {
+      target: { value: 'p-2' },
+    });
+    const confirm = dialog.getByRole('button', { name: 'Projekt wechseln' });
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(dialog.getByLabelText(/Service-Auftrag/i), {
+      target: { value: 'so-1' },
+    });
+    fireEvent.change(dialog.getByLabelText(/Tätigkeit/i), {
+      target: { value: '  Daten importieren  ' },
+    });
+    fireEvent.click(confirm);
+
+    expect(
+      await screen.findByText(
+        'Aktuelles Projekt: PRJ-002 · ERP-Einführung / SA-1 · Datenmigration',
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByText('Aktuelle Tätigkeit: Daten importieren'),
+    ).toBeDefined();
+    expect(switchProjectMock).toHaveBeenCalledWith('t-1', {
+      revision: 3,
+      projectId: 'p-2',
+      serviceOrderId: 'so-1',
+      activity: 'Daten importieren',
+    });
+    expect(clockInMock).not.toHaveBeenCalled();
+    expect(clockOutMock).not.toHaveBeenCalled();
+  });
+
+  it('does not queue a project switch when the connection drops before dispatch', async () => {
+    timeEntriesMock.mockResolvedValue([
+      entryFixture({ revision: 3, clockOut: null, status: 'Open' }),
+    ]);
+    bookableProjectsMock.mockResolvedValue(PROJECTS);
+    switchProjectMock.mockRejectedValue(new TypeError('Network unavailable'));
+    const { BookingPage } = await import('./BookingPage');
+    renderWithProviders(<BookingPage />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Projekt wechseln' }),
+    );
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Projekt'), {
+      target: { value: 'p-1' },
+    });
+    const confirm = dialog.getByRole('button', { name: 'Projekt wechseln' });
+    const previousOnlineState = onlineManager.isOnline();
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.click(confirm);
+      await dialog.findByRole('alert');
+      expect(confirm.hasAttribute('disabled')).toBe(false);
+      expect(switchProjectMock).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(previousOnlineState);
+    }
+  });
 
   it('sends project, service order, and activity with clock-in', async () => {
     bookableProjectsMock.mockResolvedValue(PROJECTS);

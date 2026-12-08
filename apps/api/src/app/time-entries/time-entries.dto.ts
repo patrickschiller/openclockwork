@@ -170,7 +170,8 @@ export class ClockInDto {
 export class ClockOutDto {
   @ApiPropertyOptional({
     format: 'uuid',
-    description: 'Required in Solo mode to identify the timer being stopped.',
+    description:
+      'Required in Solo mode. Pass the running timer ID in Team to reject a stale stop after a project switch.',
   })
   @IsOptional()
   @IsUUID()

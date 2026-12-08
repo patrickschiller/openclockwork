@@ -1787,7 +1787,12 @@ export class TimeEntriesService {
     dto: SwitchProjectDto,
     user: JwtUser,
   ): Promise<SplitTimeEntryResult> {
-    await this.installation.requireOwner(user.id);
+    const isSolo = await this.installation.isSolo();
+    if (isSolo) await this.installation.requireOwner(user.id);
+    const employee = await this.requireActiveEmployee(user.id);
+    assertWebTimeBookingAllowed(isSolo, employee.allowWebTimeBooking);
+    if (!isSolo && !dto.projectId)
+      throw new BadRequestException('Select a project to switch to');
     const target = await this.resolveBookingTarget(
       user.id,
       dto.projectId ?? null,
@@ -1797,31 +1802,57 @@ export class TimeEntriesService {
     );
     const rows = await this.prisma.$transaction(async (tx) => {
       await this.lockEmployee(tx, user.id);
-      await this.assertTransactionAccess(tx, user.id, true);
+      await this.assertTransactionAccess(tx, user.id, isSolo);
+      const actor = await tx.employee.findUniqueOrThrow({
+        where: { id: user.id },
+        select: { allowWebTimeBooking: true, authVersion: true },
+      });
+      if (actor.authVersion !== (user.authVersion ?? 0))
+        throw new ForbiddenException('Active authorized session required');
+      assertWebTimeBookingAllowed(isSolo, actor.allowWebTimeBooking);
       const entry = await tx.timeEntry.findUnique({ where: { id } });
       if (!entry) throw new NotFoundException('Time entry not found');
       if (entry.employeeId !== user.id)
         throw new ForbiddenException('Only your own timer can switch projects');
       this.assertMutable(entry, dto.revision);
-      if (entry.clockOut || entry.approvalMode !== 'Solo')
-        throw new BadRequestException(
-          'Only a running Solo timer can switch projects',
+      if (
+        entry.clockOut ||
+        entry.status !== 'Open' ||
+        (entry.approvalMode === 'Solo') !== isSolo
+      )
+        throw new ConflictException(
+          'Only a running timer in the current mode can switch projects',
         );
-      await this.assertTargetStillBookable(tx, target);
+      if (
+        !isSolo &&
+        entry.projectId === target.projectId &&
+        entry.serviceOrderId === target.serviceOrderId
+      )
+        throw new BadRequestException(
+          'Select a different project or service order',
+        );
+      await this.assertTargetStillBookable(tx, target, user.id);
       const at = new Date();
       if (at <= entry.clockIn)
         throw new ConflictException(
           'Timer has not advanced; retry the project switch',
         );
       await this.assertNoOverlap(tx, user.id, entry.clockIn, null, id);
+      const frame = isSolo
+        ? null
+        : (await this.schedules.resolveForEmployee(user.id, tx, at)).frame;
+      const requiresApproval =
+        !!frame && requiresSpecialApproval(entry.clockIn, at, frame);
       const before = await this.auditSnapshot(tx, entry);
       const captureGroupId = entry.captureGroupId ?? randomUUID();
       const first = await tx.timeEntry.update({
         where: { id },
         data: {
           clockOut: at,
-          status: 'Approved',
-          requiresApproval: false,
+          status: requiresApproval ? 'Pending' : 'Approved',
+          requiresApproval,
+          frameApproverId: null,
+          frameApprovedRevision: null,
           revision: { increment: 1 },
           captureGroupId,
         },
@@ -1834,10 +1865,12 @@ export class TimeEntriesService {
           note: dto.note ?? null,
           source: 'Pwa',
           status: 'Open',
-          requiresApproval: false,
-          approvalMode: 'Solo',
+          requiresApproval: !!frame && requiresSpecialApproval(at, null, frame),
+          approvalMode: isSolo ? 'Solo' : 'Team',
           captureGroupId,
           breakRules: parseBreakRules(entry.breakRules),
+          terminalCapture:
+            readTerminalCapture(entry.terminalCapture) ?? undefined,
           ...target,
         },
         include: ENTRY_INCLUDE,
