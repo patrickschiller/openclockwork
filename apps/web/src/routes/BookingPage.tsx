@@ -109,7 +109,8 @@ function localDateInputValue(date = new Date()): string {
 }
 
 function formatDuration(minutes: number): string {
-  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}min`;
+  const rounded = Math.round(minutes);
+  return `${Math.floor(rounded / 60)}h ${String(rounded % 60).padStart(2, '0')}min`;
 }
 
 /** ISO timestamp → value for <input type="datetime-local"> in local time. */
@@ -124,6 +125,15 @@ function entryBadge(e: TimeEntryDto): string | null {
   return e.serviceOrderNo
     ? `${e.projectCode} · ${e.serviceOrderNo}`
     : e.projectCode;
+}
+
+function currentBookingTarget(entry: TimeEntryDto): string {
+  return [
+    [entry.projectCode, entry.projectName].filter(Boolean).join(' · '),
+    [entry.serviceOrderNo, entry.serviceOrderTitle].filter(Boolean).join(' · '),
+  ]
+    .filter(Boolean)
+    .join(' / ');
 }
 
 /**
@@ -149,6 +159,14 @@ function targetNeedsOrder(
 ): boolean {
   const project = projects.find((p) => p.id === target.projectId);
   return !!project && project.serviceOrders.length > 0;
+}
+
+function switchProjects(projects: BookableProjectDto[], entry: TimeEntryDto) {
+  return projects.filter(
+    (project) =>
+      project.id !== entry.projectId ||
+      project.serviceOrders.some((order) => order.id !== entry.serviceOrderId),
+  );
 }
 
 function targetIsValid(
@@ -287,6 +305,8 @@ export function BookingPage() {
   const [splitDialogEntry, setSplitDialogEntry] = useState<TimeEntryDto | null>(
     null,
   );
+  const [switchDialogEntry, setSwitchDialogEntry] =
+    useState<TimeEntryDto | null>(null);
   const [bookRangeOpen, setBookRangeOpen] = useState(false);
   const [dailyBlockOpen, setDailyBlockOpen] = useState(false);
 
@@ -327,9 +347,16 @@ export function BookingPage() {
   );
   const open = entriesQuery.data?.find((e) => !e.clockOut) ?? null;
   const clockInTargetValid = targetIsValid(bookable, clockInTarget);
+  const canSwitchProject =
+    open &&
+    typeof open.revision === 'number' &&
+    switchProjects(bookable, open).length > 0;
 
   useEffect(() => {
-    if (terminalOnly) setDailyBlockOpen(false);
+    if (terminalOnly) {
+      setDailyBlockOpen(false);
+      setSwitchDialogEntry(null);
+    }
   }, [terminalOnly]);
 
   const showTerminalRequirement = () => {
@@ -425,16 +452,18 @@ export function BookingPage() {
   const clockOutMutation = useMutation<
     TimeEntryDto,
     Error,
-    void,
+    TimeEntryDto,
     { previous?: TimeEntryDto[] }
   >({
-    mutationFn: () => api.clockOut(employeeId),
-    onMutate: async () => {
+    mutationFn: (entry) => api.clockOut(entry.id, entry.revision),
+    onMutate: async (entry) => {
       await qc.cancelQueries({ queryKey: entriesKey });
       const previous = qc.getQueryData<TimeEntryDto[]>(entriesKey);
       const now = new Date().toISOString();
       qc.setQueryData<TimeEntryDto[]>(entriesKey, (old) =>
-        (old ?? []).map((e) => (!e.clockOut ? { ...e, clockOut: now } : e)),
+        (old ?? []).map((e) =>
+          e.id === entry.id ? { ...e, clockOut: now } : e,
+        ),
       );
       return { previous };
     },
@@ -480,9 +509,19 @@ export function BookingPage() {
           </CardTitle>
           {(open || webBookingAllowed) && (
             <CardDescription>
-              {open
-                ? `${t('booking.since', { date: formatDateTime(open.clockIn) })}${entryBadge(open) ? ` · ${entryBadge(open)}` : ''}`
-                : t('booking.startHint')}
+              {open ? (
+                <>
+                  {t('booking.since', { date: formatDateTime(open.clockIn) })}
+                  <span className="mt-1 block font-medium text-foreground">
+                    {t('booking.currentProject', {
+                      project:
+                        currentBookingTarget(open) || t('booking.noProject'),
+                    })}
+                  </span>
+                </>
+              ) : (
+                t('booking.startHint')
+              )}
             </CardDescription>
           )}
         </CardHeader>
@@ -559,18 +598,34 @@ export function BookingPage() {
               disabled={
                 !webBookingAllowed ||
                 !open ||
+                clockInMutation.isPending ||
                 clockOutMutation.isPending ||
+                !!switchDialogEntry ||
                 !online
               }
               onClick={() => {
                 setError(null);
-                clockOutMutation.mutate();
+                if (open) clockOutMutation.mutate(open);
               }}
             >
               {clockOutMutation.isPending
                 ? t('common.saving')
                 : t('booking.clockOut')}
             </Button>
+            {webBookingAllowed && canSwitchProject && (
+              <Button
+                size="lg"
+                variant="outline"
+                disabled={
+                  !online ||
+                  clockInMutation.isPending ||
+                  clockOutMutation.isPending
+                }
+                onClick={() => setSwitchDialogEntry(open)}
+              >
+                {t('booking.switchProject')}
+              </Button>
+            )}
           </div>
           {webBookingAllowed && dailyBlockOptionQuery.data?.enabled && (
             <div className="border-t pt-4">
@@ -639,6 +694,17 @@ export function BookingPage() {
         </CardContent>
       </Card>
 
+      {switchDialogEntry && typeof switchDialogEntry.revision === 'number' && (
+        <SwitchProjectDialog
+          entry={switchDialogEntry}
+          revision={switchDialogEntry.revision}
+          projects={bookable}
+          online={online}
+          onClose={() => setSwitchDialogEntry(null)}
+          onPermissionRevoked={showTerminalRequirement}
+        />
+      )}
+
       <TimeEntryApprovals scope="own" />
 
       <Card>
@@ -673,7 +739,7 @@ export function BookingPage() {
                       {e.summary
                         ? t('booking.summary', {
                             gross: formatDuration(e.summary.grossMinutes),
-                            break: e.summary.breakMinutes,
+                            break: Math.round(e.summary.breakMinutes),
                             net: formatDuration(e.summary.netMinutes),
                           })
                         : `— ${t('booking.open')}`}
@@ -1086,6 +1152,98 @@ function EntryEditDialog({
             }}
           >
             {save.isPending ? t('common.saving') : t('common.save')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SwitchProjectDialog({
+  entry,
+  revision,
+  projects,
+  online,
+  onClose,
+  onPermissionRevoked,
+}: {
+  entry: TimeEntryDto;
+  revision: number;
+  projects: BookableProjectDto[];
+  online: boolean;
+  onClose: () => void;
+  onPermissionRevoked: () => void;
+}) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const [target, setTarget] = useState<BookingTargetState>(EMPTY_TARGET);
+  const available = switchProjects(projects, entry);
+  const project = available.find((item) => item.id === target.projectId);
+  const orderIsValid = project?.serviceOrders.length
+    ? project.serviceOrders.some((order) => order.id === target.serviceOrderId)
+    : target.serviceOrderId === '';
+  const canSwitch =
+    !!project &&
+    orderIsValid &&
+    (target.projectId !== entry.projectId ||
+      target.serviceOrderId !== (entry.serviceOrderId ?? ''));
+  const save = useMutation({
+    mutationFn: () =>
+      api.switchTimeEntryProject(entry.id, {
+        revision,
+        projectId: target.projectId,
+        serviceOrderId: target.serviceOrderId || null,
+        activity: target.activity.trim() || null,
+      }),
+    onSuccess: async () => {
+      await refreshTimeEntryApprovals(qc);
+      onClose();
+    },
+    onError: (error) => {
+      if (isWebTimeBookingDisabled(error)) onPermissionRevoked();
+      void qc.invalidateQueries({
+        queryKey: ['time-entries', entry.employeeId],
+      });
+      void qc.invalidateQueries({
+        queryKey: ['bookable-projects', entry.employeeId],
+      });
+    },
+  });
+  const switchError =
+    save.error instanceof ApiError && save.error.status === 409
+      ? 'booking.switchProjectConflict'
+      : 'booking.switchProjectFailed';
+
+  return (
+    <Dialog open onOpenChange={(next) => !next && !save.isPending && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('booking.switchProject')}</DialogTitle>
+          <DialogDescription>
+            {t('booking.switchProjectDescription')}
+          </DialogDescription>
+        </DialogHeader>
+        <BookingTargetFields
+          idPrefix="switch-project"
+          projects={available}
+          target={target}
+          onChange={setTarget}
+          noProjectLabel={t('booking.chooseProject')}
+        />
+        {save.isError && (
+          <Alert variant="destructive">
+            <AlertDescription>{t(switchError)}</AlertDescription>
+          </Alert>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" disabled={save.isPending} onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            disabled={!canSwitch || !online || save.isPending}
+            onClick={() => save.mutate()}
+          >
+            {save.isPending ? t('common.saving') : t('booking.switchProject')}
           </Button>
         </DialogFooter>
       </DialogContent>

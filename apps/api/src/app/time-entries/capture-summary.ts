@@ -14,6 +14,8 @@ export interface CaptureSummaryEntry {
   clockIn: Date;
   clockOut: Date | null;
   breakRules: unknown;
+  source?: string;
+  approvalMode?: string | null;
   terminalCapture?: unknown;
   captureGroupId?: string | null;
   voidedAt?: Date | null;
@@ -188,9 +190,17 @@ export function calculateCaptureSummaries(
         (entry.clockOut ?? (now as Date)).getTime() - entry.clockIn.getTime(),
     );
     const totalMs = durations.reduce((sum, duration) => sum + duration, 0);
+    const grossMinutes = totalMs / MINUTE;
+    const first = group[0];
+    // Team web bookings apply their break thresholds to whole minutes.
+    // Preserve that basis when a live booking becomes several segments.
+    const breakBasis =
+      first.source === 'Pwa' && first.approvalMode !== 'Solo'
+        ? Math.floor(grossMinutes)
+        : grossMinutes;
     const totalBreak = calculateBreakMinutes(
-      totalMs / 60_000,
-      parseBreakRules(group[0].breakRules),
+      breakBasis,
+      parseBreakRules(first.breakRules),
     );
     let cumulativeMs = 0;
     let allocatedBreak = 0;

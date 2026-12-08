@@ -153,6 +153,187 @@ describe('TimeEntries — clock-in / clock-out lifecycle', () => {
     });
   });
 
+  it('switches the project once with Team approval, audit, and one shared break', async () => {
+    const employee = await fixture();
+    const token = await login(ctx.http, employee.email);
+    const auth = `Bearer ${token}`;
+    const schedule = await ctx.prisma.workSchedule.create({
+      data: {
+        name: 'Short approval frame',
+        frameStart: '00:00',
+        frameEnd: '00:01',
+      },
+    });
+    await ctx.prisma.employee.update({
+      where: { id: employee.id },
+      data: { workScheduleId: schedule.id },
+    });
+    const firstProject = await ctx.prisma.project.create({
+      data: { code: 'FIRST', name: 'First project' },
+    });
+    const nextProject = await ctx.prisma.project.create({
+      data: { code: 'NEXT', name: 'Next project' },
+    });
+    const order = await ctx.prisma.serviceOrder.create({
+      data: { projectId: nextProject.id, orderNo: '01', title: 'Installation' },
+    });
+    await ctx.prisma.projectAssignment.create({
+      data: { employeeId: employee.id, projectId: nextProject.id },
+    });
+    const before = await ctx.prisma.timeEntry.create({
+      data: {
+        employeeId: employee.id,
+        source: 'Pwa',
+        status: 'Open',
+        approvalMode: 'Team',
+        clockIn: new Date(Date.now() - 7 * 60 * 60_000),
+        breakRules: [{ afterMinutes: 361, breakMinutes: 30 }],
+        projectId: firstProject.id,
+        activity: 'First activity',
+      },
+    });
+    const switchProject = () =>
+      ctx.http
+        .post(`/api/timeentries/${before.id}/switch-project`)
+        .set('Authorization', auth)
+        .send({
+          revision: before.revision,
+          projectId: nextProject.id,
+          serviceOrderId: order.id,
+          activity: 'Fit the replacement',
+        });
+    const outcomes = await Promise.all([switchProject(), switchProject()]);
+    expect(outcomes.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const { first, second } = outcomes.find(
+      ({ status }) => status === 201,
+    )!.body;
+    expect(first).toMatchObject({
+      id: before.id,
+      projectId: firstProject.id,
+      activity: 'First activity',
+      requiresApproval: true,
+      status: 'Pending',
+      revision: 1,
+      clockOut: second.clockIn,
+    });
+    expect(second).toMatchObject({
+      status: 'Open',
+      clockOut: null,
+      approvalMode: 'Team',
+      projectId: nextProject.id,
+      serviceOrderId: order.id,
+      activity: 'Fit the replacement',
+      captureGroupId: first.captureGroupId,
+    });
+    expect(first.captureGroupId).toBeTruthy();
+    await ctx.http
+      .post('/api/timeentries/clock-out')
+      .set('Authorization', auth)
+      .send({ id: before.id, revision: before.revision })
+      .expect(409);
+    expect(
+      await ctx.prisma.timeEntry.count({
+        where: { employeeId: employee.id, clockOut: null, voidedAt: null },
+      }),
+    ).toBe(1);
+
+    await ctx.http
+      .post('/api/timeentries/clock-out')
+      .set('Authorization', auth)
+      .send({ id: second.id, revision: second.revision })
+      .expect(201);
+    const list = await ctx.http
+      .get(`/api/timeentries?employeeId=${employee.id}`)
+      .set('Authorization', auth)
+      .expect(200);
+    expect(list.body).toHaveLength(2);
+    expect(list.body[0].summary.breakMinutes).toBeGreaterThan(0);
+    expect(
+      list.body[0].summary.breakMinutes + list.body[1].summary.breakMinutes,
+    ).toBeCloseTo(30);
+    expect(
+      list.body[0].summary.netMinutes + list.body[1].summary.netMinutes,
+    ).toBeCloseTo(390, 0);
+
+    const events = await ctx.prisma.timeEntryAudit.findMany({
+      where: { timeEntryId: { in: [first.id, second.id] } },
+    });
+    expect(events).toHaveLength(2);
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          timeEntryId: first.id,
+          actorId: employee.id,
+          action: 'ProjectSwitched',
+        }),
+        expect.objectContaining({
+          timeEntryId: second.id,
+          actorId: employee.id,
+          action: 'ProjectSwitchCreated',
+        }),
+      ]),
+    );
+  });
+
+  it('validates Team switch ownership, direct web permission, and the active booking target', async () => {
+    const employee = await fixture();
+    const hr = await seedEmployee(ctx.prisma, {
+      personalNo: 'HR-SWITCH',
+      firstName: 'Hannah',
+      lastName: 'Administrator',
+      email: 'hr-switch@test.local',
+      role: 'HRAdmin',
+    });
+    const auth = `Bearer ${await login(ctx.http, employee.email)}`;
+    const hrAuth = `Bearer ${await login(ctx.http, hr.email)}`;
+    const project = await ctx.prisma.project.create({
+      data: { code: 'SWITCH', name: 'Switch target' },
+    });
+    const order = await ctx.prisma.serviceOrder.create({
+      data: { projectId: project.id, orderNo: 'D', title: 'Delivery' },
+    });
+    const before = await ctx.prisma.timeEntry.create({
+      data: {
+        employeeId: employee.id,
+        source: 'Pwa',
+        status: 'Open',
+        clockIn: new Date(Date.now() - 60_000),
+      },
+    });
+    const switchProject = (authorization: string, serviceOrderId?: string) =>
+      ctx.http
+        .post(`/api/timeentries/${before.id}/switch-project`)
+        .set('Authorization', authorization)
+        .send({ revision: 0, projectId: project.id, serviceOrderId });
+    await switchProject(auth, order.id).expect(403);
+    await ctx.prisma.projectAssignment.createMany({
+      data: [employee, hr].map(({ id }) => ({
+        employeeId: id,
+        projectId: project.id,
+      })),
+    });
+    await switchProject(hrAuth, order.id).expect(403);
+    await switchProject(auth).expect(400);
+    await ctx.prisma.serviceOrder.update({
+      where: { id: order.id },
+      data: { isActive: false },
+    });
+    await switchProject(auth, order.id).expect(400);
+
+    await ctx.prisma.employee.update({
+      where: { id: employee.id },
+      data: { allowWebTimeBooking: false },
+    });
+    const response = await switchProject(auth).expect(403);
+    expect(response.body.code).toBe('WEB_TIME_BOOKING_DISABLED');
+    expect(
+      await ctx.prisma.timeEntry.findMany({
+        where: { employeeId: employee.id },
+      }),
+    ).toEqual([before]);
+    expect(await ctx.prisma.timeEntryAudit.count()).toBe(0);
+  });
+
   it('clock-out without an open entry returns 404', async () => {
     const e = await fixture();
     const token = await login(ctx.http, e.email);

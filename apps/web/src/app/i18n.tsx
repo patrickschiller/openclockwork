@@ -413,6 +413,14 @@ const de: Catalog = {
     'Kommen / Gehen mit optionalem GPS und optionaler Projektbuchung.',
   'booking.clockIn': 'Kommen',
   'booking.clockOut': 'Gehen',
+  'booking.currentProject': 'Aktuelles Projekt: {project}',
+  'booking.switchProject': 'Projekt wechseln',
+  'booking.switchProjectDescription':
+    'Wähle ein anderes Projekt oder einen anderen Auftrag. Deine Arbeitszeiterfassung läuft weiter.',
+  'booking.switchProjectConflict':
+    'Die Buchung oder das Buchungsziel hat sich geändert. Schließe das Fenster und prüfe die aktuelle Buchung.',
+  'booking.switchProjectFailed':
+    'Der Projektwechsel konnte nicht gebucht werden. Prüfe, ob das Projekt und der Auftrag noch verfügbar sind.',
   'booking.clockedIn': 'Eingestempelt',
   'booking.notClockedIn': 'Nicht eingestempelt',
   'booking.lastEntries': 'Letzte Buchungen',
@@ -1258,6 +1266,14 @@ const en: Catalog = {
     'Clock in / out with optional GPS and project booking.',
   'booking.clockIn': 'Clock in',
   'booking.clockOut': 'Clock out',
+  'booking.currentProject': 'Current project: {project}',
+  'booking.switchProject': 'Switch project',
+  'booking.switchProjectDescription':
+    'Choose a different project or service order. Your work timer keeps running.',
+  'booking.switchProjectConflict':
+    'The booking or its target has changed. Close this window and check the current booking.',
+  'booking.switchProjectFailed':
+    'The project switch could not be saved. Check that the project and order are still available.',
   'booking.clockedIn': 'Clocked in',
   'booking.notClockedIn': 'Not clocked in',
   'booking.lastEntries': 'Recent bookings',

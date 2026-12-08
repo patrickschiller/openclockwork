@@ -1418,10 +1418,23 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  clockOut: (employeeId: string) =>
+  clockOut: (id: string, revision?: number) =>
     request<TimeEntryDto>('/api/timeentries/clock-out', {
       method: 'POST',
-      body: JSON.stringify({ employeeId }),
+      body: JSON.stringify({ id, revision }),
+    }),
+  switchTimeEntryProject: (
+    id: string,
+    payload: Pick<
+      ClockInPayload,
+      'projectId' | 'serviceOrderId' | 'activity'
+    > & {
+      revision: number;
+    },
+  ) =>
+    request<SplitTimeEntryResult>(`/api/timeentries/${id}/switch-project`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
   reviewTerminalCapture: (id: string, payload: ReviewTerminalCapturePayload) =>
     request<TimeEntryDto>(`/api/timeentries/${id}/terminal-review`, {

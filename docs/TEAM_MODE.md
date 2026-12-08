@@ -172,6 +172,13 @@ booking level for projects that use them. Employees can review completed
 entries, adjust their allocation, split work, and use the supported
 retroactive-range assignment workflow.
 
+While clocked in, **Booking** shows the current project and service order.
+Select **Switch project**, choose an assigned active project or another active
+order for the current project, and optionally describe the new activity.
+Confirm the switch while online. Both segments meet at the switch time,
+sharing one attendance and break calculation. Team approval rules still apply
+to each segment.
+
 In **Employees**, an HR administrator can set **Allow direct web time booking**
 when creating a record or editing **Working time** in a profile. Select
 **Save working time** after changing an existing profile. The setting is enabled
