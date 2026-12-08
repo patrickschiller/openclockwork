@@ -221,6 +221,8 @@ Employee submits
 - Editing and resubmitting returned requests with their original history and
   attachments
 - HR confirmation and rejection
+- An HR admin assigned as an employee's supervisor can make both decisions in
+  sequence from the same account. Each stage has its own audit entry.
 - Bulk approval and rejection
 - Request cancellation
 - Complete workflow-event history

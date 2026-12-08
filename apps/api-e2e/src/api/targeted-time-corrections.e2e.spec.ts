@@ -1181,9 +1181,69 @@ describe('Targeted TimeAdjustment corrections (#43)', () => {
     });
   });
 
-  it('requires an active real assigned Manager and revalidates their assignment/role at decision time', async () => {
+  it('lets the assigned HR admin approve and confirm a targeted correction in separate decisions', async () => {
+    await ctx.prisma.employee.update({
+      where: { id: owner.id },
+      data: { managerId: hr.id },
+    });
     const row = await entry();
-    for (const managerId of [null, owner.id, hr.id]) {
+    const request = await correction(row, { from: EARLY });
+    await decide(request.id, 'hr-confirm', hr).expect(409);
+    const managed = await ctx.http
+      .post('/api/requests/bulk-approve')
+      .set('Authorization', `Bearer ${hr.token}`)
+      .send({ actorId: hr.id, ids: [request.id, request.id] })
+      .expect(201);
+    expect(managed.body).toEqual([
+      expect.objectContaining({
+        id: request.id,
+        ok: true,
+        workflowState: 'PendingHr',
+      }),
+      {
+        id: request.id,
+        ok: false,
+        error: 'Request already included in this batch',
+      },
+    ]);
+    expect(await currentEntry(row.id)).toEqual(row);
+    const final = await decide(request.id, 'hr-confirm', hr).expect(201);
+    expect(final.body).toMatchObject({
+      workflowState: 'Approved',
+      approverId: hr.id,
+    });
+    expect(await currentEntry(row.id)).toMatchObject({
+      id: row.id,
+      revision: 1,
+      clockIn: new Date(EARLY),
+      status: 'Approved',
+    });
+    expect(await events(request.id)).toMatchObject([
+      { kind: 'Submitted', actorId: owner.id },
+      { kind: 'ManagerApproved', actorId: hr.id },
+      { kind: 'HrConfirmed', actorId: hr.id },
+    ]);
+  });
+
+  it('does not let HR decide their own time adjustment at either stage', async () => {
+    await ctx.prisma.employee.update({
+      where: { id: hr.id },
+      data: { managerId: manager.id },
+    });
+    const response = await postRequest({ from: EARLY }, hr).expect(201);
+    const request = response.body as RequestDto;
+    await decide(request.id, 'manager-approve', hr).expect(403);
+    expect((await decide(request.id).expect(201)).body.workflowState).toBe(
+      'PendingHr',
+    );
+    await decide(request.id, 'hr-confirm', hr).expect(403);
+    await decide(request.id, 'hr-reject', hr).expect(403);
+    expect(await ctx.prisma.timeEntry.count()).toBe(0);
+  });
+
+  it('requires an active assigned supervisor and revalidates their assignment/role at decision time', async () => {
+    const row = await entry();
+    for (const managerId of [null, owner.id, other.id]) {
       await ctx.prisma.employee.update({
         where: { id: owner.id },
         data: { managerId },

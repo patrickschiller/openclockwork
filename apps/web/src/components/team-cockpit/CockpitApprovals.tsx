@@ -20,7 +20,7 @@ export function canReviewCorrection(
 ) {
   return (
     request.employeeId !== actorId &&
-    ((role === 'Manager' &&
+    (((role === 'Manager' || role === 'HRAdmin') &&
       request.workflowState === 'PendingManager' &&
       request.currentApproverId === actorId) ||
       (role === 'HRAdmin' && request.workflowState === 'PendingHr'))
@@ -99,11 +99,12 @@ function CorrectionRow({
   const [result, setResult] = useState(false);
   const lock = useRef(false);
   const allowed = !stale && canReviewCorrection(request, user.id, user.role);
+  const inHrStage = request.workflowState === 'PendingHr';
   const decision = useMutation({
     mutationFn: async (approve: boolean) => {
       if (!allowed || (!approve && !note.trim()))
         throw new Error(t('cockpit.notAllowed'));
-      if (user.role === 'HRAdmin')
+      if (inHrStage)
         return approve
           ? api.hrConfirm(
               request.id,
@@ -189,11 +190,7 @@ function CorrectionRow({
           />
           <div className="flex gap-2">
             <Button disabled={decision.isPending} onClick={() => submit(true)}>
-              {t(
-                user.role === 'HRAdmin'
-                  ? 'approvals.hrConfirm'
-                  : 'common.approve',
-              )}
+              {t(inHrStage ? 'approvals.hrConfirm' : 'common.approve')}
             </Button>
             <Button
               variant="destructive"

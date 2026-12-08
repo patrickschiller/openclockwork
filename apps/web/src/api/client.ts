@@ -1684,10 +1684,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ actorId, note }),
     }),
-  returnRequest: (id: string, actorId: string, note: string) =>
+  returnRequest: (
+    id: string,
+    actorId: string,
+    note: string,
+    expectedUpdatedAt?: string,
+  ) =>
     request<RequestDto>(`/api/requests/${id}/return`, {
       method: 'POST',
-      body: JSON.stringify({ actorId, note }),
+      body: JSON.stringify({ actorId, note, expectedUpdatedAt }),
     }),
   cancelRequest: (
     id: string,

@@ -150,7 +150,7 @@ function TimeEntryApprovalRow({
     entry.employeeId !== user.id &&
     !!entry.clockOut &&
     ((stage === 'Manager' &&
-      user.role === 'Manager' &&
+      (user.role === 'Manager' || user.role === 'HRAdmin') &&
       approval.managerId === user.id) ||
       (stage === 'HR' && user.role === 'HRAdmin'));
   const decision = useMutation({

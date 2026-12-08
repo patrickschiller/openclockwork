@@ -11,6 +11,7 @@ import {
   requiresSpecialApproval,
 } from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { isSupervisorRole } from '../employees/supervisor-role';
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
 import { calculateCaptureSummaries } from '../time-entries/capture-summary';
 import {
@@ -195,7 +196,7 @@ export class TimeAdjustmentsService {
       if (
         !employee.isActive ||
         !employee.manager?.isActive ||
-        employee.manager.role !== 'Manager' ||
+        !isSupervisorRole(employee.manager.role) ||
         employee.managerId === employeeId
       )
         throw new ConflictException(

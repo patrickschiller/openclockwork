@@ -139,7 +139,7 @@ describe('cockpit correction approvals', () => {
   it.each([
     ['Manager', 'PendingHr', 'manager', 'employee'],
     ['Manager', 'PendingManager', 'another-manager', 'employee'],
-    ['HRAdmin', 'PendingManager', 'manager', 'employee'],
+    ['HRAdmin', 'PendingManager', 'another-manager', 'employee'],
     ['Manager', 'PendingManager', 'manager', 'manager'],
   ])(
     'does not bypass stage/assignment/self guards (%s %s %s %s)',
@@ -159,6 +159,38 @@ describe('cockpit correction approvals', () => {
       ).toBeNull();
     },
   );
+  it('lets an assigned HR admin make both decisions using their stage-specific endpoints', async () => {
+    mocks.user.id = 'hr';
+    mocks.user.role = 'HRAdmin';
+    mocks.list.mockResolvedValue([request({ currentApproverId: 'hr' })]);
+    renderWithProviders(<CockpitApprovals />);
+    const approve = await screen.findByRole('button', { name: 'Genehmigen' });
+    const updatedAt = '2026-11-06T17:01:00Z';
+    mocks.list.mockResolvedValue([
+      request({ workflowState: 'PendingHr', updatedAt }),
+    ]);
+    fireEvent.click(approve);
+    await waitFor(() =>
+      expect(mocks.approve).toHaveBeenCalledWith(
+        'correction',
+        'hr',
+        undefined,
+        true,
+        '2026-11-06T17:00:00Z',
+      ),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'HR-bestätigen' }),
+    );
+    await waitFor(() =>
+      expect(mocks.confirm).toHaveBeenCalledWith(
+        'correction',
+        'hr',
+        undefined,
+        updatedAt,
+      ),
+    );
+  });
   it('HR confirms only PendingHr using normal authorised API', async () => {
     mocks.user.id = 'hr';
     mocks.user.role = 'HRAdmin';
