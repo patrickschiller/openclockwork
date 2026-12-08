@@ -14,6 +14,7 @@ import { CockpitApprovals } from '../components/team-cockpit/CockpitApprovals';
 import { CockpitHistory } from '../components/team-cockpit/CockpitHistory';
 import { CockpitProxyForms } from '../components/team-cockpit/CockpitProxyForms';
 import { CockpitEmployeeAccounts } from '../components/team-cockpit/CockpitEmployeeAccounts';
+import { CockpitRunningBooking } from '../components/team-cockpit/CockpitRunningBooking';
 
 const sections = [
   'status',
@@ -193,6 +194,9 @@ export function TeamCockpitPage() {
                   key={employee.id}
                   employee={employee}
                   stale={stale}
+                  canEditRunningBooking={
+                    visibleSection === 'status' && selected?.id === employee.id
+                  }
                   format={format}
                   onSelect={() => setSelectedId(employee.id)}
                 />
@@ -249,15 +253,18 @@ export function TeamCockpitPage() {
 function Attendance({
   employee,
   stale,
+  canEditRunningBooking,
   format,
   onSelect,
 }: {
   employee: CockpitAttendanceDto;
   stale: boolean;
+  canEditRunningBooking: boolean;
   format: (iso: string) => string;
   onSelect: () => void;
 }) {
   const { t, enumLabel } = useI18n();
+  const user = useCurrentUser();
   return (
     <li className="space-y-2 rounded-md border p-3">
       <Button
@@ -295,6 +302,14 @@ function Attendance({
             ? ` · ${employee.openEntry.serviceOrderTitle}`
             : ''}
         </p>
+      )}
+      {canEditRunningBooking && employee.openEntry && (
+        <CockpitRunningBooking
+          key={`${user.id}:${user.role}:${employee.openEntry.id}`}
+          employeeId={employee.id}
+          booking={employee.openEntry}
+          stale={stale}
+        />
       )}
       <details>
         <summary className="cursor-pointer">{t('cockpit.core')}</summary>

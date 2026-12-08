@@ -8,7 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../test-utils';
 import { TeamCockpitPage, cockpitRefreshDelay } from './TeamCockpitPage';
-import type { TeamCockpitDto } from '../api/client';
+import { ApiError, type TeamCockpitDto } from '../api/client';
 const mocks = vi.hoisted(() => ({
   user: { id: 'manager', role: 'Manager' },
   overview: vi.fn(),
@@ -21,8 +21,13 @@ const mocks = vi.hoisted(() => ({
   allowances: vi.fn(),
   updateEmployee: vi.fn(),
   upsertLeaveAllowance: vi.fn(),
+  liveBooking: vi.fn(),
+  bookingTargets: vi.fn(),
+  activityOptions: vi.fn(),
+  updateBooking: vi.fn(),
 }));
-vi.mock('../api/client', () => ({
+vi.mock('../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/client')>()),
   api: {
     teamCockpit: mocks.overview,
     teamCockpitApprovalRequests: mocks.requests,
@@ -34,6 +39,10 @@ vi.mock('../api/client', () => ({
     leaveAllowances: mocks.allowances,
     updateEmployee: mocks.updateEmployee,
     upsertLeaveAllowance: mocks.upsertLeaveAllowance,
+    timeEntries: mocks.liveBooking,
+    teamCockpitBookingTargets: mocks.bookingTargets,
+    timeEntryActivityOptions: mocks.activityOptions,
+    updateTimeEntry: mocks.updateBooking,
   },
 }));
 vi.mock('../app/auth', () => ({ useCurrentUser: () => mocks.user }));
@@ -106,6 +115,10 @@ beforeEach(() => {
   mocks.allowances.mockReset().mockResolvedValue([]);
   mocks.updateEmployee.mockReset().mockResolvedValue({});
   mocks.upsertLeaveAllowance.mockReset().mockResolvedValue({});
+  mocks.liveBooking.mockReset().mockResolvedValue([]);
+  mocks.bookingTargets.mockReset().mockResolvedValue([]);
+  mocks.activityOptions.mockReset().mockResolvedValue([]);
+  mocks.updateBooking.mockReset().mockResolvedValue({});
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -172,6 +185,84 @@ describe('Team cockpit overview', () => {
     expect(
       screen.queryByText('Keine Buchung während erforderlicher Kernzeit'),
     ).toBeNull();
+  });
+  it('uses the selected live booking revision and blocks edits after a concurrent close', async () => {
+    const data = fixture();
+    const clockIn = '2026-11-07T07:00:00.123Z';
+    data.employees[0].status = 'Booked';
+    data.employees[0].openEntry = {
+      id: 'current-booking',
+      clockIn,
+      requiresApproval: false,
+      projectName: null,
+      serviceOrderTitle: null,
+    };
+    mocks.overview.mockResolvedValue(data);
+    mocks.liveBooking.mockResolvedValue([
+      {
+        id: 'current-booking',
+        employeeId: 'employee',
+        clockIn,
+        clockOut: null,
+        status: 'Open',
+        revision: 5,
+      },
+    ]);
+    mocks.bookingTargets.mockResolvedValue([
+      {
+        id: 'site',
+        code: 'SITE',
+        name: 'Baustelle',
+        serviceOrders: [{ id: 'order', orderNo: '01', title: 'Montage' }],
+      },
+    ]);
+    mocks.updateBooking.mockRejectedValueOnce(
+      new ApiError(409, 'Time entry changed'),
+    );
+    renderWithProviders(<TeamCockpitPage />);
+    const person = await screen.findByRole('button', { name: 'Anna Example' });
+    expect(
+      screen.queryByRole('button', { name: 'Laufende Buchung zuordnen' }),
+    ).toBeNull();
+    fireEvent.click(person);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Laufende Buchung zuordnen' }),
+    );
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(await dialog.findByLabelText('Projekt'), {
+      target: { value: 'site' },
+    });
+    const save = dialog.getByRole('button', { name: 'Speichern' });
+    expect(save).toHaveProperty('disabled', true);
+    fireEvent.change(dialog.getByLabelText('Service-Auftrag'), {
+      target: { value: 'order' },
+    });
+    fireEvent.change(
+      dialog.getByLabelText(/Tätigkeit \(für die Kundenauswertung\)/),
+      { target: { value: '  Testmontage  ' } },
+    );
+    fireEvent.click(save);
+
+    expect(await dialog.findByRole('alert')).toHaveProperty(
+      'textContent',
+      expect.stringContaining('wurde geändert'),
+    );
+    expect(dialog.queryByRole('button', { name: 'Speichern' })).toBeNull();
+    expect(mocks.liveBooking).toHaveBeenCalledWith(
+      'employee',
+      clockIn,
+      clockIn,
+    );
+    expect(mocks.bookingTargets).toHaveBeenCalledWith('employee');
+    expect(mocks.updateBooking).toHaveBeenCalledExactlyOnceWith(
+      'current-booking',
+      {
+        revision: 5,
+        projectId: 'site',
+        serviceOrderId: 'order',
+        activity: 'Testmontage',
+      },
+    );
   });
   it('removes a revoked selection and never offers self as a proxy beneficiary', async () => {
     const data = fixture();

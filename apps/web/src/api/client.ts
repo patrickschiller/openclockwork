@@ -460,6 +460,7 @@ export interface SplitTimeEntryResult {
 }
 
 export interface UpdateTimeEntryPayload {
+  revision?: number;
   projectId?: string | null;
   serviceOrderId?: string | null;
   activity?: string | null;

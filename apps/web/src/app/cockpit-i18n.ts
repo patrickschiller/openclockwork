@@ -44,6 +44,11 @@ export const cockpitDe: Record<string, string> = {
   'cockpit.saveAllowance': 'Urlaubsanspruch speichern',
   'cockpit.accountSaved': 'Kontoeinstellungen gespeichert.',
   'cockpit.status': 'Heutiger Buchungsstatus',
+  'cockpit.editRunningBooking': 'Laufende Buchung zuordnen',
+  'cockpit.editRunningBookingDescription':
+    'Bearbeite Projekt, Auftrag oder Tätigkeit. Die Stempelzeit bleibt erhalten.',
+  'cockpit.runningBookingUnavailable':
+    'Die Buchung ist abgelaufen, wurde geändert oder ist nicht mehr verfügbar. Schließe das Fenster und prüfe den Buchungsstatus.',
   'cockpit.generated': 'Stand: {at} · Zeitzone: {zone}',
   'cockpit.bookingOnly':
     'Eine laufende Buchung ist kein Nachweis physischer Anwesenheit.',
@@ -137,6 +142,11 @@ export const cockpitEn: Record<string, string> = {
   'cockpit.saveAllowance': 'Save leave entitlement',
   'cockpit.accountSaved': 'Account settings saved.',
   'cockpit.status': 'Today’s booking status',
+  'cockpit.editRunningBooking': 'Edit running booking allocation',
+  'cockpit.editRunningBookingDescription':
+    'Edit the project, order, or activity. The original punch time stays the same.',
+  'cockpit.runningBookingUnavailable':
+    'The booking ended, changed, or is no longer available. Close this window and check the booking status.',
   'cockpit.generated': 'As of: {at} · Time zone: {zone}',
   'cockpit.bookingOnly': 'A running booking is not proof of physical presence.',
   'cockpit.stale':

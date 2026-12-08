@@ -1122,7 +1122,10 @@ export class TimeEntriesService {
       if (
         isSolo ||
         current.approvalMode === 'Solo' ||
-        dto.activityId !== undefined
+        dto.activityId !== undefined ||
+        (!current.clockOut &&
+          current.employeeId !== user.id &&
+          (replacesTarget || dto.activity !== undefined))
       )
         await this.writeAudit(tx, row, user.id, 'BookingUpdated', before, null);
       return row;
