@@ -553,6 +553,11 @@ describe('AdminWorkingTimesPage', () => {
     const table = within(
       await screen.findByRole('table', { name: 'Soll/Ist-Vergleich' }),
     );
+    expect(
+      table.queryByRole('columnheader', {
+        name: 'Berücksichtigte Abwesenheiten',
+      }),
+    ).toBeNull();
     expect(table.getByText('-0,5 h')).toBeTruthy();
     expect(table.getByText('+0,5 h')).toBeTruthy();
     expect(table.getByText('+10 h')).toBeTruthy();
@@ -581,6 +586,86 @@ describe('AdminWorkingTimesPage', () => {
       screen.getByText(/kein fortgeschriebenes Überstundenkonto/),
     ).toBeTruthy();
     expect(screen.getByText(/weder eine gesetzliche Grenze/)).toBeTruthy();
+  });
+
+  it('shows full and partial absence days even when the period target is unknown', async () => {
+    const { AdminWorkingTimesPage } = await import('./AdminWorkingTimesPage');
+    workingTimeReportMock.mockResolvedValue({
+      ...report,
+      comparisons: [
+        {
+          ...report.comparisons[0],
+          targetMinutes: null,
+          differenceMinutes: null,
+          targetStatus: 'Unknown',
+          unknownDates: ['2026-08-12'],
+          reason: 'CONTRACT_HISTORY_GAP',
+          indicator: 'Unknown',
+          coveredAbsenceDays: [
+            {
+              date: '2026-08-10',
+              coverage: 1,
+              targetMinutes: 0,
+              actualMinutes: 0,
+              targetReductionMinutes: 480,
+              sources: [{ source: 'Absence', classification: 'Sickness' }],
+            },
+            {
+              date: '2026-08-11',
+              coverage: 0.5,
+              targetMinutes: 225,
+              actualMinutes: 150,
+              targetReductionMinutes: 225,
+              sources: [
+                { source: 'Request', classification: 'Vacation' },
+                { source: 'Request', classification: 'SpecialLeave' },
+              ],
+            },
+          ],
+        },
+        {
+          ...report.comparisons[0],
+          employeeId: 'employee-without-absence',
+          employeeName: 'No Absence',
+          coveredAbsenceDays: [],
+        },
+      ],
+    });
+    renderWithProviders(<AdminWorkingTimesPage />);
+    const table = within(
+      await screen.findByRole('table', { name: 'Soll/Ist-Vergleich' }),
+    );
+    expect(
+      table.getByRole('columnheader', {
+        name: 'Berücksichtigte Abwesenheiten',
+      }),
+    ).toBeTruthy();
+    const row = within(table.getByRole('row', { name: /Dora Direct/ }));
+    expect(row.getByText(/Bestätigte Vertragshistorie fehlt/)).toBeTruthy();
+    expect(row.getAllByText('—')).toHaveLength(2);
+    fireEvent.click(row.getByText('2 Abwesenheitstage'));
+    const days = await row.findAllByRole('listitem');
+    expect(days).toHaveLength(2);
+    expect(within(days[0]).getByText('10.8.2026')).toBeTruthy();
+    expect(within(days[0]).getByText('Krankheit · ganztägig')).toBeTruthy();
+    expect(
+      within(days[0]).getByText(
+        'Tagessoll 0 h · Soll um 8 h reduziert · Ist 0 h',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(days[1]).getByText('Urlaub, Sonderurlaub · halbtägig'),
+    ).toBeTruthy();
+    expect(
+      within(days[1]).getByText(
+        'Tagessoll 3,75 h · Soll um 3,75 h reduziert · Ist 2,5 h',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(table.getByRole('row', { name: /No Absence/ })).getByText(
+        '— keine —',
+      ),
+    ).toBeTruthy();
   });
 
   it('uses server-scoped team endpoints for Managers and hides HR-only PDF controls', async () => {
@@ -692,6 +777,16 @@ describe('AdminWorkingTimesPage', () => {
           differenceMinutes: null,
           reason: 'CONTRACT_HISTORY_GAP',
           unknownDates: ['2026-08-12'],
+          coveredAbsenceDays: [
+            {
+              date: '2026-08-13',
+              coverage: 1,
+              targetMinutes: 0,
+              actualMinutes: 0,
+              targetReductionMinutes: 480,
+              sources: [{ source: 'Request', classification: 'Vacation' }],
+            },
+          ],
         },
       ],
     });
@@ -703,6 +798,14 @@ describe('AdminWorkingTimesPage', () => {
     expect(table.getByText('Unknown')).toBeTruthy();
     expect(
       table.getByText(/Confirmed contract history is missing/),
+    ).toBeTruthy();
+    expect(
+      table.getByRole('columnheader', { name: 'Covered absences' }),
+    ).toBeTruthy();
+    fireEvent.click(table.getByText('1 absence day'));
+    expect(await table.findByText('Vacation · full day')).toBeTruthy();
+    expect(
+      table.getByText('Daily target 0 h · Target reduced by 8 h · Actual 0 h'),
     ).toBeTruthy();
     expect(
       screen.getByText(/not a carried-forward overtime account/),

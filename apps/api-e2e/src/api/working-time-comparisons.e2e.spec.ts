@@ -132,6 +132,7 @@ describe('Scoped working-time period comparisons', () => {
         differenceMinutes: -target,
         targetStatus: 'Known',
         unknownDates: [],
+        coveredAbsenceDays: [],
         reason: null,
         indicator: 'Negative',
         openEntryCount: 0,
@@ -260,6 +261,14 @@ describe('Scoped working-time period comparisons', () => {
     const { direct, snapshot, entry, report } = await fixture();
     await snapshot(direct.id, { effectiveTo: new Date('2026-08-11') });
     await snapshot(direct.id, { effectiveFrom: new Date('2026-08-13') });
+    await ctx.prisma.absence.create({
+      data: {
+        employeeId: direct.id,
+        kind: 'Sickness',
+        from: new Date('2026-08-12'),
+        to: new Date('2026-08-13'),
+      },
+    });
     await entry(direct.id, '2026-08-12T06:00:00Z', '2026-08-12T08:00:00Z');
     const result = await report('2026-08-10', '2026-08-14', direct.id);
     expect(result.comparisons[0]).toMatchObject({
@@ -271,6 +280,16 @@ describe('Scoped working-time period comparisons', () => {
       reason: 'CONTRACT_HISTORY_GAP',
       indicator: 'Unknown',
     });
+    expect(result.comparisons[0].coveredAbsenceDays).toStrictEqual([
+      {
+        date: '2026-08-13',
+        coverage: 1,
+        targetMinutes: 0,
+        targetReductionMinutes: 480,
+        actualMinutes: 0,
+        sources: [{ source: 'Absence', classification: 'Sickness' }],
+      },
+    ]);
     expect(result.totals.netMinutes).toBe(120);
     expect(
       (await report('2026-08-10', '2026-08-11', direct.id)).comparisons[0]
@@ -318,7 +337,7 @@ describe('Scoped working-time period comparisons', () => {
     ).toEqual(confirmed);
   });
 
-  it('uses snapshot preset/custom holidays and only recorded sickness/training as non-request excusals', async () => {
+  it('shows sickness and training on contractual workdays, skipping non-working weekends and snapshot holidays', async () => {
     const { direct, snapshot, report } = await fixture();
     await snapshot(direct.id, {
       holidayCalendar: 'DE-BY',
@@ -335,21 +354,67 @@ describe('Scoped working-time period comparisons', () => {
         {
           employeeId: direct.id,
           kind: 'Sickness',
-          from: new Date('2026-01-09'),
-          to: new Date('2026-01-09'),
+          from: new Date('2026-01-02'),
+          to: new Date('2026-01-07'),
+          certified: true,
+          note: 'Synthetic absence note',
         },
         {
           employeeId: direct.id,
           kind: 'Flextime',
-          from: new Date('2026-01-05'),
-          to: new Date('2026-01-05'),
+          from: new Date('2026-01-09'),
+          to: new Date('2026-01-09'),
         },
       ],
     });
     // Jan 6 is a Bavarian preset holiday; Jan 7 is a custom snapshot holiday.
-    expect(
-      (await report('2026-01-05', '2026-01-09', direct.id)).comparisons[0],
-    ).toMatchObject({ targetMinutes: 480, actualMinutes: 0 });
+    const [comparison] = (await report('2026-01-02', '2026-01-09', direct.id))
+      .comparisons;
+    expect(comparison).toMatchObject({ targetMinutes: 480, actualMinutes: 0 });
+    expect(comparison.coveredAbsenceDays).toStrictEqual([
+      ...['2026-01-02', '2026-01-05'].map((date) => ({
+        date,
+        coverage: 1,
+        targetMinutes: 0,
+        targetReductionMinutes: 480,
+        actualMinutes: 0,
+        sources: [{ source: 'Absence', classification: 'Sickness' }],
+      })),
+      {
+        date: '2026-01-08',
+        coverage: 1,
+        targetMinutes: 0,
+        targetReductionMinutes: 480,
+        actualMinutes: 0,
+        sources: [{ source: 'Absence', classification: 'Training' }],
+      },
+    ]);
+  });
+
+  it('covers an absence on a contractual Saturday and skips the unscheduled Sunday', async () => {
+    const { direct, snapshot, report } = await fixture();
+    await snapshot(direct.id, { weeklyHours: 48, workingDays: 63 });
+    await ctx.prisma.absence.create({
+      data: {
+        employeeId: direct.id,
+        kind: 'Sickness',
+        from: new Date('2026-08-15'),
+        to: new Date('2026-08-16'),
+      },
+    });
+    const [comparison] = (await report('2026-08-15', '2026-08-16', direct.id))
+      .comparisons;
+    expect(comparison.targetMinutes).toBe(0);
+    expect(comparison.coveredAbsenceDays).toStrictEqual([
+      {
+        date: '2026-08-15',
+        coverage: 1,
+        targetMinutes: 0,
+        targetReductionMinutes: 480,
+        actualMinutes: 0,
+        sources: [{ source: 'Absence', classification: 'Sickness' }],
+      },
+    ]);
   });
 
   it('reduces targets only for approved leave, unions duplicate half-days and never double-credits work', async () => {
@@ -374,6 +439,10 @@ describe('Scoped working-time period comparisons', () => {
     await leave('2026-08-10', undefined, {
       halfDayStart: true,
       halfDayEnd: true,
+      reason: 'Synthetic leave reason',
+    });
+    await leave('2026-08-10', undefined, {
+      halfDayStart: true,
     });
     await leave('2026-08-10', undefined, {
       type: 'SpecialLeave',
@@ -420,6 +489,50 @@ describe('Scoped working-time period comparisons', () => {
       actualMinutes: 60,
       differenceMinutes: -2580,
     });
+    expect(result.comparisons[0].coveredAbsenceDays).toStrictEqual([
+      {
+        date: '2026-08-10',
+        coverage: 0.5,
+        targetMinutes: 240,
+        targetReductionMinutes: 240,
+        actualMinutes: 0,
+        sources: [
+          { source: 'Request', classification: 'SpecialLeave' },
+          { source: 'Request', classification: 'Vacation' },
+        ],
+      },
+      {
+        date: '2026-08-11',
+        coverage: 1,
+        targetMinutes: 0,
+        targetReductionMinutes: 480,
+        actualMinutes: 60,
+        sources: [
+          { source: 'Absence', classification: 'Training' },
+          { source: 'Request', classification: 'Vacation' },
+        ],
+      },
+      {
+        date: '2026-08-12',
+        coverage: 1,
+        targetMinutes: 0,
+        targetReductionMinutes: 480,
+        actualMinutes: 0,
+        sources: [{ source: 'Request', classification: 'SpecialLeave' }],
+      },
+      ...[
+        { date: '2026-08-17', coverage: 0.5, remainingTarget: 240 },
+        { date: '2026-08-18', coverage: 1, remainingTarget: 0 },
+        { date: '2026-08-19', coverage: 0.5, remainingTarget: 240 },
+      ].map(({ date, coverage, remainingTarget }) => ({
+        date,
+        coverage,
+        targetMinutes: remainingTarget,
+        targetReductionMinutes: 480 - remainingTarget,
+        actualMinutes: 0,
+        sources: [{ source: 'Request', classification: 'Vacation' }],
+      })),
+    ]);
     expect(result.totals.netMinutes).toBe(60);
     expect(
       (await report('2026-08-11', '2026-08-11', direct.id)).comparisons[0],
