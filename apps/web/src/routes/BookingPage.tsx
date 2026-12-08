@@ -512,7 +512,7 @@ export function BookingPage() {
               {open ? (
                 <>
                   {t('booking.since', { date: formatDateTime(open.clockIn) })}
-                  <span className="mt-1 block font-medium text-foreground">
+                  <span className="mt-1 block font-medium text-foreground [overflow-wrap:anywhere]">
                     {t('booking.currentProject', {
                       project:
                         currentBookingTarget(open) || t('booking.noProject'),
@@ -728,7 +728,7 @@ export function BookingPage() {
                   key={e.id}
                   className="flex flex-wrap items-center justify-between gap-3 py-3"
                 >
-                  <div>
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
                     <p className="font-medium">
                       {formatDateTime(e.clockIn)}
                       {e.clockOut
@@ -753,10 +753,11 @@ export function BookingPage() {
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                     {entryBadge(e) && (
                       <Badge
                         variant="outline"
+                        className="max-w-full [overflow-wrap:anywhere]"
                         title={
                           e.serviceOrderTitle ?? e.projectName ?? undefined
                         }
