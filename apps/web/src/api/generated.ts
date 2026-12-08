@@ -2873,6 +2873,25 @@ export interface components {
       firstName: string;
       lastName: string;
     };
+    WorkingTimeAbsenceSourceDto: {
+      /** @enum {string} */
+      source: 'Absence' | 'Request';
+      /** @enum {string} */
+      classification: 'Sickness' | 'Training' | 'Vacation' | 'SpecialLeave';
+    };
+    WorkingTimeCoveredAbsenceDayDto: {
+      /** Format: date */
+      date: string;
+      /** @enum {number} */
+      coverage: 0.5 | 1;
+      /** @description Daily target after excusals. */
+      targetMinutes: number;
+      /** @description Minutes excused from the daily target. */
+      targetReductionMinutes: number;
+      /** @description Net minutes from closed bookings on this day. */
+      actualMinutes: number;
+      sources: components['schemas']['WorkingTimeAbsenceSourceDto'][];
+    };
     WorkingTimeComparisonDto: {
       /** Format: uuid */
       employeeId: string;
@@ -2884,6 +2903,8 @@ export interface components {
       targetStatus: 'Known' | 'Unknown';
       /** @description Calendar dates lacking a confirmed contract snapshot, including non-working dates. */
       unknownDates: string[];
+      /** @description Excused dates with a confirmed contractual workday, in calendar order. */
+      coveredAbsenceDays: components['schemas']['WorkingTimeCoveredAbsenceDayDto'][];
       /** @enum {string|null} */
       reason: 'CONTRACT_HISTORY_GAP' | null;
       /**

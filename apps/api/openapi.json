@@ -8115,6 +8115,62 @@
         },
         "required": ["id", "firstName", "lastName"]
       },
+      "WorkingTimeAbsenceSourceDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": ["Absence", "Request"]
+          },
+          "classification": {
+            "type": "string",
+            "enum": ["Sickness", "Training", "Vacation", "SpecialLeave"]
+          }
+        },
+        "required": ["source", "classification"]
+      },
+      "WorkingTimeCoveredAbsenceDayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "coverage": {
+            "type": "number",
+            "enum": [0.5, 1]
+          },
+          "targetMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Daily target after excusals."
+          },
+          "targetReductionMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Minutes excused from the daily target."
+          },
+          "actualMinutes": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Net minutes from closed bookings on this day."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkingTimeAbsenceSourceDto"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "coverage",
+          "targetMinutes",
+          "targetReductionMinutes",
+          "actualMinutes",
+          "sources"
+        ]
+      },
       "WorkingTimeComparisonDto": {
         "type": "object",
         "properties": {
@@ -8149,6 +8205,13 @@
               "type": "string"
             }
           },
+          "coveredAbsenceDays": {
+            "description": "Excused dates with a confirmed contractual workday, in calendar order.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkingTimeCoveredAbsenceDayDto"
+            }
+          },
           "reason": {
             "type": "string",
             "enum": ["CONTRACT_HISTORY_GAP"],
@@ -8173,6 +8236,7 @@
           "differenceMinutes",
           "targetStatus",
           "unknownDates",
+          "coveredAbsenceDays",
           "reason",
           "indicator",
           "openEntryCount"
