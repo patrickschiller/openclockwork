@@ -21,6 +21,17 @@ vi.mock('../app/use-online', () => ({ useOnline: () => true }));
 vi.mock('../api/client', () => ({
   api: {
     teamCockpit: mocks.overview,
+    account: async (id: string) => ({
+      employeeId: id,
+      overtimeMinutes: 0,
+      asOf: '2026-11-07T08:00:00Z',
+    }),
+    vacationBalance: async (id: string) => ({
+      employeeId: id,
+      remainingDays: 20,
+      approvedDays: 5,
+      pendingDays: 2,
+    }),
     teamCockpitApprovalRequests: async () => [],
     timeEntryApprovals: async () => [],
     teamCockpitBookingTargets: mocks.targets,
@@ -36,113 +47,110 @@ beforeEach(() => {
     lastName: 'Example',
     isActive: true,
   };
-  mocks.overview
-    .mockReset()
-    .mockResolvedValue({
-      generatedAt: '2026-11-07T08:00:00Z',
-      nextRefreshAt: '2026-11-07T09:00:00Z',
-      today: '2026-11-07',
-      timeZone: 'Pacific/Auckland',
-      scope: 'Team',
-      employees: [
-        {
-          ...employee,
-          status: 'UnknownContract',
-          obligation: 'Unknown',
-          contractKnown: false,
-          scheduleName: null,
-          coreWindows: [],
-          openEntry: null,
-          absences: [],
-        },
-      ],
-    });
-  mocks.targets
-    .mockReset()
-    .mockResolvedValue([
+  mocks.overview.mockReset().mockResolvedValue({
+    generatedAt: '2026-11-07T08:00:00Z',
+    nextRefreshAt: '2026-11-07T09:00:00Z',
+    today: '2026-11-07',
+    timeZone: 'Pacific/Auckland',
+    scope: 'Team',
+    employees: [
       {
-        id: 'assigned-project',
-        code: 'TEAM',
-        name: 'Team project',
-        serviceOrders: [],
+        ...employee,
+        status: 'UnknownContract',
+        obligation: 'Unknown',
+        contractKnown: false,
+        scheduleName: null,
+        coreWindows: [],
+        openEntry: null,
+        absences: [],
       },
-    ]);
-  mocks.history
-    .mockReset()
-    .mockImplementation(async (_id, period) => ({
-      employee,
-      from: period.from,
-      to: period.to,
-      generatedAt: '2026-11-07T08:00:00Z',
-      timeZone: 'Pacific/Auckland',
-      nextCursor: null,
-      items: [
-        {
-          id: 'absence',
-          employeeId: employee.id,
-          kind: 'Absence',
-          from: '2026-11-07',
-          to: '2026-11-07',
-          allDay: true,
-          classification: 'Sickness',
-          status: 'Recorded',
-          workflowState: null,
-          halfDayStart: false,
-          halfDayEnd: false,
-          requiresApproval: false,
-          projectName: null,
-          serviceOrderTitle: null,
-          grossMinutes: null,
-          breakMinutes: null,
-          netMinutes: null,
-          reason: null,
-          request: null,
-          proxyActions: [
-            {
-              id: 'proxy-event',
-              action: 'ProxyAbsence',
-              actorId: 'manager',
-              actorName: 'Marc Example',
-              at: '2026-11-07T07:00:00Z',
-              reason: 'Reported by phone',
-            },
-          ],
-        },
-      ],
-    }));
+    ],
+  });
+  mocks.targets.mockReset().mockResolvedValue([
+    {
+      id: 'assigned-project',
+      code: 'TEAM',
+      name: 'Team project',
+      serviceOrders: [],
+    },
+  ]);
+  mocks.history.mockReset().mockImplementation(async (_id, period) => ({
+    employee,
+    from: period.from,
+    to: period.to,
+    generatedAt: '2026-11-07T08:00:00Z',
+    timeZone: 'Pacific/Auckland',
+    nextCursor: null,
+    items: [
+      {
+        id: 'absence',
+        employeeId: employee.id,
+        kind: 'Absence',
+        from: '2026-11-07',
+        to: '2026-11-07',
+        allDay: true,
+        classification: 'Sickness',
+        status: 'Recorded',
+        workflowState: null,
+        halfDayStart: false,
+        halfDayEnd: false,
+        requiresApproval: false,
+        projectName: null,
+        serviceOrderTitle: null,
+        grossMinutes: null,
+        breakMinutes: null,
+        netMinutes: null,
+        reason: null,
+        request: null,
+        proxyActions: [
+          {
+            id: 'proxy-event',
+            action: 'ProxyAbsence',
+            actorId: 'manager',
+            actorName: 'Marc Example',
+            at: '2026-11-07T07:00:00Z',
+            reason: 'Reported by phone',
+          },
+        ],
+      },
+    ],
+  }));
   mocks.clockIn.mockReset().mockResolvedValue({ id: 'new-entry' });
-  mocks.report
-    .mockReset()
-    .mockImplementation(async (from, to) => ({
-      from,
-      to,
-      timeZone: 'Pacific/Auckland',
-      comparisons: [
-        {
-          employeeId: 'employee',
-          employeeName: 'Anna Example',
-          targetStatus: 'Unknown',
-          targetMinutes: null,
-          actualMinutes: 120,
-          differenceMinutes: null,
-          indicator: 'Unknown',
-          unknownDates: ['2026-11-07'],
-          openEntryCount: 0,
-        },
-      ],
-      rows: [],
-      totals: {},
-    }));
+  mocks.report.mockReset().mockImplementation(async (from, to) => ({
+    from,
+    to,
+    timeZone: 'Pacific/Auckland',
+    comparisons: [
+      {
+        employeeId: 'employee',
+        employeeName: 'Anna Example',
+        targetStatus: 'Unknown',
+        targetMinutes: null,
+        actualMinutes: 120,
+        differenceMinutes: null,
+        indicator: 'Unknown',
+        unknownDates: ['2026-11-07'],
+        openEntryCount: 0,
+      },
+    ],
+    rows: [],
+    totals: {},
+  }));
 });
 it('composes real overview, both approval lanes, selected-employee proxy targets and complete absence calendar/history', async () => {
   const view = renderWithProviders(<TeamCockpitPage />);
   expect(
     await screen.findByText('Vertragsdaten fehlen – nicht bestimmbar'),
   ).toBeTruthy();
-  expect(screen.getByText('Korrekturanträge für Zeitbuchungen')).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: 'Korrekturanträge für Zeitbuchungen' }),
+  ).toBeTruthy();
   fireEvent.change(
     screen.getByLabelText('Person für Details und Vertretungsaktionen'),
     { target: { value: 'employee' } },
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Verlauf und Vertretungsaktionen' }),
   );
   expect(
     await screen.findByRole('option', { name: 'TEAM · Team project' }),

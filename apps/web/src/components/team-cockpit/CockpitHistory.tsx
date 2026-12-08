@@ -1,3 +1,7 @@
+import {
+  canCancelVacation,
+  VacationCancellationDialog,
+} from '../VacationCancellationDialog';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
@@ -439,14 +443,25 @@ function HistoryRecord({
   item,
   history,
   instanceId,
+  today,
 }: {
   item: CockpitHistoryItemDto;
   history: CockpitHistoryDto;
   instanceId: string;
+  today: string;
 }) {
   const { t, languageTag, classificationLabel, kindLabel, actionLabel } =
     useHistoryLabels();
+  const { role, id } = useCurrentUser();
   const [details, setDetails] = useState(false);
+  const [vacationDialog, setVacationDialog] = useState(false);
+  const [vacationCancelled, setVacationCancelled] = useState(false);
+  const vacation = item.request;
+  const canCancel =
+    role === 'HRAdmin' &&
+    vacation &&
+    vacation.employeeId !== id &&
+    canCancelVacation(vacation, today);
   const at = (value: string, allDay = false) => (
     <time dateTime={value} title={value}>
       {new Date(value).toLocaleString(
@@ -546,6 +561,28 @@ function HistoryRecord({
             ))}
           </ol>
         </section>
+      )}
+      {canCancel && (
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => setVacationDialog(true)}
+        >
+          {t('requests.vacationCancelAction')}
+        </button>
+      )}
+      {canCancel && vacationDialog && (
+        <VacationCancellationDialog
+          request={vacation}
+          onClose={() => setVacationDialog(false)}
+          onCancelled={() => {
+            setVacationDialog(false);
+            setVacationCancelled(true);
+          }}
+        />
+      )}
+      {vacationCancelled && (
+        <p role="status">{t('requests.vacationCancelled')}</p>
       )}
       {item.kind !== 'Absence' && (
         <>
@@ -909,6 +946,7 @@ function EmployeeHistory({
                     key={historyItemKey(item)}
                     item={item}
                     history={snapshot}
+                    today={today}
                     instanceId={instanceId}
                   />
                 ))}

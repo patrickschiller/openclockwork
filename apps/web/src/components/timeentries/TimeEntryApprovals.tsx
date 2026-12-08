@@ -38,10 +38,12 @@ export function TimeEntryApprovals({
   scope,
   pendingOnly = false,
   timeZone,
+  employeeId,
 }: {
   scope: 'own' | 'review';
   pendingOnly?: boolean;
   timeZone?: string;
+  employeeId?: string;
 }) {
   const user = useCurrentUser();
   const { t } = useI18n();
@@ -55,10 +57,11 @@ export function TimeEntryApprovals({
   });
   const approvals = query.data?.filter(
     (item) =>
-      !pendingOnly ||
-      ['Open', 'BlockedManager', 'PendingManager', 'PendingHr'].includes(
-        item.state,
-      ),
+      (!employeeId || item.entry.employeeId === employeeId) &&
+      (!pendingOnly ||
+        ['Open', 'BlockedManager', 'PendingManager', 'PendingHr'].includes(
+          item.state,
+        )),
   );
   if (!allowed) return null;
 

@@ -436,12 +436,12 @@ interface RequestRowProps {
   actorId: string;
   onAudit: (id: string) => void;
   qc: ReturnType<typeof useQueryClient>;
-  selectable: boolean;
-  isSelected: boolean;
-  onToggle: () => void;
+  selectable?: boolean;
+  isSelected?: boolean;
+  onToggle?: () => void;
 }
 
-function RequestRow({
+export function RequestRow({
   request,
   role,
   actorId,

@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { TimeEntryApprovals } from '../timeentries/TimeEntryApprovals';
 import { TimeAdjustmentDiff } from '../../routes/RequestsPage';
-import { AuditTrail } from '../../routes/AdminRequestsPage';
+import { AuditTrail, RequestRow } from '../../routes/AdminRequestsPage';
 import { refreshTeamCockpit } from './cache';
 
 export function canReviewCorrection(
@@ -27,48 +27,74 @@ export function canReviewCorrection(
   );
 }
 
-export function CockpitApprovals({ timeZone }: { timeZone?: string }) {
+export function CockpitApprovals({
+  timeZone,
+  employeeId,
+  section,
+}: {
+  timeZone?: string;
+  employeeId?: string;
+  section?: 'bookingApprovals' | 'corrections' | 'absenceRequests';
+}) {
   const user = useCurrentUser();
   const { t } = useI18n();
   const [auditId, setAuditId] = useState<string | null>(null);
+  const showCorrections = !section || section === 'corrections';
+  const showBookings = !section || section === 'bookingApprovals';
   const requests = useQuery({
     queryKey: ['team-cockpit', user.id, user.role, 'approval-requests'],
     queryFn: () => api.teamCockpitApprovalRequests(),
+    enabled: showCorrections,
     refetchInterval: 30_000,
   });
+  const corrections = requests.data?.filter(
+    (request) => !employeeId || request.employeeId === employeeId,
+  );
   return (
     <section className="space-y-4" aria-label={t('cockpit.approvals')}>
       <h2 className="text-xl font-semibold">{t('cockpit.approvals')}</h2>
-      <TimeEntryApprovals scope="review" pendingOnly timeZone={timeZone} />
-      <div className="rounded-lg border p-4 space-y-3">
-        <h3 className="font-semibold">{t('cockpit.corrections')}</h3>
-        {requests.isPending && <p role="status">{t('common.loading')}</p>}
-        {requests.isError && (
-          <p role="alert">
-            {t('cockpit.loadFailed')}{' '}
-            {requests.error instanceof Error ? requests.error.message : ''}
-          </p>
-        )}
-        <Button
-          variant="outline"
-          disabled={requests.isFetching}
-          onClick={() => void requests.refetch()}
-        >
-          {t('frameApproval.refresh')}
-        </Button>
-        {requests.data?.length === 0 && <p>{t('cockpit.noApprovals')}</p>}
-        <ul className="divide-y">
-          {requests.data?.map((request) => (
-            <CorrectionRow
-              key={request.id}
-              request={request}
-              onAudit={() => setAuditId(request.id)}
-              stale={requests.isError}
-              timeZone={timeZone}
-            />
-          ))}
-        </ul>
-      </div>
+      {showBookings && (
+        <TimeEntryApprovals
+          scope="review"
+          pendingOnly
+          timeZone={timeZone}
+          employeeId={employeeId}
+        />
+      )}
+      {showCorrections && (
+        <div className="rounded-lg border p-4 space-y-3">
+          <h3 className="font-semibold">{t('cockpit.corrections')}</h3>
+          {requests.isPending && <p role="status">{t('common.loading')}</p>}
+          {requests.isError && (
+            <p role="alert">
+              {t('cockpit.loadFailed')}{' '}
+              {requests.error instanceof Error ? requests.error.message : ''}
+            </p>
+          )}
+          <Button
+            variant="outline"
+            disabled={requests.isFetching}
+            onClick={() => void requests.refetch()}
+          >
+            {t('frameApproval.refresh')}
+          </Button>
+          {corrections?.length === 0 && <p>{t('cockpit.noApprovals')}</p>}
+          <ul className="divide-y">
+            {corrections?.map((request) => (
+              <CorrectionRow
+                key={request.id}
+                request={request}
+                onAudit={() => setAuditId(request.id)}
+                stale={requests.isError}
+                timeZone={timeZone}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+      {section === 'absenceRequests' && employeeId && (
+        <EmployeeRequests employeeId={employeeId} onAudit={setAuditId} />
+      )}
       <Sheet
         open={!!auditId}
         onOpenChange={(open) => !open && setAuditId(null)}
@@ -78,6 +104,74 @@ export function CockpitApprovals({ timeZone }: { timeZone?: string }) {
         </SheetContent>
       </Sheet>
     </section>
+  );
+}
+
+const pendingRequestStates = new Set([
+  'Submitted',
+  'PendingSubstitute',
+  'PendingManager',
+  'PendingHr',
+]);
+
+function EmployeeRequests({
+  employeeId,
+  onAudit,
+}: {
+  employeeId: string;
+  onAudit: (id: string) => void;
+}) {
+  const user = useCurrentUser();
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const requests = useQuery({
+    queryKey: [
+      'team-cockpit',
+      user.id,
+      user.role,
+      'other-requests',
+      employeeId,
+    ],
+    queryFn: () => api.listRequests({ employeeId, status: 'Submitted' }),
+    refetchInterval: 30_000,
+  });
+  const pending = requests.data?.filter(
+    (request) =>
+      request.employeeId === employeeId &&
+      request.type !== 'TimeAdjustment' &&
+      pendingRequestStates.has(request.workflowState),
+  );
+  return (
+    <div className="space-y-3 rounded-lg border p-4">
+      <h3 className="font-semibold">{t('cockpit.absenceRequests')}</h3>
+      {requests.isPending && <p role="status">{t('common.loading')}</p>}
+      {requests.isError && <p role="alert">{t('cockpit.loadFailed')}</p>}
+      {requests.isSuccess &&
+        (pending?.length ? (
+          <ul className="divide-y">
+            {pending.map((request) => {
+              const canReview =
+                request.employeeId !== user.id &&
+                ((request.workflowState === 'PendingManager' &&
+                  request.currentApproverId === user.id) ||
+                  (request.workflowState === 'PendingHr' &&
+                    user.role === 'HRAdmin'));
+              return (
+                <RequestRow
+                  key={request.id}
+                  request={request}
+                  role={canReview ? user.role : 'Employee'}
+                  actorId={user.id}
+                  onAudit={onAudit}
+                  qc={qc}
+                />
+              );
+            })}
+          </ul>
+        ) : (
+          <p>{t('cockpit.noAbsenceRequests')}</p>
+        ))}
+    </div>
   );
 }
 

@@ -9,17 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useI18n } from '../app/i18n';
 import { selectUpcomingVacations } from '../util/upcoming-vacations';
 
-function fmtMinutes(min: number): string {
-  const totalSeconds = Math.round(Math.abs(min) * 60);
-  const sign = min < 0 && totalSeconds > 0 ? '−' : '';
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const duration = `${sign}${hours}h ${String(minutes).padStart(2, '0')}min`;
-  return seconds
-    ? `${duration} ${String(seconds).padStart(2, '0')}s`
-    : duration;
-}
+import { formatAccountMinutes } from '../util/format';
 
 export function DashboardPage() {
   const user = useCurrentUser();
@@ -94,7 +84,7 @@ export function DashboardPage() {
           label={t('dashboard.overtime')}
           value={
             accountQuery.data
-              ? fmtMinutes(accountQuery.data.overtimeMinutes)
+              ? formatAccountMinutes(accountQuery.data.overtimeMinutes)
               : '—'
           }
           hint={
