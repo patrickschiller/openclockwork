@@ -19,6 +19,7 @@ import {
   type WorkingTimeReportRowDto,
   type WorkingTimeReportLocationDto,
   type WorkingTimeComparisonDto,
+  type WorkingTimeCoveredAbsenceDayDto,
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
 import { useI18n } from '../app/i18n';
@@ -230,8 +231,63 @@ function presetRange(period: Exclude<ReportPeriod, 'custom'>) {
   return { from: dateInputValue(monday), to: dateInputValue(sunday) };
 }
 
+function CoveredAbsenceDays({
+  days,
+  hours,
+}: {
+  days: WorkingTimeCoveredAbsenceDayDto[];
+  hours: (minutes: number) => string;
+}) {
+  const { t, enumLabel, formatDate } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details
+      className="min-w-52"
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary className="w-fit cursor-pointer font-medium">
+        {days.length === 1
+          ? t('comparison.absences.one')
+          : t('comparison.absences.many', { count: days.length })}
+      </summary>
+      {expanded && (
+        <ul className="ml-4 mt-2 list-disc space-y-2">
+          {days.map((day) => (
+            <li key={day.date}>
+              <time className="font-medium" dateTime={day.date}>
+                {formatDate(day.date)}
+              </time>
+              <div>
+                {day.sources
+                  .map(({ classification }) => enumLabel(classification))
+                  .join(', ')}{' '}
+                ·{' '}
+                {t(
+                  day.coverage === 1
+                    ? 'comparison.absences.fullDay'
+                    : 'comparison.absences.halfDay',
+                )}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {t('comparison.absences.dailyTime', {
+                  target: hours(day.targetMinutes),
+                  reduction: hours(day.targetReductionMinutes),
+                  actual: hours(day.actualMinutes),
+                })}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
 export function ComparisonTable({ report }: { report: WorkingTimeReportDto }) {
   const { t, languageTag, formatDate } = useI18n();
+  const hasAbsenceDays = report.comparisons.some(
+    ({ coveredAbsenceDays }) => coveredAbsenceDays?.length,
+  );
   const hours = (minutes: number, signed = false) =>
     t('comparison.hours', {
       hours: new Intl.NumberFormat(languageTag, {
@@ -268,7 +324,7 @@ export function ComparisonTable({ report }: { report: WorkingTimeReportDto }) {
         {report.comparisons.length ? (
           <div className="overflow-x-auto">
             <table
-              className="w-full min-w-[780px] text-sm"
+              className={`w-full text-sm ${hasAbsenceDays ? 'min-w-[920px]' : 'min-w-[780px]'}`}
               aria-label={t('comparison.title')}
             >
               <thead>
@@ -279,6 +335,11 @@ export function ComparisonTable({ report }: { report: WorkingTimeReportDto }) {
                   <th className="p-2 text-right">
                     {t('comparison.difference')}
                   </th>
+                  {hasAbsenceDays && (
+                    <th scope="col" className="p-2">
+                      {t('comparison.absences')}
+                    </th>
+                  )}
                   <th className="p-2">{t('comparison.indicator')}</th>
                   <th className="p-2 text-right">
                     {t('comparison.openEntries')}
@@ -287,6 +348,7 @@ export function ComparisonTable({ report }: { report: WorkingTimeReportDto }) {
               </thead>
               <tbody>
                 {report.comparisons.map((comparison) => {
+                  const days = comparison.coveredAbsenceDays ?? [];
                   const unknown = comparison.targetStatus === 'Unknown';
                   const indicator = unknown ? 'Unknown' : comparison.indicator;
                   return (
@@ -310,6 +372,15 @@ export function ComparisonTable({ report }: { report: WorkingTimeReportDto }) {
                           ? hours(comparison.differenceMinutes, true)
                           : '—'}
                       </td>
+                      {hasAbsenceDays && (
+                        <td className="p-2">
+                          {days.length ? (
+                            <CoveredAbsenceDays days={days} hours={hours} />
+                          ) : (
+                            t('common.none')
+                          )}
+                        </td>
+                      )}
                       <td className="max-w-sm p-2">
                         <span
                           className={`inline-block rounded px-2 py-1 font-medium ${colors[indicator]}`}

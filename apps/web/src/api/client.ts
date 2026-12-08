@@ -608,6 +608,9 @@ export interface WorkingTimeReportTotalsDto {
   netMinutes: number;
 }
 
+export type WorkingTimeCoveredAbsenceDayDto =
+  components['schemas']['WorkingTimeCoveredAbsenceDayDto'];
+
 export interface WorkingTimeComparisonDto {
   employeeId: string;
   employeeName: string;
@@ -619,6 +622,7 @@ export interface WorkingTimeComparisonDto {
   reason: 'CONTRACT_HISTORY_GAP' | null;
   indicator: 'Unknown' | 'Negative' | 'Balanced' | 'Positive' | 'Excess';
   openEntryCount: number;
+  coveredAbsenceDays?: WorkingTimeCoveredAbsenceDayDto[];
 }
 
 export interface WorkingTimeReportDto {

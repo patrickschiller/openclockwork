@@ -2,7 +2,11 @@ import {
   calculateDailyTargetMinutes,
   holidayProviderForCalendar,
 } from 'shared';
-import type { WorkingTimeComparisonDto } from './reports.dto';
+import type {
+  WorkingTimeAbsenceSourceDto,
+  WorkingTimeComparisonDto,
+  WorkingTimeCoveredAbsenceDayDto,
+} from './reports.dto';
 
 export const EXCESS_THRESHOLD_MINUTES = 600;
 const DAY_MS = 86_400_000;
@@ -19,7 +23,7 @@ interface ContractSnapshot {
   holidayDates: string[];
 }
 
-interface ExcusedRange {
+interface ExcusedRange extends WorkingTimeAbsenceSourceDto {
   from: Date;
   to: Date;
   halfDayStart?: boolean;
@@ -31,7 +35,7 @@ function dateKey(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
-function coverage(range: ExcusedRange, key: string): number {
+function coverage(range: ExcusedRange, key: string): 0 | 0.5 | 1 {
   const from = dateKey(range.from);
   const to = dateKey(range.to);
   if (key < from || key > to) return 0;
@@ -52,9 +56,11 @@ export function compareWorkingTime(input: {
   /** Approved Vacation/SpecialLeave and recorded Sickness/Training only. */
   excused: readonly ExcusedRange[];
   actualMinutes: number;
+  actualMinutesByDate: ReadonlyMap<string, number>;
   openEntryCount: number;
 }): WorkingTimeComparisonDto {
   const unknownDates: string[] = [];
+  const coveredAbsenceDays: WorkingTimeCoveredAbsenceDayDto[] = [];
   let knownTarget = 0;
   const holidays = new Map<
     ContractSnapshot,
@@ -94,16 +100,36 @@ export function compareWorkingTime(input: {
     if (calendar.isHoliday(day)) continue;
     // The same day cannot be excused twice. Overlapping half-day records use the
     // PersonalSummary max/union rule, not additive synthetic half-day credits.
-    const excused = Math.min(
-      1,
-      Math.max(0, ...input.excused.map((range) => coverage(range, key))),
+    let dayCoverage: 0 | 0.5 | 1 = 0;
+    const sources = new Map<
+      WorkingTimeAbsenceSourceDto['classification'],
+      WorkingTimeAbsenceSourceDto
+    >();
+    for (const range of input.excused) {
+      const rangeCoverage = coverage(range, key);
+      if (!rangeCoverage) continue;
+      if (rangeCoverage > dayCoverage) dayCoverage = rangeCoverage;
+      const { source, classification } = range;
+      sources.set(classification, { source, classification });
+    }
+    const dailyTarget = calculateDailyTargetMinutes(
+      Number(snapshot.weeklyHours),
+      snapshot.workingDays,
     );
-    knownTarget +=
-      calculateDailyTargetMinutes(
-        Number(snapshot.weeklyHours),
-        snapshot.workingDays,
-      ) *
-      (1 - excused);
+    const remainingTarget = dailyTarget * (1 - dayCoverage);
+    knownTarget += remainingTarget;
+    if (dayCoverage) {
+      coveredAbsenceDays.push({
+        date: key,
+        coverage: dayCoverage,
+        targetMinutes: remainingTarget,
+        targetReductionMinutes: dailyTarget - remainingTarget,
+        actualMinutes: input.actualMinutesByDate.get(key) ?? 0,
+        sources: [...sources.values()].sort((left, right) =>
+          left.classification.localeCompare(right.classification),
+        ),
+      });
+    }
   }
   const targetMinutes = unknownDates.length ? null : knownTarget;
   const differenceMinutes =
@@ -116,6 +142,7 @@ export function compareWorkingTime(input: {
     differenceMinutes,
     targetStatus: targetMinutes === null ? 'Unknown' : 'Known',
     unknownDates,
+    coveredAbsenceDays,
     reason: targetMinutes === null ? 'CONTRACT_HISTORY_GAP' : null,
     indicator:
       differenceMinutes === null

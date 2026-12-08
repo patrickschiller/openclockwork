@@ -152,6 +152,40 @@ export class WorkingTimeReportTotalsDto {
   netMinutes!: number;
 }
 
+export class WorkingTimeAbsenceSourceDto {
+  @ApiProperty({ enum: ['Absence', 'Request'] })
+  source!: 'Absence' | 'Request';
+
+  @ApiProperty({ enum: ['Sickness', 'Training', 'Vacation', 'SpecialLeave'] })
+  classification!: 'Sickness' | 'Training' | 'Vacation' | 'SpecialLeave';
+}
+
+export class WorkingTimeCoveredAbsenceDayDto {
+  @ApiProperty({ format: 'date' })
+  date!: string;
+
+  @ApiProperty({ type: Number, enum: [0.5, 1] })
+  coverage!: 0.5 | 1;
+
+  @ApiProperty({ minimum: 0, description: 'Daily target after excusals.' })
+  targetMinutes!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    description: 'Minutes excused from the daily target.',
+  })
+  targetReductionMinutes!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    description: 'Net minutes from closed bookings on this day.',
+  })
+  actualMinutes!: number;
+
+  @ApiProperty({ type: [WorkingTimeAbsenceSourceDto] })
+  sources!: WorkingTimeAbsenceSourceDto[];
+}
+
 export class WorkingTimeComparisonDto {
   @ApiProperty({ format: 'uuid' })
   employeeId!: string;
@@ -177,6 +211,13 @@ export class WorkingTimeComparisonDto {
       'Calendar dates lacking a confirmed contract snapshot, including non-working dates.',
   })
   unknownDates!: string[];
+
+  @ApiProperty({
+    type: [WorkingTimeCoveredAbsenceDayDto],
+    description:
+      'Excused dates with a confirmed contractual workday, in calendar order.',
+  })
+  coveredAbsenceDays!: WorkingTimeCoveredAbsenceDayDto[];
 
   @ApiProperty({ type: String, enum: ['CONTRACT_HISTORY_GAP'], nullable: true })
   reason!: 'CONTRACT_HISTORY_GAP' | null;

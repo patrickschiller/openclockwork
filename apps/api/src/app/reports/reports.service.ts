@@ -546,6 +546,14 @@ export class ReportsService {
             },
             to: { gte: new Date(`${query.from}T00:00:00.000Z`) },
           },
+          select: {
+            employeeId: true,
+            type: true,
+            from: true,
+            to: true,
+            halfDayStart: true,
+            halfDayEnd: true,
+          },
         }),
         tx.absence.findMany({
           where: {
@@ -554,6 +562,7 @@ export class ReportsService {
             from: { lte: new Date(`${query.to}T00:00:00.000Z`) },
             to: { gte: new Date(`${query.from}T00:00:00.000Z`) },
           },
+          select: { employeeId: true, kind: true, from: true, to: true },
         }),
         tx.timeEntry.groupBy({
           by: ['employeeId'],
@@ -669,18 +678,40 @@ export class ReportsService {
         left.employeeId.localeCompare(right.employeeId) ||
         left.id.localeCompare(right.id),
     );
-    const actualByEmployee = new Map<string, number>();
+    const actualByEmployee = new Map<
+      string,
+      { total: number; byDate: Map<string, number> }
+    >();
     for (const row of rows) {
-      actualByEmployee.set(
-        row.employeeId,
-        (actualByEmployee.get(row.employeeId) ?? 0) + row.netMinutes,
+      let actual = actualByEmployee.get(row.employeeId);
+      if (!actual) {
+        actual = { total: 0, byDate: new Map() };
+        actualByEmployee.set(row.employeeId, actual);
+      }
+      actual.total += row.netMinutes;
+      actual.byDate.set(
+        row.date,
+        (actual.byDate.get(row.date) ?? 0) + row.netMinutes,
       );
     }
     const openByEmployee = new Map(
       openCounts.map((row) => [row.employeeId, row._count._all]),
     );
-    const comparisons = employees.map((employee) =>
-      compareWorkingTime({
+    const excused = [
+      ...requests.flatMap(({ type, ...range }) =>
+        type === 'Vacation' || type === 'SpecialLeave'
+          ? [{ ...range, source: 'Request' as const, classification: type }]
+          : [],
+      ),
+      ...absences.flatMap(({ kind, ...range }) =>
+        kind === 'Sickness' || kind === 'Training'
+          ? [{ ...range, source: 'Absence' as const, classification: kind }]
+          : [],
+      ),
+    ];
+    const comparisons = employees.map((employee) => {
+      const actual = actualByEmployee.get(employee.id);
+      return compareWorkingTime({
         employeeId: employee.id,
         employeeName: `${employee.firstName} ${employee.lastName}`,
         from: query.from,
@@ -688,13 +719,12 @@ export class ReportsService {
         snapshots: contracts.filter(
           (period) => period.employeeId === employee.id,
         ),
-        excused: [...requests, ...absences].filter(
-          (range) => range.employeeId === employee.id,
-        ),
-        actualMinutes: actualByEmployee.get(employee.id) ?? 0,
+        excused: excused.filter((range) => range.employeeId === employee.id),
+        actualMinutes: actual?.total ?? 0,
+        actualMinutesByDate: actual?.byDate ?? new Map(),
         openEntryCount: openByEmployee.get(employee.id) ?? 0,
-      }),
-    );
+      });
+    });
 
     return {
       from: query.from,
