@@ -34,8 +34,8 @@ country. No proprietary time-clock hardware or hosted subscription is required.
 
 **Upgrades preserve the installation's operating mode.** A mode change is a
 separate, authenticated administrator action with a preview and safety
-checks. Invoice creation, monetary billing, and CAUR coding-agent usage import
-remain on the [roadmap](ROADMAP.md).
+checks. The [roadmap](ROADMAP.md) schedules legal safeguards for 3.0.0,
+followed by customer invoices and agent billing.
 
 ## Choose your mode
 
@@ -593,7 +593,7 @@ You can support the project through
 - [Operating modes: choose and switch safely](docs/OPERATING_MODES.md)
 - [Solo: personal setup, customer work, reports, and recovery](docs/SOLO_MODE.md)
 - [Team: employees, schedules, approvals, terminals, and reports](docs/TEAM_MODE.md)
-- [Roadmap: planned RFID, billing, and coding-agent usage](ROADMAP.md)
+- [Roadmap and release priorities](ROADMAP.md)
 - [iPad terminal setup and operations (German)](docs/IPAD_TERMINAL_SETUP.de.md)
 - [PIN and authentication audit operations (German)](docs/TERMINAL_AUTH_OPERATIONS.de.md)
 - [2.6.0 release notes](RELEASE_NOTES.md#openclockwork-v260)
