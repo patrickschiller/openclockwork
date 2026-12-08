@@ -134,6 +134,36 @@ describe('Outside-frame TimeEntry approvals (#41)', () => {
     ).toBe(true);
   });
 
+  it('lets an assigned HR admin make two separate decisions for an employee', async () => {
+    await ctx.http
+      .put(`/api/employees/${owner.id}`)
+      .set('Authorization', `Bearer ${hr.token}`)
+      .send({ managerId: hr.id })
+      .expect(200);
+    const row = await entry();
+    expect((await list(hr).expect(200)).body[0]).toMatchObject({
+      state: 'PendingManager',
+      managerId: hr.id,
+      canDecide: true,
+    });
+    await decide(row.id, secondHr).expect(403);
+    await decide(row.id, hr, 0, 'HR').expect(409);
+    expect((await decide(row.id, hr).expect(201)).body).toMatchObject({
+      state: 'PendingHr',
+      canDecide: true,
+      revision: 1,
+    });
+    await decide(row.id, hr, 0, 'HR').expect(409);
+    expect((await decide(row.id, hr, 1, 'HR').expect(201)).body).toMatchObject({
+      state: 'Approved',
+      revision: 2,
+    });
+    expect((await history(row.id, owner).expect(200)).body).toMatchObject([
+      { actorId: hr.id, action: 'FrameManagerApproved' },
+      { actorId: hr.id, action: 'FrameHrConfirmed' },
+    ]);
+  });
+
   it.each(['Manager', 'HR'])(
     'supports %s rejection with mandatory reason and no approval afterward',
     async (stage) => {
@@ -235,7 +265,7 @@ describe('Outside-frame TimeEntry approvals (#41)', () => {
       if (kind === 'wrong-role')
         await ctx.prisma.employee.update({
           where: { id: owner.id },
-          data: { managerId: hr.id },
+          data: { managerId: other.id },
         });
       if (kind === 'self')
         await ctx.prisma.employee.update({
@@ -274,14 +304,15 @@ describe('Outside-frame TimeEntry approvals (#41)', () => {
     await decide(row.id, hr, 2, 'HR').expect(201);
   });
 
-  it('manager role change invalidates their sign-off and cannot promote the same person to HR confirmer', async () => {
+  it('losing supervisor authority invalidates the manager sign-off', async () => {
     const row = await entry();
     await managerApproved(row.id);
     await ctx.prisma.employee.update({
       where: { id: manager.id },
-      data: { role: 'HRAdmin' },
+      data: { role: 'Employee' },
     });
-    await decide(row.id, manager, 1, 'HR').expect(409);
+    await decide(row.id, manager, 1, 'HR').expect(403);
+    await decide(row.id, hr, 1, 'HR').expect(409);
     expect((await list(owner, 'own').expect(200)).body[0].state).toBe(
       'BlockedManager',
     );

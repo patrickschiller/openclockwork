@@ -23,6 +23,7 @@ import {
 } from 'shared';
 import { VacationBalanceService } from '../accounts/vacation-balance.service';
 import { EmployeesService } from '../employees/employees.service';
+import { isSupervisorRole } from '../employees/supervisor-role';
 import { dateOnly, localDate } from '../installation/installation.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestNotificationService } from '../notifications/request-notification.service';
@@ -774,7 +775,19 @@ export class RequestsService {
     requiresHrConfirmation: boolean,
   ): Promise<BulkResult[]> {
     const out: BulkResult[] = [];
+    const processed = new Set<string>();
     for (const id of ids) {
+      // Advance a request at most one stage per batch, even when the actor
+      // is eligible to make both decisions in separate calls.
+      if (processed.has(id)) {
+        out.push({
+          id,
+          ok: false,
+          error: 'Request already included in this batch',
+        });
+        continue;
+      }
+      processed.add(id);
       try {
         const request = await this.assertRequest(id);
         if (request.workflowState === 'PendingManager') {
@@ -941,13 +954,14 @@ export class RequestsService {
     if (!actor?.isActive || !employee?.isActive)
       throw new ForbiddenException('Active employee and reviewer required');
     if (event.startsWith('manager_')) {
-      if (actor.role !== 'Manager' && actor.role !== 'HRAdmin')
+      if (!isSupervisorRole(actor.role))
         throw new ForbiddenException('Manager review required');
+      if (actor.id === employee.id)
+        throw new ForbiddenException('You cannot review your own request');
       if (
-        actor.role === 'Manager' &&
+        (actor.role === 'Manager' || request.targetTimeEntryId) &&
         (employee.managerId !== actor.id ||
-          request.currentApproverId !== actor.id ||
-          actor.id === employee.id)
+          request.currentApproverId !== actor.id)
       )
         throw new ForbiddenException(
           'Only the current assigned manager may review this request',
@@ -955,6 +969,8 @@ export class RequestsService {
     } else if (event === 'hr_confirm' || event === 'hr_reject') {
       if (actor.role !== 'HRAdmin')
         throw new ForbiddenException('HR review required');
+      if (actor.id === employee.id)
+        throw new ForbiddenException('You cannot review your own request');
     } else if (
       event === 'substitute_accept' ||
       event === 'substitute_decline'
@@ -1168,18 +1184,15 @@ export class RequestsService {
       if (hr) {
         if (actor.role !== 'HRAdmin')
           throw new ForbiddenException('HR confirmation required');
-      } else if (actor.role !== 'Manager' && actor.role !== 'HRAdmin') {
+      } else if (!isSupervisorRole(actor.role)) {
         throw new ForbiddenException('Manager approval required');
       }
+      if (actor.id === employee.id)
+        throw new ForbiddenException('You cannot approve your own request');
       if (request.targetTimeEntryId) {
-        if (actorId === request.employeeId)
-          throw new ForbiddenException(
-            'Self approval of a correction is forbidden',
-          );
         if (
           !hr &&
-          (actor.role !== 'Manager' ||
-            actorId !== employee.managerId ||
+          (actorId !== employee.managerId ||
             request.currentApproverId !== employee.managerId)
         )
           throw new ForbiddenException(

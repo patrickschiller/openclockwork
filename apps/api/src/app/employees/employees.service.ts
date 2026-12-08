@@ -12,6 +12,7 @@ import type { JwtUser } from '../auth/jwt.strategy';
 import { PrismaService } from '../prisma/prisma.service';
 import { TerminalAuditService } from '../terminals/terminal-audit.service';
 import { prepareScheduledWorkdayVersions } from '../work-schedules/scheduled-workday-policy';
+import { isSupervisorRole } from './supervisor-role';
 import {
   toEmployeeDto,
   type CreateEmployeeDto,
@@ -334,7 +335,7 @@ export class EmployeesService {
       throw new BadRequestException(`Manager ${managerId} not found`);
     if (!manager.isActive)
       throw new BadRequestException('Manager must be an active employee');
-    if (manager.role !== 'Manager' && manager.role !== 'HRAdmin') {
+    if (!isSupervisorRole(manager.role)) {
       throw new BadRequestException(
         'Manager must have role Manager or HRAdmin',
       );

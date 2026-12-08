@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../test-utils';
 import { AdminRequestsPage } from './AdminRequestsPage';
 import { api, ApiError, type RequestDto } from '../api/client';
@@ -28,6 +28,8 @@ vi.mock('../api/client', async (importOriginal) => ({
       .mockImplementation(async (filter) =>
         filter.currentApproverId ? [request] : [],
       ),
+    managerApprove: vi.fn(),
+    hrConfirm: vi.fn(),
     requestTimeEntryAudit: vi.fn().mockResolvedValue([]),
     employeeDirectory: vi
       .fn()
@@ -137,6 +139,53 @@ describe('request identity in approval context (#42)', () => {
     expect(
       screen.getAllByText('Bruttodauer: 1.222,333 s → 4.822,333 s (Δ 3.600 s)'),
     ).toHaveLength(3);
+  });
+});
+
+it('shows assigned supervisor work and HR confirmation in the same HR admin inbox', async () => {
+  actor.role = 'HRAdmin';
+  const assigned = { ...request, currentApproverId: 'hr' } as RequestDto;
+  const forHr = {
+    ...assigned,
+    id: 'request-hr',
+    employeeName: 'Ben Example',
+    currentApproverId: null,
+    workflowState: 'PendingHr',
+  } as RequestDto;
+  const owned = {
+    ...forHr,
+    id: 'request-own',
+    employeeId: 'hr',
+    employeeName: 'Own request',
+  };
+  vi.mocked(api.listRequests).mockImplementation(async (filter) => {
+    if (filter?.workflowState === 'PendingManager') return [assigned];
+    if (filter?.workflowState === 'PendingHr') return [forHr, owned];
+    return [assigned, forHr, owned];
+  });
+  vi.mocked(api.managerApprove).mockResolvedValue(assigned);
+  vi.mocked(api.hrConfirm).mockResolvedValue(forHr);
+
+  renderWithProviders(<AdminRequestsPage />);
+  expect(
+    await screen.findAllByRole('checkbox', { name: 'Antrag auswählen' }),
+  ).toHaveLength(2);
+  fireEvent.click(await screen.findByRole('button', { name: 'Genehmigen' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'HR-bestätigen' }));
+  await waitFor(() => {
+    expect(api.managerApprove).toHaveBeenCalledWith(
+      assigned.id,
+      'hr',
+      undefined,
+      false,
+      assigned.updatedAt,
+    );
+    expect(api.hrConfirm).toHaveBeenCalledWith(
+      forHr.id,
+      'hr',
+      undefined,
+      forHr.updatedAt,
+    );
   });
 });
 

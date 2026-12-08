@@ -46,18 +46,29 @@ export function AdminRequestsPage() {
   const [bulkOutcome, setBulkOutcome] = useState<BulkResult[] | null>(null);
 
   const inboxQuery = useQuery({
-    queryKey: ['requests', 'admin-inbox', user.id],
-    queryFn: () =>
-      api.listRequests(
+    queryKey: ['requests', 'admin-inbox', user.id, user.role],
+    queryFn: async () => {
+      const [managerItems, hrItems] = await Promise.all([
+        api.listRequests({
+          currentApproverId: user.id,
+          workflowState: 'PendingManager',
+        }),
         user.role === 'HRAdmin'
-          ? { workflowState: 'PendingHr' }
-          : { currentApproverId: user.id },
-      ),
+          ? api.listRequests({ workflowState: 'PendingHr' })
+          : [],
+      ]);
+      const inboxItems = new Map(
+        [...managerItems, ...hrItems].map((request) => [request.id, request]),
+      );
+      return [...inboxItems.values()].filter(
+        (request) => request.employeeId !== user.id,
+      );
+    },
     enabled: isAuthorized,
   });
 
   const allQuery = useQuery({
-    queryKey: ['requests', 'admin-all'],
+    queryKey: ['requests', 'admin-all', user.id, user.role],
     queryFn: () => api.listRequests({}),
     enabled: isAuthorized,
   });
@@ -464,11 +475,23 @@ function RequestRow({
 
   const approve = useMutation({
     mutationFn: () =>
-      api.managerApprove(request.id, actorId, note || undefined, hrChecked),
+      api.managerApprove(
+        request.id,
+        actorId,
+        note || undefined,
+        hrChecked,
+        request.updatedAt,
+      ),
     onSuccess: refresh,
   });
   const reject = useMutation({
-    mutationFn: () => api.managerReject(request.id, actorId, note || undefined),
+    mutationFn: () =>
+      api.managerReject(
+        request.id,
+        actorId,
+        note || undefined,
+        request.updatedAt,
+      ),
     onSuccess: refresh,
   });
   const returnIt = useMutation({
@@ -477,20 +500,35 @@ function RequestRow({
         request.id,
         actorId,
         note || t('approvals.reviseDefault'),
+        request.updatedAt,
       ),
     onSuccess: refresh,
   });
   const hrConfirm = useMutation({
-    mutationFn: () => api.hrConfirm(request.id, actorId, note || undefined),
+    mutationFn: () =>
+      api.hrConfirm(request.id, actorId, note || undefined, request.updatedAt),
     onSuccess: refresh,
   });
   const hrReject = useMutation({
-    mutationFn: () => api.hrReject(request.id, actorId, note || 'Abgelehnt'),
+    mutationFn: () =>
+      api.hrReject(
+        request.id,
+        actorId,
+        note || t('common.reject'),
+        request.updatedAt,
+      ),
     onSuccess: refresh,
   });
 
-  const inHrInbox = request.workflowState === 'PendingHr';
-  const inManagerInbox = request.workflowState === 'PendingManager';
+  const canDecideAsManager =
+    request.workflowState === 'PendingManager' &&
+    ((role === 'Manager' && request.currentApproverId === actorId) ||
+      (role === 'HRAdmin' &&
+        (!request.targetTimeEntryId || request.currentApproverId === actorId)));
+  const canDecideAsHr =
+    role === 'HRAdmin' && request.workflowState === 'PendingHr';
+  const canDecide =
+    request.employeeId !== actorId && (canDecideAsManager || canDecideAsHr);
 
   return (
     <li
@@ -538,8 +576,7 @@ function RequestRow({
 
       {isTimeAdjustment && <TimeAdjustmentDiff request={request} />}
 
-      {((role === 'Manager' && inManagerInbox) ||
-        (role === 'HRAdmin' && (inHrInbox || inManagerInbox))) && (
+      {canDecide && (
         <div className="rounded-md border bg-muted/30 p-3">
           <Label htmlFor={`note-${request.id}`} className="text-xs">
             Notiz
@@ -551,13 +588,13 @@ function RequestRow({
             placeholder="optional"
             className="mt-1 h-8 text-sm"
           />
-          {forcedHr && inManagerInbox && (
+          {forcedHr && canDecideAsManager && (
             <p className="mt-2 text-xs text-muted-foreground">
               {t('approvals.outsideFrame')}
             </p>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            {inManagerInbox && (
+            {canDecideAsManager && (
               <>
                 <label className="flex items-center gap-1 text-xs">
                   <input
@@ -593,7 +630,7 @@ function RequestRow({
                 </Button>
               </>
             )}
-            {role === 'HRAdmin' && inHrInbox && (
+            {canDecideAsHr && (
               <>
                 <Button
                   size="sm"

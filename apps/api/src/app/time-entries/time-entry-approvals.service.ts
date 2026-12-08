@@ -10,6 +10,7 @@ import type { TimeSummary } from 'shared';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
+import { isSupervisorRole } from '../employees/supervisor-role';
 import {
   TIME_ENTRY_ALLOCATION_INCLUDE,
   toTimeEntryDto,
@@ -62,7 +63,7 @@ function validManager(row: ReviewStateInput): boolean {
   const manager = row.employee.manager;
   return (
     !!manager?.isActive &&
-    manager.role === 'Manager' &&
+    isSupervisorRole(manager.role) &&
     manager.id !== row.employeeId
   );
 }
@@ -139,11 +140,9 @@ export class TimeEntryApprovalsService {
         row.employee.isActive &&
         actor.id !== row.employeeId &&
         ((state === 'PendingManager' &&
-          actor.role === 'Manager' &&
+          isSupervisorRole(actor.role) &&
           row.employee.managerId === actor.id) ||
-          (state === 'PendingHr' &&
-            actor.role === 'HRAdmin' &&
-            row.frameApproverId !== actor.id)),
+          (state === 'PendingHr' && actor.role === 'HRAdmin')),
     };
   }
 
@@ -300,7 +299,9 @@ export class TimeEntryApprovalsService {
         );
       const view = this.reviewState(row, actor);
       if (
-        (dto.stage === 'Manager' && actor.role !== 'Manager') ||
+        (dto.stage === 'Manager' &&
+          (!isSupervisorRole(actor.role) ||
+            row.employee.managerId !== actor.id)) ||
         (dto.stage === 'HR' && actor.role !== 'HRAdmin')
       )
         throw new ForbiddenException('Wrong approval role');

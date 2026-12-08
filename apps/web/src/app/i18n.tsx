@@ -559,7 +559,8 @@ const de: Catalog = {
   'approvals.title': 'Genehmigungen',
   'approvals.restricted':
     'Diese Seite ist Manager:innen und HR-Admins vorbehalten.',
-  'approvals.hrInbox': 'HR-Inbox: alle Anträge im Status „Wartet auf HR“',
+  'approvals.hrInbox':
+    'Anträge für deine zugewiesene Vorgesetztenprüfung und Anträge zur HR-Bestätigung',
   'approvals.managerInbox':
     'Manager-Inbox: Anträge, in denen Du als Nächstes genehmigst',
   'approvals.inbox': 'Posteingang ({count})',
@@ -1400,7 +1401,8 @@ const en: Catalog = {
     'Note: Flextime days currently do not reduce the overtime balance automatically. Automatic accounting will follow in a later iteration; the calendar and list already show the entry correctly.',
   'approvals.title': 'Approvals',
   'approvals.restricted': 'This page is restricted to managers and HR admins.',
-  'approvals.hrInbox': 'HR inbox: all requests in “Pending HR” status',
+  'approvals.hrInbox':
+    'Requests assigned to you as supervisor and requests awaiting HR confirmation',
   'approvals.managerInbox':
     'Manager inbox: requests where you are the next approver',
   'approvals.inbox': 'Inbox ({count})',

@@ -313,16 +313,33 @@ describe('out-of-frame time entry approvals', () => {
     },
   );
 
-  it('never offers manager-stage actions to HR even with an inconsistent server flag and assignment', async () => {
+  it('hides manager actions from unassigned HR even with an inconsistent server flag', async () => {
     mocks.user.role = 'HRAdmin';
     mocks.list.mockResolvedValue([
-      approval({ managerId: mocks.user.id, canDecide: true }),
+      approval({ managerId: 'other-supervisor', canDecide: true }),
     ]);
     renderPanel();
     await screen.findByText('Wartet auf Führungskraft');
     expect(
       screen.queryByLabelText('Notiz (bei Ablehnung erforderlich)'),
     ).toBeNull();
+  });
+
+  it('lets an assigned HR admin submit the manager-stage decision', async () => {
+    mocks.user.role = 'HRAdmin';
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Als Führungskraft genehmigen',
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.decide).toHaveBeenCalledWith(entry.id, {
+        revision: 7,
+        stage: 'Manager',
+        outcome: 'Approve',
+      }),
+    );
   });
 
   it('prevents self-approval even in a broad reviewer role', async () => {
