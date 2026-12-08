@@ -414,6 +414,7 @@ const de: Catalog = {
   'booking.clockIn': 'Kommen',
   'booking.clockOut': 'Gehen',
   'booking.currentProject': 'Aktuelles Projekt: {project}',
+  'booking.currentActivity': 'Aktuelle Tätigkeit: {activity}',
   'booking.switchProject': 'Projekt wechseln',
   'booking.switchProjectDescription':
     'Wähle ein anderes Projekt oder einen anderen Auftrag. Deine Arbeitszeiterfassung läuft weiter.',
@@ -1267,6 +1268,7 @@ const en: Catalog = {
   'booking.clockIn': 'Clock in',
   'booking.clockOut': 'Clock out',
   'booking.currentProject': 'Current project: {project}',
+  'booking.currentActivity': 'Current activity: {activity}',
   'booking.switchProject': 'Switch project',
   'booking.switchProjectDescription':
     'Choose a different project or service order. Your work timer keeps running.',

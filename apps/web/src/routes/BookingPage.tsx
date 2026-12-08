@@ -518,6 +518,14 @@ export function BookingPage() {
                         currentBookingTarget(open) || t('booking.noProject'),
                     })}
                   </span>
+                  {(open.catalogActivityName || open.activity) && (
+                    <span className="mt-1 block [overflow-wrap:anywhere]">
+                      {t('booking.currentActivity', {
+                        activity:
+                          open.catalogActivityName || open.activity || '',
+                      })}
+                    </span>
+                  )}
                 </>
               ) : (
                 t('booking.startHint')
@@ -1189,6 +1197,8 @@ function SwitchProjectDialog({
     (target.projectId !== entry.projectId ||
       target.serviceOrderId !== (entry.serviceOrderId ?? ''));
   const save = useMutation({
+    networkMode: 'always',
+    retry: false,
     mutationFn: () =>
       api.switchTimeEntryProject(entry.id, {
         revision,

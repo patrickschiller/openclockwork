@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
 import { ApiError, type EmployeeRole } from '../api/client';
 import { renderWithProviders } from '../test-utils';
 
@@ -307,6 +308,7 @@ describe('BookingPage', () => {
         serviceOrderId: 'so-1',
         serviceOrderNo: 'SA-1',
         serviceOrderTitle: 'Datenmigration',
+        activity: 'Daten importieren',
         summary: null,
       });
       timeEntriesMock.mockResolvedValue([second, first]);
@@ -340,6 +342,9 @@ describe('BookingPage', () => {
         'Aktuelles Projekt: PRJ-002 · ERP-Einführung / SA-1 · Datenmigration',
       ),
     ).toBeDefined();
+    expect(
+      screen.getByText('Aktuelle Tätigkeit: Daten importieren'),
+    ).toBeDefined();
     expect(switchProjectMock).toHaveBeenCalledWith('t-1', {
       revision: 3,
       projectId: 'p-2',
@@ -348,6 +353,35 @@ describe('BookingPage', () => {
     });
     expect(clockInMock).not.toHaveBeenCalled();
     expect(clockOutMock).not.toHaveBeenCalled();
+  });
+
+  it('does not queue a project switch when the connection drops before dispatch', async () => {
+    timeEntriesMock.mockResolvedValue([
+      entryFixture({ revision: 3, clockOut: null, status: 'Open' }),
+    ]);
+    bookableProjectsMock.mockResolvedValue(PROJECTS);
+    switchProjectMock.mockRejectedValue(new TypeError('Network unavailable'));
+    const { BookingPage } = await import('./BookingPage');
+    renderWithProviders(<BookingPage />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Projekt wechseln' }),
+    );
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Projekt'), {
+      target: { value: 'p-1' },
+    });
+    const confirm = dialog.getByRole('button', { name: 'Projekt wechseln' });
+    const previousOnlineState = onlineManager.isOnline();
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.click(confirm);
+      await dialog.findByRole('alert');
+      expect(confirm.hasAttribute('disabled')).toBe(false);
+      expect(switchProjectMock).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(previousOnlineState);
+    }
   });
 
   it('sends project, service order, and activity with clock-in', async () => {
