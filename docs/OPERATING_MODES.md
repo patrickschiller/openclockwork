@@ -115,8 +115,7 @@ embedded browser.
 
 Targets, calendars, leave allowances, and break policies require operator
 validation. Neither mode supplies a universal employment-law or tax-compliance
-guarantee. Invoice creation, rate calculations, payment tracking, CAUR imports,
-and agent cost/token accounting remain [future work](../ROADMAP.md).
+guarantee. Customer invoicing and agent billing remain [future work](../ROADMAP.md).
 
 ## Why version 2.0.0?
 

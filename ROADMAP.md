@@ -12,15 +12,15 @@ The roadmap describes planned scope and dependencies. See
 
 ## Delivery order
 
-| Stage | Scope                                              | Status / dependency              |
-| ----- | -------------------------------------------------- | -------------------------------- |
-| 1     | Country-neutral configuration and defaults         | Released in 1.4.0                |
-| 2     | Personal Solo workflow alongside Team              | Released in 2.0.0                |
-| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.6.0      |
-| 4     | Optional RFID terminal extension                   | Planned independently of billing |
-| 5     | Customer billing and invoice creation              | Planned for Solo and Team        |
-| 6     | CAUR usage import, attribution, and review         | Can progress alongside stage 5   |
-| 7     | Agent billing and combined customer invoices       | Depends on stages 5 and 6        |
+| Stage | Scope                                              | Status / dependency         |
+| ----- | -------------------------------------------------- | --------------------------- |
+| 1     | Country-neutral configuration and defaults         | Released in 1.4.0           |
+| 2     | Personal Solo workflow alongside Team              | Released in 2.0.0           |
+| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.6.0 |
+| 4     | Optional RFID terminal extension                   | Planned independently       |
+| 5     | Legal safeguards for operating OpenClockwork       | Planned for 3.0.0           |
+| 6     | Customer billing and invoice creation              | Follows stage 5             |
+| 7     | Agent billing and combined customer invoices       | Follows stage 6             |
 
 ## 1. International foundation and remaining work
 
@@ -176,9 +176,17 @@ the operator. [Issue #33](https://github.com/patrickschiller/openclockwork/issue
 - [ ] Reader format/focus validation, real-device acceptance, operational guidance,
       and QR/PIN regression coverage.
 
-RFID work can proceed independently of the billing roadmap.
+RFID work can proceed independently of stages 5–7.
 
-## 5. Customer billing and invoice creation
+## 5. Legal safeguards in 3.0.0
+
+- [ ] Review the legal requirements relevant to operating OpenClockwork in Solo
+      and Team mode, including working-time records and data protection.
+- [ ] Document operator responsibilities and implement safeguards identified by
+      the review, covering areas such as traceable corrections, data access,
+      retention, and deletion.
+
+## 6. Customer billing and invoice creation
 
 Invoices should be available in both Solo and Team mode, using the same customer,
 project, permission, and audit model.
@@ -212,68 +220,23 @@ project, permission, and audit model.
 **Done when:** a Solo owner or authorised team member can create a reproducible
 customer invoice from tracked work and follow it through payment or correction.
 
-## 6. CAUR coding-agent usage accounting
-
-[CAUR — Coding Agent Usage Record](https://github.com/patrickschiller/caur)
-defines a vendor-neutral usage record for a completed or interrupted coding-agent
-run. A future OpenClockwork integration should import explicitly supported schema
-versions and provide attribution, review, and billing around the records. Its
-design should follow the [CAUR specification](https://github.com/patrickschiller/caur/blob/main/SPEC.md)
-and [JSON Schema](https://github.com/patrickschiller/caur/blob/main/schema/caur-v0.1.schema.json).
-
-- [ ] **Ingestion:** validated file import and authenticated API ingestion, explicit
-      supported schema versions, import diagnostics, and deduplication by `record_id`.
-      Preserve original immutable records; corrections use new records linked by
-      `supersedes`, with review of their impact on previously billed work.
-- [ ] **Attribution:** assign each run/session to a workspace, customer, project,
-      service order, and responsible person. Retain producer/harness versions, run
-      identity, parent-run relationships, outcomes, and optional external trace
-      references without importing trace payloads.
-- [ ] **Measured usage:** preserve per-request provider/model identity, requested
-      aliases, input/output/cache/reasoning token quantities, tool aggregates, and
-      measurement provenance. Keep estimates visibly marked and missing quantities
-      unknown. Reconcile equivalent measurements using CAUR's source precedence
-      rather than adding them together.
-- [ ] **Time and nested agents:** distinguish wall time, active/model/tool time,
-      approval waits, and queue time. Overlapping intervals are unions, not sums;
-      never blindly add child durations to parent time or child usage to an existing
-      roll-up. Reject or flag records that cannot support a reproducible aggregation.
-- [ ] **Cost evidence:** preserve list, contract, and effective cost interpretations,
-      decimal amount strings, ISO currencies, measurement sources, and price
-      references/versions. A supplied cost is evidence, not automatically a verified
-      payable amount. Keep currencies separate until an explicit, recorded conversion.
-- [ ] **Privacy:** store no prompts, responses, source code, patches, tool arguments,
-      tool output, environment variables, or credentials. Minimise identities and
-      protect accounting records with appropriate access, export, and retention rules.
-      Ignore unknown extensions in calculations and enforce the same privacy boundary
-      for any stored extension data.
-- [ ] **Acceptance coverage:** duplicate delivery, out-of-order replacements,
-      parallel/nested agents, mixed measured/estimated data, unknown quantities,
-      failed/cancelled/timed-out runs, currency separation, and privacy violations.
-
-**Done when:** records from independent agent harnesses can be imported, attributed,
-and reviewed with reproducible totals and no duplicated usage or sensitive payloads.
-
 ## 7. Agent billing and combined invoices
 
 - [ ] **Commercial rules:** explicitly configure whether to pass through verified
       costs, apply a markup, bill usage units or agent time, or use an agreed fixed
       fee. Separate actual resource cost, the customer's price, and human tracked
       time. Define how failures, retries, waits, and estimates affect billability.
-- [ ] **Review and budgets:** show agent usage and costs by customer/project/run,
-      budget progress, unresolved attribution, missing pricing, and estimates before
-      charges are approved for invoicing. Unknown cost must not silently become zero.
+- [ ] **Review and budgets:** show agent usage and costs by customer and project,
+      along with budget progress, unresolved attribution, missing pricing, and
+      estimates before approval. Keep unknown costs visible during review.
 - [ ] **Invoice integration:** combine human services and separately identifiable
       agent charges on one customer invoice, with clear units, quantities, rates,
-      currencies, and optional usage evidence. Preserve links to contributing CAUR
-      record IDs and the exact pricing/billing rule version.
-- [ ] **Corrections and reconciliation:** prevent repeated imports or replacement
-      records from generating duplicate charges. Reconcile usage totals with cost
-      evidence; post-issue changes create explicit adjustments or credits instead of
-      rewriting issued invoices.
-- [ ] **Acceptance coverage:** customer/project → human work + agent runs → reviewed
-      charges → invoice → payment/correction, including a nested-agent example and a
-      corrected CAUR record that arrives after invoicing.
+      currencies, and optional usage evidence. Link each charge to its billing
+      evidence and the version of the pricing rules used.
+- [ ] **Corrections and reconciliation:** prevent duplicate charges and reconcile
+      billed usage with cost evidence. Post-issue changes create adjustments or credits.
+- [ ] **Acceptance coverage:** review and invoice human work and agent charges for
+      the same customer, then record payment or correct an issued invoice.
 
 **Done when:** human work and coding-agent usage can be billed together with a
 clear, reproducible trail from invoice line to source record and agreed price.
