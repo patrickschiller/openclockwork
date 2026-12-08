@@ -13,6 +13,16 @@ import { Label } from '@/components/ui/label';
 import { CockpitApprovals } from '../components/team-cockpit/CockpitApprovals';
 import { CockpitHistory } from '../components/team-cockpit/CockpitHistory';
 import { CockpitProxyForms } from '../components/team-cockpit/CockpitProxyForms';
+import { CockpitEmployeeAccounts } from '../components/team-cockpit/CockpitEmployeeAccounts';
+import { CockpitRunningBooking } from '../components/team-cockpit/CockpitRunningBooking';
+
+const sections = [
+  'status',
+  'bookingApprovals',
+  'corrections',
+  'absenceRequests',
+  'details',
+] as const;
 
 /** Relative server duration avoids depending on the viewer's wall-clock skew. */
 export function cockpitRefreshDelay(
@@ -30,6 +40,7 @@ export function TeamCockpitPage() {
   const { t, languageTag } = useI18n();
   const allowed = user.role === 'Manager' || user.role === 'HRAdmin';
   const [selectedId, setSelectedId] = useState('');
+  const [section, setSection] = useState<(typeof sections)[number]>('status');
   const [expired, setExpired] = useState(false);
   const overview = useQuery({
     queryKey: ['team-cockpit', user.id, user.role, 'overview'],
@@ -56,7 +67,19 @@ export function TeamCockpitPage() {
   }, [data, dataUpdatedAt, refetch]);
   useEffect(() => {
     setSelectedId('');
+    setSection('status');
   }, [user.id, user.role]);
+  useEffect(() => {
+    if (
+      selectedId &&
+      data &&
+      !data.employees.some(
+        (employee) => employee.id === selectedId && employee.isActive,
+      )
+    ) {
+      setSelectedId('');
+    }
+  }, [data, selectedId]);
   if (!allowed) return <p role="alert">{t('reports.accessDenied')}</p>;
   const stale = expired || overview.isError;
   // Never keep a revoked beneficiary selected after an authoritative refresh.
@@ -65,6 +88,16 @@ export function TeamCockpitPage() {
       (employee) => employee.id !== user.id && employee.isActive,
     ) ?? [];
   const selected = employees.find((employee) => employee.id === selectedId);
+  const selectedSections =
+    section === 'details' || section === 'absenceRequests';
+  const visibleSection = selectedSections && !selected ? 'status' : section;
+  const visibleEmployees = selected ? [selected] : employees;
+  const approvalSection =
+    visibleSection === 'bookingApprovals' ||
+    visibleSection === 'corrections' ||
+    visibleSection === 'absenceRequests'
+      ? visibleSection
+      : undefined;
   const format = (iso: string) =>
     new Intl.DateTimeFormat(languageTag, {
       timeZone: data?.timeZone,
@@ -73,15 +106,67 @@ export function TeamCockpitPage() {
     }).format(new Date(iso));
   return (
     <main className="space-y-6 pb-12">
-      <header className="space-y-2">
+      <header className="space-y-4">
         <h1 className="text-3xl font-semibold">{t('cockpit.title')}</h1>
-        <p>{t('cockpit.description')}</p>
+        {data && (
+          <div className="space-y-2 sm:max-w-sm">
+            <Label htmlFor="cockpit-employee">{t('cockpit.employee')}</Label>
+            <select
+              id="cockpit-employee"
+              className="w-full rounded-md border border-input bg-background p-2 text-sm"
+              disabled={employees.length === 0}
+              value={selected?.id ?? ''}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              <option value="">{t('cockpit.allEmployees')}</option>
+              {employees.map((employee) => (
+                <option key={employee.id} value={employee.id}>
+                  {employee.firstName} {employee.lastName}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div
+          className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+          role="group"
+          aria-label={t('cockpit.title')}
+        >
+          {sections.map((key) => (
+            <Button
+              key={key}
+              type="button"
+              className="h-auto min-h-11 justify-start whitespace-normal text-left"
+              variant={visibleSection === key ? 'default' : 'outline'}
+              aria-pressed={visibleSection === key}
+              aria-controls={`cockpit-panel-${key === 'status' || key === 'details' ? key : 'approvals'}`}
+              disabled={
+                (key === 'details' || key === 'absenceRequests') && !selected
+              }
+              onClick={() => setSection(key)}
+            >
+              {t(`cockpit.${key}`)}
+            </Button>
+          ))}
+        </div>
       </header>
       <section
+        id="cockpit-panel-status"
         className="space-y-4 rounded-lg border p-4"
         aria-label={t('cockpit.status')}
+        hidden={visibleSection !== 'status'}
       >
-        <h2 className="text-xl font-semibold">{t('cockpit.status')}</h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">{t('cockpit.status')}</h2>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={overview.isFetching}
+            onClick={() => void refetch()}
+          >
+            {t('frameApproval.refresh')}
+          </Button>
+        </div>
         <p className="text-sm text-muted-foreground">
           {t('cockpit.bookingOnly')}
         </p>
@@ -93,16 +178,9 @@ export function TeamCockpitPage() {
           </p>
         )}
         {stale && data && <p role="alert">{t('cockpit.stale')}</p>}
-        <Button
-          variant="outline"
-          disabled={overview.isFetching}
-          onClick={() => void refetch()}
-        >
-          {t('frameApproval.refresh')}
-        </Button>
         {data && (
           <>
-            <p>{t(`cockpit.scope.${data.scope}`)}</p>
+            <p className="text-sm">{t(`cockpit.scope.${data.scope}`)}</p>
             <p className="text-sm">
               {t('cockpit.generated', {
                 at: format(data.generatedAt),
@@ -111,57 +189,63 @@ export function TeamCockpitPage() {
             </p>
             {employees.length === 0 && <p>{t('cockpit.noEmployees')}</p>}
             <ul className="grid gap-3 md:grid-cols-2">
-              {employees.map((employee) => (
+              {visibleEmployees.map((employee) => (
                 <Attendance
                   key={employee.id}
                   employee={employee}
                   stale={stale}
+                  canEditRunningBooking={
+                    visibleSection === 'status' && selected?.id === employee.id
+                  }
                   format={format}
                   onSelect={() => setSelectedId(employee.id)}
                 />
               ))}
             </ul>
-            {employees.length > 0 && (
-              <div className="space-y-2">
-                <Label htmlFor="cockpit-employee">
-                  {t('cockpit.employee')}
-                </Label>
-                <select
-                  id="cockpit-employee"
-                  className="w-full rounded border bg-background p-2"
-                  value={selected?.id ?? ''}
-                  onChange={(event) => setSelectedId(event.target.value)}
-                >
-                  <option value="">{t('cockpit.selectEmployee')}</option>
-                  {employees.map((employee) => (
-                    <option key={employee.id} value={employee.id}>
-                      {employee.firstName} {employee.lastName}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            {selected && !overview.isError && (
+              <CockpitEmployeeAccounts
+                key={`${user.id}-${user.role}-${selected.id}`}
+                employeeId={selected.id}
+                year={Number(data.today.slice(0, 4))}
+                timeZone={data.timeZone}
+              />
             )}
           </>
         )}
       </section>
-      <CockpitApprovals timeZone={data?.timeZone} />
-      {selected && data && (
-        <section
-          key={`${user.id}-${user.role}-${selected.id}`}
-          className="space-y-6"
-          aria-label={t('cockpit.details')}
-        >
-          <h2 className="text-xl font-semibold">
-            {selected.firstName} {selected.lastName}
-          </h2>
-          <CockpitProxyForms
-            employee={selected}
-            employees={employees}
-            timeZone={data.timeZone}
+      <div id="cockpit-panel-approvals" hidden={!approvalSection}>
+        {approvalSection && (
+          <CockpitApprovals
+            key={`${user.id}-${user.role}-${selected?.id ?? ''}-${approvalSection}`}
+            employeeId={selected?.id}
+            timeZone={data?.timeZone}
+            section={approvalSection}
           />
-          <CockpitHistory employeeId={selected.id} today={data.today} />
-        </section>
-      )}
+        )}
+      </div>
+      <section
+        id="cockpit-panel-details"
+        className="space-y-6"
+        aria-label={t('cockpit.details')}
+        hidden={visibleSection !== 'details'}
+      >
+        {selected && data && !overview.isError && (
+          <div
+            key={`${user.id}-${user.role}-${selected.id}`}
+            className="space-y-6"
+          >
+            <h2 className="text-xl font-semibold">
+              {selected.firstName} {selected.lastName}
+            </h2>
+            <CockpitProxyForms
+              employee={selected}
+              employees={employees}
+              timeZone={data.timeZone}
+            />
+            <CockpitHistory employeeId={selected.id} today={data.today} />
+          </div>
+        )}
+      </section>
     </main>
   );
 }
@@ -169,15 +253,18 @@ export function TeamCockpitPage() {
 function Attendance({
   employee,
   stale,
+  canEditRunningBooking,
   format,
   onSelect,
 }: {
   employee: CockpitAttendanceDto;
   stale: boolean;
+  canEditRunningBooking: boolean;
   format: (iso: string) => string;
   onSelect: () => void;
 }) {
   const { t, enumLabel } = useI18n();
+  const user = useCurrentUser();
   return (
     <li className="space-y-2 rounded-md border p-3">
       <Button
@@ -215,6 +302,14 @@ function Attendance({
             ? ` · ${employee.openEntry.serviceOrderTitle}`
             : ''}
         </p>
+      )}
+      {canEditRunningBooking && employee.openEntry && (
+        <CockpitRunningBooking
+          key={`${user.id}:${user.role}:${employee.openEntry.id}`}
+          employeeId={employee.id}
+          booking={employee.openEntry}
+          stale={stale}
+        />
       )}
       <details>
         <summary className="cursor-pointer">{t('cockpit.core')}</summary>

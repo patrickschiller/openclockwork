@@ -834,6 +834,76 @@ describe('Team cockpit read APIs (#44)', () => {
     });
   });
 
+  it('uses the selected running booking revision and audits scoped allocation updates', async () => {
+    const running = await entry({
+      clockOut: null,
+      status: 'Open',
+      source: 'Pwa',
+    });
+    const clockIn = running.clockIn.toISOString();
+    const project = await seedProject(ctx.prisma, {
+      code: 'ACTIVE-TARGET',
+      name: 'Synthetic current project',
+      assigneeIds: [worker.id],
+      serviceOrders: [{ orderNo: '01', title: 'Synthetic current order' }],
+    });
+    const order = project.serviceOrders[0];
+    const { body: timers } = await get('/api/timeentries')
+      .query({ employeeId: worker.id, from: clockIn, to: clockIn })
+      .expect(200);
+    expect(timers).toHaveLength(1);
+    expect(timers[0]).toMatchObject({
+      id: running.id,
+      revision: running.revision,
+      clockOut: null,
+    });
+    const patch = (person: Person, payload: object) =>
+      ctx.http
+        .patch(`/api/timeentries/${running.id}`)
+        .set('Authorization', `Bearer ${person.token}`)
+        .send(payload);
+    const allocation = {
+      revision: running.revision,
+      projectId: project.id,
+      serviceOrderId: order.id,
+      activity: 'Synthetic allocation change',
+    };
+    await patch(otherManager, allocation).expect(403);
+    const { body: saved } = await patch(manager, allocation).expect(200);
+    expect(saved).toMatchObject({
+      ...allocation,
+      revision: running.revision + 1,
+      clockIn,
+      clockOut: null,
+      status: 'Open',
+    });
+    await patch(manager, {
+      revision: running.revision,
+      activity: 'Stale update',
+    }).expect(409);
+    expect((await attendance()).openEntry).toMatchObject({
+      id: running.id,
+      clockIn,
+      projectName: project.name,
+      serviceOrderTitle: order.title,
+    });
+    const { body: history } = await get(
+      `/api/timeentries/${running.id}/audit`,
+    ).expect(200);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      actorId: manager.id,
+      action: 'BookingUpdated',
+      before: { projectId: null, clockIn, clockOut: null },
+      after: {
+        projectId: project.id,
+        serviceOrderId: order.id,
+        clockIn,
+        clockOut: null,
+      },
+    });
+  });
+
   describe('history is complete, private, interval-based and pageable', () => {
     it('returns every request workflow state, every absence class and every time-entry state', async () => {
       const states = [

@@ -242,6 +242,16 @@ cockpit shows today's booking status, applicable core-time windows and approved
 absences. It marks unclear obligations when contract or schedule facts are
 missing. A running timer records clock activity. Physical presence is unverified.
 
+Use the person selector at the top to filter today's booking status, pending
+time bookings and time corrections. Selecting a person also shows overtime,
+remaining and approved annual leave, and leave awaiting approval. Open
+**Pending absence requests** to review that person's applications or
+**History and proxy actions** to see records and act on their behalf. In
+**Today’s booking status**, select **Edit running booking allocation** to
+update the project, order, or activity while keeping the original punch time. HR can
+update the annual leave entitlement and opening overtime balance under
+**Edit account settings**, and cancel eligible vacation requests in the history.
+
 Managers and HR can review booking and correction approvals, start a timer or
 add completed time, and record eligible absences or submit requests on an
 employee's behalf within their scope. The history and calendar show bookings,

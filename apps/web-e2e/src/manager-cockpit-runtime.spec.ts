@@ -322,6 +322,12 @@ test('manager cockpit runtime: real proxy operations, both approval lanes, emplo
     await page
       .getByLabel('Person für Details und Vertretungsaktionen')
       .selectOption(employee.id);
+    await page
+      .getByRole('button', {
+        name: 'Verlauf und Vertretungsaktionen',
+        exact: true,
+      })
+      .click();
     const form = page.getByRole('form', { name: 'Im Auftrag erfassen' });
     const submit = form.getByRole('button', {
       name: `Für ${fullName} speichern`,
@@ -385,6 +391,9 @@ test('manager cockpit runtime: real proxy operations, both approval lanes, emplo
           event.actorId === manager.id && event.action === 'ProxyManualCreated',
       ),
     ).toBe(true);
+    await page
+      .getByRole('button', { name: 'Offene Zeitbuchungen', exact: true })
+      .click();
     const ordinary = page.locator(`[data-entry-id="${manual.id}"]`);
     await expect(ordinary).toBeVisible({ timeout: 45_000 });
     const managerApproval = page.waitForResponse(
@@ -402,6 +411,9 @@ test('manager cockpit runtime: real proxy operations, both approval lanes, emplo
     const hrPage = await hrContext.newPage();
     await login(hrPage, 'hannah.roth@openclockwork.test');
     await hrPage.goto('/team-cockpit');
+    await hrPage
+      .getByRole('button', { name: 'Offene Zeitbuchungen', exact: true })
+      .click();
     const hrOrdinary = hrPage.locator(`[data-entry-id="${manual.id}"]`);
     await expect(hrOrdinary).toBeVisible({ timeout: 45_000 });
     const hrApproval = hrPage.waitForResponse(
@@ -441,6 +453,12 @@ test('manager cockpit runtime: real proxy operations, both approval lanes, emplo
         reason: 'Synthetic runtime existing-entry correction',
       },
     );
+    await page
+      .getByRole('button', {
+        name: 'Korrekturanträge für Zeitbuchungen',
+        exact: true,
+      })
+      .click();
     const correctionRow = page.locator(`[data-request-id="${correction.id}"]`);
     await expect(correctionRow).toBeVisible({ timeout: 45_000 });
     const managerDecision = page.waitForResponse(
@@ -456,6 +474,12 @@ test('manager cockpit runtime: real proxy operations, both approval lanes, emplo
     expect(((await firstDecision.json()) as Application).workflowState).toBe(
       'PendingHr',
     );
+    await hrPage
+      .getByRole('button', {
+        name: 'Korrekturanträge für Zeitbuchungen',
+        exact: true,
+      })
+      .click();
     const hrCorrection = hrPage.locator(`[data-request-id="${correction.id}"]`);
     await expect(hrCorrection).toBeVisible({ timeout: 45_000 });
     const finalDecision = hrPage.waitForResponse(
@@ -485,6 +509,12 @@ test('manager cockpit runtime: real proxy operations, both approval lanes, emplo
       berlinInstant(previous, '09:47'),
     );
 
+    await page
+      .getByRole('button', {
+        name: 'Verlauf und Vertretungsaktionen',
+        exact: true,
+      })
+      .click();
     const sickness = dayOffset(today, 1);
     await form.getByLabel('Aktion', { exact: true }).selectOption('absence');
     await form

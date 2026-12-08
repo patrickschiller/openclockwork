@@ -1,3 +1,15 @@
+export function formatAccountMinutes(min: number): string {
+  const totalSeconds = Math.round(Math.abs(min) * 60);
+  const sign = min < 0 && totalSeconds > 0 ? '−' : '';
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const duration = `${sign}${hours}h ${String(minutes).padStart(2, '0')}min`;
+  return seconds
+    ? `${duration} ${String(seconds).padStart(2, '0')}s`
+    : duration;
+}
+
 export function formatMinutesAsHours(minutes: number): string {
   const sign = minutes < 0 ? '-' : '+';
   const abs = Math.abs(minutes);
