@@ -1,9 +1,10 @@
 # OpenClockwork Roadmap
 
 OpenClockwork is a public, Apache-2.0 self-hosted application for personal work
-and Team time and attendance. Version **2.6.0** introduces a searchable Team
-employee directory and dedicated HR profiles for working time, contract history
-and account access. [Release notes](RELEASE_NOTES.md#openclockwork-v260)
+and Team time and attendance. Version **2.7.0** adds running project switches,
+an employee view in the Team Cockpit, dual-role approval for assigned HR admins,
+and absence details in the working-time comparison.
+[Release notes](RELEASE_NOTES.md#openclockwork-v270)
 
 The roadmap describes planned scope and dependencies. See
 [FEATURES.md](FEATURES.md) for available capabilities, the
@@ -16,7 +17,7 @@ The roadmap describes planned scope and dependencies. See
 | ----- | -------------------------------------------------- | --------------------------- |
 | 1     | Country-neutral configuration and defaults         | Released in 1.4.0           |
 | 2     | Personal Solo workflow alongside Team              | Released in 2.0.0           |
-| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.6.0 |
+| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.7.0 |
 | 4     | Optional RFID terminal extension                   | Planned independently       |
 | 5     | Legal safeguards for operating OpenClockwork       | Planned for 3.0.0           |
 | 6     | Customer billing and invoice creation              | Follows stage 5             |

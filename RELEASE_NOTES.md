@@ -1,3 +1,45 @@
+# OpenClockwork v2.7.0
+
+## Team bookings and approvals
+
+- Employees with direct web booking permission can switch to another assigned
+  project or service order during a running booking. The segments share the
+  same boundary and the break calculation follows the whole attendance.
+  [PR #81](https://github.com/patrickschiller/openclockwork/pull/81)
+- An assigned HR admin can review an employee's time booking or correction as
+  supervisor and then confirm it as HR when required. The steps have separate
+  audit entries and the employee cannot approve their own submission.
+  [PR #82](https://github.com/patrickschiller/openclockwork/pull/82)
+- The Team Cockpit can focus on one employee across booking status, approvals,
+  requests and history. It shows the employee's overtime and vacation accounts.
+  Authorised reviewers can edit the allocation of a running booking while
+  retaining the clock-in time. HR can edit vacation allowance and opening
+  overtime balance.
+  [PR #83](https://github.com/patrickschiller/openclockwork/pull/83)
+
+## Working-time comparison
+
+- Expand the covered absence days for an employee to see sickness, training,
+  approved vacation and approved special leave, along with full- or half-day
+  coverage, target reduction and net time booked. The report uses confirmed
+  contractual schedules, so weekends count where scheduled. Public holidays
+  and contractual days off do not reduce the target.
+  [PR #80](https://github.com/patrickschiller/openclockwork/pull/80)
+
+## Upgrading from 2.6.0
+
+- Back up PostgreSQL and attachments, deploy matching 2.7.0 API and web images,
+  and reopen browser and PWA tabs. This release adds no database migrations.
+  [Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.7.0/UPGRADING.md#required-for-270)
+- The OpenAPI contract adds covered absence details and documents running
+  project switches in Team mode.
+  [OpenAPI contract](https://github.com/patrickschiller/openclockwork/blob/v2.7.0/apps/api/openapi.json)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.7.0`
+- `ghcr.io/patrickschiller/openclockwork-web:2.7.0`
+
 # OpenClockwork v2.6.0
 
 ## Employee administration in Team mode

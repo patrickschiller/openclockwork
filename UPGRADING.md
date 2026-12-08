@@ -27,6 +27,19 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Required for 2.7.0
+
+From 2.6.0, back up PostgreSQL and attachments and follow the
+[deployment procedure](#1-prepare-and-back-up) using matching 2.7.0 API and web
+images. This release adds no database migrations. Keep the existing operating
+mode, volumes, timezone and credentials. If you skip an older release, follow
+its requirements below.
+
+Reopen browser and PWA tabs. In a Team test installation, switch projects during
+a running web booking and verify that the segments adjoin. Check the employee
+filter and accounts in the Team Cockpit, both approval stages for an assigned HR
+admin, and the absence details in the working-time comparison.
+
 ## Required for 2.6.0
 
 From 2.5.0, back up PostgreSQL and attachments and follow the
@@ -572,7 +585,7 @@ opt-ins listed above.
 ## 2. Select and pull the release
 
 Set `OPENCLOCKWORK_VERSION` in `.env.prod` to the exact version from the GitHub
-Release, **`2.6.0` for this upgrade**, after preserving the old configuration in
+Release, **`2.7.0` for this upgrade**, after preserving the old configuration in
 the backup set. Pin matching API/web versions or verified digests. Do not use
 `latest`, a mutable `:local` image, or a source-build override for an unattended
 production upgrade. Keep the same PostgreSQL major version; a PostgreSQL major

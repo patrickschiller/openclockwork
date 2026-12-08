@@ -13,8 +13,8 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For release 2.6.0, set
-`OPENCLOCKWORK_VERSION=2.6.0` in the private `.env.prod` file. Configure all
+For release 2.7.0, set
+`OPENCLOCKWORK_VERSION=2.7.0` in the private `.env.prod` file. Configure all
 required independent secrets, browser origins, the installation's IANA working
 timezone (`TZ`), stable volume names, and TLS before using real personal data.
 
@@ -231,6 +231,20 @@ Do not assume a request is final merely because one approver accepted it.
 Inspect the current state and remaining workflow steps. Historical Solo entries
 preserve their original approval mode when the installation later becomes Team;
 they do not acquire a new retrospective manager-approval requirement.
+
+### Assign an HR administrator as supervisor
+
+Open the employee profile and assign the active HR administrator in the
+**Manager** field. Under **Approvals** or in **Team Cockpit**, the assigned HR
+administrator reviews the employee’s time booking or correction as supervisor.
+If the item requires HR confirmation, they can make the second decision when
+that stage opens. Each decision appears separately in the audit history.
+
+**Deutsch.** Im Mitarbeiterprofil unter **Stammdaten → Manager** den aktiven
+HR-Admin auswählen. Unter **Genehmigungen** oder im **Team-Cockpit** prüft die
+zugewiesene Person die Zeitbuchung oder Zeitkorrektur zunächst als Führungskraft.
+Falls eine HR-Bestätigung erforderlich ist, kann dasselbe Konto im nächsten
+Schritt bestätigen. Der Verlauf führt beide Entscheidungen einzeln auf.
 
 ## Tablet terminals
 

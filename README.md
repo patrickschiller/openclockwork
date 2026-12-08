@@ -14,18 +14,18 @@
   <a href="https://github.com/patrickschiller/openclockwork/releases/latest"><img src="https://img.shields.io/github/v/release/patrickschiller/openclockwork" alt="Latest GitHub release"></a>
 </p>
 
-OpenClockwork 2.6.0 provides two operating modes in one open-source application.
+OpenClockwork 2.7.0 provides two operating modes in one open-source application.
 **Solo** helps an independent professional track personal work, organise customer
 projects, and produce timesheets without inventing an HR department. **Team**
 supports employee attendance, work schedules, leave, approvals, and tablet
 terminals. Both use the same self-hosted PostgreSQL, API, and responsive PWA.
 
-**New in 2.6.0.** HR can search the Team employee directory by name, employee
-number, or email and filter by account status. Each employee has a dedicated
-profile for master data, working time, contract history, and account access.
-On a compact touchscreen, a direct administration link offers to copy the
-address so HR can continue on a desktop or wide tablet.
-[2.6.0 release notes](RELEASE_NOTES.md#openclockwork-v260)
+**New in 2.7.0.** Team employees can switch projects during a running web
+booking. Managers and HR can focus the Team Cockpit on one employee. An HR
+admin assigned as a supervisor can make both approval decisions in separate
+steps. The working-time comparison shows the days covered by absences and
+how each day affects contractual target time.
+[2.7.0 release notes](RELEASE_NOTES.md#openclockwork-v270)
 
 The interface is available in German and English on phones, tablets, and
 desktops. Language is independent of working-time rules: targets, breaks,
@@ -221,9 +221,9 @@ by default. HR administrators must explicitly include them in the on-screen
 report and CSV export; operators remain responsible for a lawful purpose,
 appropriate access, and retention periods for this personal data.
 
-For an upgrade from 2.5.0, back up PostgreSQL and attachments and deploy
-matching 2.6.0 API and web images. The release uses the 2.5.0 database schema.
-[2.6.0 upgrade procedure](UPGRADING.md#required-for-260)
+For an upgrade from 2.6.0, back up PostgreSQL and attachments and deploy
+matching 2.7.0 API and web images. This release adds no database migrations.
+[2.7.0 upgrade procedure](UPGRADING.md#required-for-270)
 
 The PWA is online-first. A running timer remains server state while a device is
 offline; new writes require server confirmation and are not queued as offline
@@ -407,7 +407,7 @@ openssl rand -hex 32
 
 Open `.env.prod` in an editor and replace every `change-me` value:
 
-- Set `OPENCLOCKWORK_VERSION=2.6.0` for this release. Use the same explicit
+- Set `OPENCLOCKWORK_VERSION=2.7.0` for this release. Use the same explicit
   version for the API and web images; never deploy `latest`.
 - Put the first command's output into `POSTGRES_PASSWORD` and replace
   `change-me-database-password` inside `DATABASE_URL` with that exact same
@@ -596,7 +596,7 @@ You can support the project through
 - [Roadmap and release priorities](ROADMAP.md)
 - [iPad terminal setup and operations (German)](docs/IPAD_TERMINAL_SETUP.de.md)
 - [PIN and authentication audit operations (German)](docs/TERMINAL_AUTH_OPERATIONS.de.md)
-- [2.6.0 release notes](RELEASE_NOTES.md#openclockwork-v260)
+- [2.7.0 release notes](RELEASE_NOTES.md#openclockwork-v270)
 - [Upgrade procedure](UPGRADING.md)
 - [Release process](RELEASING.md)
 - [Host-independent Docker and container operations](docs/CONTAINER_DEPLOYMENT.md)
