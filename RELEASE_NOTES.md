@@ -1,3 +1,28 @@
+# OpenClockwork v2.7.1
+
+## Container security updates
+
+- Update the API runtime and both image build stages from Node.js 24.22.3
+  to 24.24.0 LTS; CI and release verification use the same patched version.
+  [Node.js security release](https://nodejs.org/en/blog/release/v24.24.0)
+- Update the unprivileged web runtime from nginx 1.30.8 to 1.30.9.
+  Both base images remain pinned to verified registry manifest digests.
+  The updated Node.js Alpine image uses Alpine 3.25 (previously 3.24).
+  [nginx security advisories](https://nginx.org/en/security_advisories.html)
+
+## Upgrading from 2.7.0
+
+- Back up PostgreSQL and attachments and deploy matching 2.7.1 API and web
+  images. This patch changes no application behavior or database migrations.
+  Preserve operating mode, volumes, timezone and credentials. If skipping
+  older releases, follow their upgrade requirements too.
+  [Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.7.1/UPGRADING.md#required-for-271)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.7.1`
+- `ghcr.io/patrickschiller/openclockwork-web:2.7.1`
+
 # OpenClockwork v2.7.0
 
 ## Team bookings and approvals
