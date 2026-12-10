@@ -1,6 +1,6 @@
 # Solo mode
 
-Solo mode in OpenClockwork 2.7.0 is for one person managing their own work:
+Solo mode in OpenClockwork 2.7.1 is for one person managing their own work:
 freelancers, independent consultants, and owner-operated businesses. It provides
 time capture, customers, projects, service orders, personal calendar entries, and
 timesheets without manager approvals or a fictional HR department.
@@ -31,11 +31,11 @@ are **not implemented** in this release. See the [roadmap](../ROADMAP.md).
 
 Use the [container deployment guide](CONTAINER_DEPLOYMENT.md)
 for host requirements, independent secrets, TLS, persistent volumes, and backups.
-For release 2.7.0, set the following in your private
+For release 2.7.1, set the following in your private
 `.env.prod`:
 
 ```dotenv
-OPENCLOCKWORK_VERSION=2.7.0
+OPENCLOCKWORK_VERSION=2.7.1
 TZ=UTC
 ```
 
