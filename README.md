@@ -587,9 +587,6 @@ OpenClockwork—including the tablet terminal—remains fully available under
 Apache 2.0. There are no licence keys, paid unlocks, usage limits, or payment
 checks.
 
-You can support the project through
-[GitHub Sponsors](https://github.com/sponsors/patrickschiller).
-
 ## Documentation
 
 - [Complete feature overview](FEATURES.md)
