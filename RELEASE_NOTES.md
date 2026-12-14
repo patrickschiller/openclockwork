@@ -1,3 +1,28 @@
+# OpenClockwork v2.7.2
+
+## Team terminal setup
+
+- Employee profiles show whether clocked terminal breaks are configured in the
+  selected work schedule, or in the default schedule when none is assigned.
+  The read-only status does not indicate whether the break action is available
+  in the current shift. The German troubleshooting guide explains how to set
+  up flexible clocked breaks without automatic deductions.
+  [Issue #89](https://github.com/patrickschiller/openclockwork/issues/89)
+- Removed the GitHub Sponsors link from the README.
+  [PR #90](https://github.com/patrickschiller/openclockwork/pull/90)
+
+## Upgrading from 2.7.1
+
+- Back up PostgreSQL and attachments, deploy matching 2.7.2 API and web images,
+  and reopen browser and PWA tabs. No database migrations or breaking changes.
+  Terminal booking and break calculation are unchanged.
+  [Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.7.2/UPGRADING.md#required-for-272)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.7.2`
+- `ghcr.io/patrickschiller/openclockwork-web:2.7.2`
+
 # OpenClockwork v2.7.1
 
 ## Container security updates

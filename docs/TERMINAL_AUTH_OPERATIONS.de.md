@@ -62,6 +62,23 @@ bewerteten Zeiten. Zugeordnete Führungskräfte und HR finden die Nachprüfung
 unter **Arbeitszeiten**. Dort können sie einen bewerteten Beginn bestätigen,
 frühere Zeit anrechnen oder ein fehlendes Pausenende begründet ergänzen.
 
+### Warum bietet der Kiosk keine Pausenaktion?
+
+Ein fehlender automatischer Pausenabzug schaltet die Pausenaktion nicht frei.
+Für flexible Pausen ohne automatischen Abzug die Abzugsregeln leer lassen und
+im zugeordneten Arbeitszeitplan **Pausen am Terminal stempeln** separat
+aktivieren. Wenn keine festen Pausenzeiten gewünscht sind, keine festen
+Pausenfenster eintragen. Im Mitarbeiterprofil unter **Arbeitszeit** siehst du,
+ob die Funktion im ausgewählten Plan (bei fehlender Zuordnung im Standardplan)
+konfiguriert ist. Das ist keine Aussage über die aktuelle Schicht.
+
+Nach dem Speichern mit einer frisch **am Terminal** begonnenen Schicht testen:
+Eine schon offene Schicht erhält die dafür nötige Terminalaufnahme nicht
+nachträglich. Tagesberechnung und Terminalregeln können nicht gleichzeitig
+aktiv sein. Beim Wechsel zwischen diesen Modi gilt die neue Einstellung erst
+ab dem nächsten lokalen Kalendertag; erst dann eine neue Schicht zum Testen
+beginnen. Siehe [Gestempelte Pausen und Zeitraster](#gestempelte-pausen-und-zeitraster).
+
 ## Projekttätigkeiten am PIN-Terminal
 
 Seit 2.4.0 kann HR unter **Terminals** für ein PIN-fähiges Gerät
@@ -116,8 +133,8 @@ Audit-Rechte oder Rollentrennung unsicher sind. Das optionale
 `docker-compose.terminal-pin.yml` trennt Migrationsjob und API-Start; es setzt
 `MIGRATION_DATABASE_URL`, Runtime-Passwort und unabhängige PIN-/Audit-Secrets
 voraus. Mit der Produktions-Compose-Datei und passenden API-/Web-Images ab
-Version 2.1.0 kombinieren. Für Release 2.7.1 gilt
-`OPENCLOCKWORK_VERSION=2.7.1`. Das Overlay
+Version 2.1.0 kombinieren. Für Release 2.7.2 gilt
+`OPENCLOCKWORK_VERSION=2.7.2`. Das Overlay
 ersetzt den Migrationsstart in der API durch den getrennten Job. `DATABASE_URL`
 verwendet danach den Runtime-Benutzer mit demselben Passwort, das
 `TERMINAL_RUNTIME_DB_PASSWORD` für die Rolleneinrichtung bereitstellt.

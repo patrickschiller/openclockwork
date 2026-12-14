@@ -109,10 +109,10 @@ export function isWorkingTimeValid(draft: WorkingTimeDraft) {
   );
 }
 
-function terminalRulesFor(scheduleId: string, schedules: WorkScheduleDto[]) {
+function scheduleFor(scheduleId: string, schedules: WorkScheduleDto[]) {
   return schedules.find((schedule) =>
     scheduleId ? schedule.id === scheduleId : schedule.isDefault,
-  )?.terminalRules;
+  );
 }
 
 export function workingTimePayload(
@@ -120,7 +120,10 @@ export function workingTimePayload(
   schedules: WorkScheduleDto[],
   employee?: EmployeeDto,
 ) {
-  const terminalRules = terminalRulesFor(draft.workScheduleId, schedules);
+  const terminalRules = scheduleFor(
+    draft.workScheduleId,
+    schedules,
+  )?.terminalRules;
   const scheduleChanged =
     employee && draft.workScheduleId !== (employee.workScheduleId ?? '');
 
@@ -356,7 +359,8 @@ export function EmployeeWorkingTimeFields({
 }) {
   const { t, enumLabel } = useI18n();
   const holidayDatesId = useId();
-  const terminalRules = terminalRulesFor(draft.workScheduleId, schedules ?? []);
+  const selectedSchedule = scheduleFor(draft.workScheduleId, schedules ?? []);
+  const terminalRules = selectedSchedule?.terminalRules;
   const holidayDatesValid = validHolidayDates(draft.holidayDatesText);
   const hasSelectedSchedule = schedules?.some(
     ({ id }) => id === draft.workScheduleId,
@@ -469,6 +473,21 @@ export function EmployeeWorkingTimeFields({
           })),
         ]}
       />
+      {selectedSchedule && (
+        <dl className="text-sm sm:col-span-2">
+          <dt className="font-medium">{t('employeeProfile.terminalPauses')}</dt>
+          <dd>
+            {t(
+              terminalRules
+                ? 'employeeProfile.terminalPausesConfigured'
+                : 'employeeProfile.terminalPausesNotConfigured',
+            )}
+            <p className="text-xs text-muted-foreground">
+              {t('employeeProfile.terminalPausesHint')}
+            </p>
+          </dd>
+        </dl>
+      )}
       {terminalRules && (
         <>
           <EmployeeSelect
