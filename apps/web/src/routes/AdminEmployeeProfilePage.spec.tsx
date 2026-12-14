@@ -290,6 +290,19 @@ it('gives a missing profile a return link without displaying any editing actions
   expect(updateEmployee).not.toHaveBeenCalled();
 });
 
+it('shows terminal break configuration from the default schedule when none is assigned', async () => {
+  currentRecord.workScheduleId = null;
+  currentRecord.workScheduleName = null;
+  renderProfile();
+
+  const work = within(
+    await screen.findByRole('region', { name: 'Arbeitszeit' }),
+  );
+  expect(await work.findByText('Im Arbeitszeitplan konfiguriert')).toBeTruthy();
+  expect(work.getByLabelText('Sollstart am Terminal')).toBeTruthy();
+  expect(updateEmployee).not.toHaveBeenCalled();
+});
+
 it('requires an explicit save for plan, terminal and holiday changes and preserves existing contract facts', async () => {
   workSchedules.mockResolvedValue([
     schedule,
@@ -314,6 +327,7 @@ it('requires an explicit save for plan, terminal and holiday changes and preserv
   );
   expect(history.getByText('Historical plan')).toBeTruthy();
   const work = within(screen.getByRole('region', { name: 'Arbeitszeit' }));
+  expect(work.getByText('Im Arbeitszeitplan konfiguriert')).toBeTruthy();
   const scheduleInput = work.getByLabelText('Arbeitszeitplan');
   const terminalStart = work.getByLabelText('Sollstart am Terminal');
   expect(readValue(terminalStart)).toBe('07:00');
@@ -357,6 +371,7 @@ it('requires an explicit save for plan, terminal and holiday changes and preserv
   );
 
   fireEvent.change(scheduleInput, { target: { value: 'schedule-3' } });
+  expect(work.getByText('Im Arbeitszeitplan nicht konfiguriert')).toBeTruthy();
   expect(work.queryByLabelText('Sollstart am Terminal')).toBeNull();
   expect(work.queryByText('Änderungen gespeichert.')).toBeNull();
   expect(updateEmployee).toHaveBeenCalledTimes(1);

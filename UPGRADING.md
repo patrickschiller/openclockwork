@@ -27,6 +27,15 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Required for 2.7.2
+
+Back up PostgreSQL and attachments, then follow the standard
+[deployment procedure](#1-prepare-and-back-up) using matching 2.7.2 API and web
+images. Preserve operating mode, volumes, timezone and credentials. This
+release adds no migrations or breaking changes. Reopen browser and PWA tabs
+and, in Team mode, verify the terminal-break configuration in an employee
+profile. Follow the intervening requirements when skipping releases.
+
 ## Required for 2.7.1
 
 Back up PostgreSQL and attachments, then follow the standard
@@ -593,7 +602,7 @@ opt-ins listed above.
 ## 2. Select and pull the release
 
 Set `OPENCLOCKWORK_VERSION` in `.env.prod` to the exact version from the GitHub
-Release, **`2.7.1` for this upgrade**, after preserving the old configuration in
+Release, **`2.7.2` for this upgrade**, after preserving the old configuration in
 the backup set. Pin matching API/web versions or verified digests. Do not use
 `latest`, a mutable `:local` image, or a source-build override for an unattended
 production upgrade. Keep the same PostgreSQL major version; a PostgreSQL major

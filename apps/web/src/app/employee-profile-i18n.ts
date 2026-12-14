@@ -16,6 +16,12 @@ export const employeeProfileDe = {
     'Die Arbeitszeitpläne konnten nicht geladen werden.',
   'employeeProfile.managerUnavailable':
     'Zugeordnete Führungskraft nicht verfügbar',
+  'employeeProfile.terminalPauses': 'Gestempelte Terminalpausen',
+  'employeeProfile.terminalPausesConfigured': 'Im Arbeitszeitplan konfiguriert',
+  'employeeProfile.terminalPausesNotConfigured':
+    'Im Arbeitszeitplan nicht konfiguriert',
+  'employeeProfile.terminalPausesHint':
+    'Im Arbeitszeitplan unter „Pausen am Terminal stempeln“ ändern. Die Anzeige sagt nicht, ob die Pausenaktion in der aktuellen Schicht verfügbar ist.',
   'employeeProfile.scheduleUnavailable':
     'Zugeordneter Arbeitszeitplan nicht verfügbar',
   'employeeProfile.deactivateImpact':
@@ -38,6 +44,12 @@ export const employeeProfileEn = {
   'employeeProfile.managersLoadFailed': 'Managers could not be loaded.',
   'employeeProfile.schedulesLoadFailed': 'Work schedules could not be loaded.',
   'employeeProfile.managerUnavailable': 'Assigned manager unavailable',
+  'employeeProfile.terminalPauses': 'Clocked terminal breaks',
+  'employeeProfile.terminalPausesConfigured': 'Configured in the work schedule',
+  'employeeProfile.terminalPausesNotConfigured':
+    'Not configured in the work schedule',
+  'employeeProfile.terminalPausesHint':
+    'Change “Record breaks at the terminal” in the work schedule. This status does not indicate whether the break action is available in the current shift.',
   'employeeProfile.scheduleUnavailable': 'Assigned work schedule unavailable',
   'employeeProfile.deactivateImpact':
     '{name} will no longer be able to sign in or book time at a terminal. Their employee account and history will be retained.',

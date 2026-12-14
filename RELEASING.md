@@ -25,7 +25,9 @@ public-contract impact. Use matching metadata in five places:
 5. Run `RELEASE_TAG=vMAJOR.MINOR.PATCH pnpm release:verify-tag` and the full CI
    suite.
 
-For 2.7.1, verify Node.js 24.24.0 and nginx 1.30.9 in the built images.
+For 2.7.2, verify that the Team employee profile shows the configured and
+not configured terminal-break states, including the default schedule when no
+plan is assigned. Verify Node.js 24.24.0 and nginx 1.30.9 in the built images.
 Retain the 2.7.0 regression checks: check a running project switch in Team mode, including on mobile.
 Check that the Team Cockpit filters by employee, that an assigned HR admin can
 make both approval decisions in separate steps, and that covered absence days
@@ -39,8 +41,8 @@ annotated tag on the exact merge commit and push it:
 ```bash
 git switch main
 git pull --ff-only
-git tag -a v2.7.1 -m "OpenClockwork v2.7.1"
-git push origin v2.7.1
+git tag -a v2.7.2 -m "OpenClockwork v2.7.2"
+git push origin v2.7.2
 ```
 
 The release workflow verifies the tag and notes, runs Nx and API end-to-end
@@ -56,8 +58,8 @@ pulled anonymously by self-hosted installations.
 ## Verify the published release
 
 ```bash
-docker pull ghcr.io/patrickschiller/openclockwork-api:2.7.1
-docker pull ghcr.io/patrickschiller/openclockwork-web:2.7.1
+docker pull ghcr.io/patrickschiller/openclockwork-api:2.7.2
+docker pull ghcr.io/patrickschiller/openclockwork-web:2.7.2
 ```
 
 Confirm that the GitHub Release is marked latest, contains the curated upgrade
