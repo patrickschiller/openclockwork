@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import PDFDocument from 'pdfkit';
 import { renderWorkingTimePdf } from '../../../api/src/app/reports/working-time-pdf';
 import {
   createTestApp,
@@ -351,7 +352,7 @@ describe('Project-independent working-time reports', () => {
     }
   });
 
-  it('downloads PDF attachments for single, selected and all employees in both languages', async () => {
+  it('downloads PDF attachments for single, selected and all employees in the supported languages', async () => {
     const { hr, manager, report, foreign } = await fixture();
     const token = await login(ctx.http, hr.email);
     await ctx.prisma.employee.update({
@@ -384,37 +385,57 @@ describe('Project-independent working-time reports', () => {
       ],
     });
 
-    for (const filter of [
-      `&employeeId=${report.id}`,
-      `&employeeIds=${report.id}&employeeIds=${foreign.id}&locale=en`,
-      `&employeeIds=${foreign.id}&locale=de`,
-      `&employeeId=${manager.id}`,
-      '',
-    ]) {
-      const result = await ctx.http
-        .get(
-          `/api/reports/working-times.pdf?from=2026-08-01&to=2026-08-31${filter}`,
-        )
-        .set('Authorization', `Bearer ${token}`)
-        .buffer(true)
-        .parse((res, callback) => {
-          const chunks: Buffer[] = [];
-          res.on('data', (chunk: Buffer) => chunks.push(chunk));
-          res.on('end', () => callback(null, Buffer.concat(chunks)));
-          res.on('error', callback);
-        })
-        .expect(200);
-      expect(result.headers['content-type']).toContain('application/pdf');
-      expect(result.headers['content-disposition']).toBe(
-        'attachment; filename="openclockwork-working-times-2026-08-01-2026-08-31.pdf"',
-      );
-      expect(result.headers['cache-control']).toContain('no-store');
-      expect(result.headers['x-content-type-options']).toBe('nosniff');
-      expect(Buffer.isBuffer(result.body)).toBe(true);
-      expect((result.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
-      expect((result.body as Buffer).subarray(-20).toString()).toContain(
-        '%%EOF',
-      );
+    // Observe the labels sent to the real PDF renderer, not just its locale input.
+    const renderedText = jest.spyOn(PDFDocument.prototype, 'text');
+    try {
+      for (const filter of [
+        `&employeeId=${report.id}`,
+        `&employeeIds=${report.id}&employeeIds=${foreign.id}&locale=en`,
+        `&employeeIds=${foreign.id}&locale=de`,
+        `&employeeId=${report.id}&locale=sv`,
+        `&employeeId=${manager.id}`,
+        '',
+      ]) {
+        renderedText.mockClear();
+        const result = await ctx.http
+          .get(
+            `/api/reports/working-times.pdf?from=2026-08-01&to=2026-08-31${filter}`,
+          )
+          .set('Authorization', `Bearer ${token}`)
+          .buffer(true)
+          .parse((res, callback) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (chunk: Buffer) => chunks.push(chunk));
+            res.on('end', () => callback(null, Buffer.concat(chunks)));
+            res.on('error', callback);
+          })
+          .expect(200);
+        expect(result.headers['content-type']).toContain('application/pdf');
+        expect(result.headers['content-disposition']).toBe(
+          'attachment; filename="openclockwork-working-times-2026-08-01-2026-08-31.pdf"',
+        );
+        expect(result.headers['cache-control']).toContain('no-store');
+        expect(result.headers['x-content-type-options']).toBe('nosniff');
+        expect(Buffer.isBuffer(result.body)).toBe(true);
+        expect((result.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+        expect((result.body as Buffer).subarray(-20).toString()).toContain(
+          '%%EOF',
+        );
+        if (filter.includes('locale=sv')) {
+          const text = renderedText.mock.calls.map(([value]) => value);
+          expect(text).toEqual(
+            expect.arrayContaining([
+              'OpenClockwork | Arbetstidsredovisning',
+              expect.stringContaining('Anställningsnummer'),
+              expect.stringContaining('Period: 2026-08-01 - 2026-08-31'),
+              'Dagssumma 2026-08-10',
+              'Godkänd\nAutomatiskt avdrag',
+            ]),
+          );
+        }
+      }
+    } finally {
+      renderedText.mockRestore();
     }
   });
 

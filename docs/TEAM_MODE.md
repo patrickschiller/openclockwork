@@ -98,7 +98,7 @@ switch succeeds.
 7. **Run a pilot.** Test bookings, requests, manager/HR decisions, reports,
    backups, restore, and the chosen mobile devices with non-sensitive data.
 
-Language and country rules are separate. German and English UI are selectable
+Language and country rules are separate. German, English, and Swedish are selectable
 at login and in the application. New employee records have no assumed regional
 calendar or annual leave entitlement; new schedules have no automatic break
 deduction. German regional calendars are optional presets, and custom holiday

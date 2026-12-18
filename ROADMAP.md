@@ -27,7 +27,7 @@ The roadmap describes planned scope and dependencies. See
 
 Implemented foundations include:
 
-- [x] German and English UI, browser-language detection, English fallback, and
+- [x] German, English, and Swedish UI, browser-language detection, English fallback, and
       locale-aware display formatting.
 - [x] Explicit installation working timezone and independently configured kiosk
       display timezone, with UTC as the neutral deployment default.

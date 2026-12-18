@@ -2,7 +2,8 @@
 
 OpenClockwork 2.7.2 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
-data, and configuration under the operator's control, with German and English UI.
+data, and configuration under the operator's control, with German, English,
+and Swedish UI.
 
 Team employee administration now has a searchable directory and dedicated HR
 profiles. From an employee's profile, HR can assign a work schedule, review
@@ -83,8 +84,8 @@ reporting are available in Team mode.
 
 The React application is installable as a Progressive Web App with layouts for
 desktop, tablet, and narrow phone screens. The compact profile icon
-opens an identity menu with name, email, role, and logout. German and English
-can be switched from the login, employee shell, and kiosk.
+opens an identity menu with name, email, role, and logout. German, English,
+and Swedish can be switched from the login, employee shell, and kiosk.
 
 The primary phone navigation is intentionally task-focused. Solo uses
 **Overview, Times, Calendar, Reports, More**; customers, projects, and settings
@@ -321,7 +322,9 @@ bookings, and customer-facing activity reports in one administrative workflow.
   without bookings and flags dates with missing contract facts.
 - Direct PDF download for individual employees or a bulk selection, with separate
   employee sections, personnel numbers, explicit timezone, full timestamps,
-  booking-day/period totals, approval state, and warnings for open timers
+  booking-day/period totals, approval state, and warnings for open timers.
+  The PDF is localised into the selected interface language (German, English,
+  or Swedish).
 - Historical inactive employees remain selectable for working-time exports
 - Opt-in clock-in and clock-out locations in the report table and CSV export,
   combining durable terminal labels with available GPS coordinates and accuracy
@@ -372,10 +375,12 @@ local rules and calendar coverage for each period in use.
 
 ## Languages, accessibility, and responsive design
 
-- German and English UI across login, Solo, employee, manager, HR, and kiosk routes
+- German, English, and Swedish UI across login, Solo, employee, manager, HR,
+  and kiosk routes
 - Central translation catalogue for labels, validation, states, and empty views
 - Browser-language detection with English fallback and regional date formatting
 - Persistent language and theme preferences
+- Localised working-time PDF exports in the selected interface language
 - Keyboard-operable account and mobile overflow menus
 - Semantic labels for navigation, forms, buttons, progress indicators, and QR
   images

@@ -101,7 +101,7 @@ Working days initially use Monday–Friday but create no target obligation while
 targets are disabled. Review that selection before enabling any account that
 uses working days.
 
-German and English are available from the login screen and application header.
+German, English, and Swedish are available from the login screen and application header.
 The language choice is remembered; it does not select a country's calendar or
 working-time rules.
 

@@ -35,10 +35,11 @@ steps. The working-time comparison shows the days covered by absences and
 how each day affects contractual target time.
 [2.7.0 release notes](RELEASE_NOTES.md#openclockwork-v270)
 
-The interface is available in German and English on phones, tablets, and
-desktops. Language is independent of working-time rules: targets, breaks,
-holidays, and leave are explicit configuration, not assumptions about your
-country. No proprietary time-clock hardware or hosted subscription is required.
+The interface is available in German, English, and Swedish on phones,
+tablets, and desktops. Language is independent of working-time rules:
+targets, breaks, holidays, and leave are explicit configuration, not
+assumptions about your country. No proprietary time-clock hardware or hosted
+subscription is required.
 
 **Upgrades preserve the installation's operating mode.** A mode change is a
 separate, authenticated administrator action with a preview and safety
@@ -117,9 +118,10 @@ Solo customer-management and billable-timesheet UI.
   for how exports show terminal break stamps and automatic deductions.
 - **Self-hosted and API-first.** Run the PostgreSQL, NestJS and React stack with
   Docker Compose on your own host. The API supports OpenAPI and Socket.IO.
-- **Localised interface.** German and English translations, browser-aware dates,
-  and a persistent language switcher across login, Solo, employee, manager, HR,
-  and kiosk experiences.
+- **Localised interface.** German, English, and Swedish translations,
+  browser-aware dates, and a persistent language switcher across login, Solo,
+  employee, manager, HR, and kiosk experiences. Working-time PDF exports use
+  the selected interface language.
 
 Solo corrections are owner actions, not employee approval requests. Optional
 personal policies are effective-dated; changing tomorrow's rules does not
@@ -293,7 +295,7 @@ pnpm nx run-many -t serve -p api,web
 Open `http://localhost:4200`. Vite proxies API calls to
 `http://localhost:3000`. The interface uses a supported browser language, falling
 back to English. Use the language menu on the login screen or in the application
-header to choose English or German; your choice is saved.
+header to choose English, German, or Swedish; your choice is saved.
 
 The bootstrap command is for an empty employee table and asks you to choose
 Solo or Team. Keep an existing `.env` and its database identity when returning

@@ -47,7 +47,7 @@ If you forgot to sign off, fix the latest commit with `git commit --amend -s` or
 - Frontend: Tailwind for styling. Component-local state via React; cross-cutting state via the patterns established in `apps/web`.
 - Database: schema changes go through Prisma migrations. Never edit a migration after it has been merged to `main`.
 - All public APIs are documented through their OpenAPI spec (NestJS Swagger). UI uses the generated client.
-- Keep user-facing text in the English/German translation catalogue. Do not infer holiday calendars, working-time rules, currencies, or tax settings from the UI language.
+- Keep user-facing text in the German, English, and Swedish translation catalogues. Preserve interpolation placeholders in every language. Do not infer holiday calendars, working-time rules, currencies, or tax settings from the UI language.
 
 ## Code of Conduct
 

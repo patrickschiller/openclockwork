@@ -16,7 +16,7 @@ who needs to make decisions about the recorded work.
 | Can I use a shared tablet terminal?   | No                                                                                | Yes. QR or PIN with optional break stamping and PIN activity selection |
 | Can I invite colleagues?              | Switch to Team before adding another active person                                | HR creates employee accounts; email invitations are not implemented    |
 | Are invoices or agent usage included? | No                                                                                | No                                                                     |
-| Which UI languages are available?     | German and English                                                                | German and English, including kiosk routes                             |
+| Which UI languages are available?     | German, English, and Swedish                                                      | German, English, and Swedish, including kiosk routes                   |
 
 Use [the Solo guide](SOLO_MODE.md) for independent work and [the Team guide](TEAM_MODE.md)
 for organisation setup. Both share the [production installation](../README.md#production-installation-step-by-step),
