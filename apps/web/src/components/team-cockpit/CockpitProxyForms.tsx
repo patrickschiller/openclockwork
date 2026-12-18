@@ -14,10 +14,8 @@ import { api, type BookableProjectDto } from '../../api/client';
 import { useCurrentUser } from '../../app/auth';
 import { useI18n } from '../../app/i18n';
 import { useOnline } from '../../app/use-online';
-import {
-  zonedDateTimeCandidates,
-  zonedUtcOffsetLabel,
-} from '../../lib/iana-date-time';
+import { zonedDateTimeCandidates } from '../../lib/iana-date-time';
+import { ZonedInput } from '../shared/ZonedInput';
 import { refreshTeamCockpit } from './cache';
 
 type Employee = { id: string; firstName: string; lastName: string };
@@ -63,79 +61,6 @@ export function CockpitProxyForms(props: Props) {
       key={`${user.id}:${user.role}:${props.employee.id}:${props.timeZone}`}
       {...props}
     />
-  );
-}
-
-function ZonedInput({
-  id,
-  label,
-  timeZone,
-  value,
-  choice,
-  onChange,
-  onChoose,
-}: {
-  id: string;
-  label: string;
-  timeZone: string;
-  value: string;
-  choice: string;
-  onChange: (value: string) => void;
-  onChoose: (value: string) => void;
-}) {
-  const { t } = useI18n();
-  const candidates = useMemo(
-    () => zonedDateTimeCandidates(value, timeZone),
-    [value, timeZone],
-  );
-  const iso =
-    candidates.length === 1
-      ? candidates[0]
-      : candidates.includes(choice)
-        ? choice
-        : '';
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        type="datetime-local"
-        step="0.001"
-        required
-        value={value}
-        aria-describedby={`${id}-help`}
-        aria-invalid={!!value && !iso}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <div id={`${id}-help`} className="text-sm text-muted-foreground">
-        {value && candidates.length === 0 && (
-          <p role="alert">{t('cockpitProxy.gap')}</p>
-        )}
-        {candidates.length > 1 && (
-          <>
-            <p>{t('cockpitProxy.fold')}</p>
-            <Label htmlFor={`${id}-choice`}>
-              {t('cockpitProxy.occurrence', { field: label })}
-            </Label>
-            <select
-              id={`${id}-choice`}
-              required
-              className={selectClass}
-              value={iso}
-              onChange={(e) => onChoose(e.target.value)}
-            >
-              <option value="">{t('cockpitProxy.chooseOccurrence')}</option>
-              {candidates.map((candidate) => (
-                <option key={candidate} value={candidate}>
-                  {zonedUtcOffsetLabel(candidate, timeZone)} · {candidate}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-        {iso && <p>{t('cockpitProxy.instant', { iso })}</p>}
-      </div>
-    </div>
   );
 }
 

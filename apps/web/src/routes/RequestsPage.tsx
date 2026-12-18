@@ -23,6 +23,7 @@ import {
 } from '../components/VacationCancellationDialog';
 import {
   api,
+  type CreateRequestType,
   type RequestDto,
   type RequestType,
   type TimeAdjustmentTargetDto,
@@ -420,7 +421,13 @@ function NewRequestForm({
   const { t, enumLabel, languageTag } = useI18n();
   const employeeId = user.id;
   const today = isoDateOnly(new Date());
-  const [type, setType] = useState<RequestType>(request?.type ?? 'Vacation');
+  const [type, setType] = useState<CreateRequestType>(
+    // NewRequestForm never edits a CorrectionPrompt; default defensively so the
+    // generic creation payload can only carry the four selectable types.
+    request?.type && request.type !== 'CorrectionPrompt'
+      ? request.type
+      : 'Vacation',
+  );
   const [from, setFrom] = useState(request?.from.slice(0, 10) ?? today);
   const [to, setTo] = useState(request?.to.slice(0, 10) ?? today);
   const fromTime = useLocalDateTime(
@@ -624,7 +631,7 @@ function NewRequestForm({
             id="type"
             disabled={!!request}
             value={type}
-            onChange={(e) => setType(e.target.value as RequestType)}
+            onChange={(e) => setType(e.target.value as CreateRequestType)}
             className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           >
             {TYPES.map((t) => (

@@ -38,6 +38,11 @@ import {
   employeeProfileEn,
   employeeProfileSv,
 } from './employee-profile-i18n';
+import {
+  correctionPromptDe,
+  correctionPromptEn,
+  correctionPromptSv,
+} from './correction-prompt-i18n';
 
 export type Locale = 'de' | 'en' | 'sv';
 type Variables = Record<string, string | number>;
@@ -60,6 +65,7 @@ const de: Catalog = {
   ...employeeDirectoryDe,
   ...employeeProfileDe,
   ...workingTimeDe,
+  ...correctionPromptDe,
   ...cockpitDe,
   ...cockpitHistoryDe,
   ...cockpitProxyDe,
@@ -933,6 +939,7 @@ const en: Catalog = {
   ...employeeDirectoryEn,
   ...employeeProfileEn,
   ...workingTimeEn,
+  ...correctionPromptEn,
   ...cockpitEn,
   ...cockpitHistoryEn,
   ...cockpitProxyEn,
@@ -1793,6 +1800,7 @@ const sv: Catalog = {
   ...employeeDirectorySv,
   ...employeeProfileSv,
   ...workingTimeSv,
+  ...correctionPromptSv,
   ...cockpitSv,
   ...cockpitHistorySv,
   ...cockpitProxySv,

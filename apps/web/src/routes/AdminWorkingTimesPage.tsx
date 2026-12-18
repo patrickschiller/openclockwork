@@ -23,6 +23,10 @@ import {
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
 import { useI18n } from '../app/i18n';
+import {
+  CorrectionPromptDialog,
+  type PromptBooking,
+} from '../components/timeentries/CorrectionPromptDialog';
 import { TerminalCaptureDetails } from '../components/timeentries/TerminalCaptureDetails';
 
 interface CsvLabels {
@@ -447,6 +451,7 @@ export function AdminWorkingTimesPage() {
   const [includeLocations, setIncludeLocations] = useState(false);
   const [pdfPending, setPdfPending] = useState(false);
   const [pdfFailed, setPdfFailed] = useState(false);
+  const [prompt, setPrompt] = useState<PromptBooking | null>(null);
   const isHr = user.role === 'HRAdmin';
   const isAuthorized = isHr || user.role === 'Manager';
   const orderedRange = from !== '' && to !== '' && from <= to;
@@ -901,6 +906,47 @@ export function AdminWorkingTimesPage() {
                         )}
                         <td className="py-2">
                           {enumLabel(row.status)}
+                          {row.correctionTarget &&
+                            user.id !== row.employeeId &&
+                            (row.status === 'Pending' ||
+                              row.status === 'Approved') &&
+                            (row.correctionTarget.state === 'Available' ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="mt-1 block"
+                                aria-haspopup="dialog"
+                                onClick={(event) => {
+                                  if (!row.correctionTarget || !report.data)
+                                    return;
+                                  // Pin the exact displayed revision and original interval,
+                                  // including the part outside a clipped report period.
+                                  setPrompt({
+                                    ...row.correctionTarget,
+                                    timeZone: report.data.timeZone,
+                                    employeeId: row.employeeId,
+                                    employeeName: row.employeeName,
+                                    targetTimeEntryId: row.id,
+                                    trigger: event.currentTarget,
+                                  });
+                                }}
+                              >
+                                {t('correction.requestAction')}
+                              </Button>
+                            ) : (
+                              <p
+                                className="mt-1 text-xs text-muted-foreground"
+                                role="status"
+                              >
+                                {t(
+                                  row.correctionTarget.state ===
+                                    'PendingEmployee'
+                                    ? 'correction.pendingEmployee'
+                                    : 'correction.adjustmentPending',
+                                )}
+                              </p>
+                            ))}
                           {row.terminalCapture && (
                             <TerminalCaptureDetails
                               capture={row.terminalCapture}
@@ -958,6 +1004,12 @@ export function AdminWorkingTimesPage() {
           )}
         </CardContent>
       </Card>
+      {prompt && (
+        <CorrectionPromptDialog
+          booking={prompt}
+          onClose={() => setPrompt(null)}
+        />
+      )}
     </div>
   );
 }
