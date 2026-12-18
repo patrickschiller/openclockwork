@@ -229,7 +229,8 @@ describe('Project-independent working-time reports', () => {
       ).body;
     const before = await load(managerToken);
     for (const body of [before, await load(hrToken)]) {
-      const row = body.rows.find((item) => item.id === target.id)!;
+      const row = body.rows.find((item) => item.id === target.id);
+      if (!row) throw new Error('Overnight booking missing from the report');
       expect(row.clockIn).toBe('2026-08-10T22:00:00.000Z');
       expect(row.correctionTarget).toEqual({
         clockIn: overnight.clockIn.toISOString(),

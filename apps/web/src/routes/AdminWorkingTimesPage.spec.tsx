@@ -216,7 +216,8 @@ describe('AdminWorkingTimesPage', () => {
       expect(submit.disabled).toBe(true);
       fireEvent.change(reason, { target: { value: '  Pause prüfen  ' } });
       fireEvent.click(submit);
-      fireEvent.submit(submit.form!);
+      if (!submit.form) throw new Error('Correction action must submit a form');
+      fireEvent.submit(submit.form);
       await waitFor(() => expect(promptMock).toHaveBeenCalledTimes(1));
       expect(promptMock).toHaveBeenCalledWith({
         employeeId: row.employeeId,

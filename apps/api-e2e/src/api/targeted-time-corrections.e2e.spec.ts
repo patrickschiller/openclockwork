@@ -1546,8 +1546,9 @@ describe('Targeted TimeAdjustment corrections (#43)', () => {
         answer(parent.id, row),
       ]);
       expect(replies.map((reply) => reply.status).sort()).toEqual([201, 409]);
-      const child = replies.find((reply) => reply.status === 201)!
-        .body as RequestDto;
+      const winner = replies.find((reply) => reply.status === 201);
+      if (!winner) throw new Error('No correction reply was created');
+      const child = winner.body as RequestDto;
       expect(child).toMatchObject({
         correctionPromptId: parent.id,
         from: IN,
@@ -1570,7 +1571,8 @@ describe('Targeted TimeAdjustment corrections (#43)', () => {
       const row = await entry();
       const replies = await Promise.all([prompt(row), prompt(row, {}, hr)]);
       expect(replies.map((reply) => reply.status).sort()).toEqual([201, 409]);
-      const winner = replies.find((reply) => reply.status === 201)!;
+      const winner = replies.find((reply) => reply.status === 201);
+      if (!winner) throw new Error('No prompt was created');
       const promptId = (winner.body as RequestDto).id;
       // Cancel it so the outstanding-correction branch is what rejects later.
       await ctx.http
