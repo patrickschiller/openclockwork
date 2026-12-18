@@ -150,3 +150,82 @@ export const cockpitProxyEn: Record<string, string> = {
     'Recording on behalf is only available for other employees in the permitted team.',
   'cockpitProxy.offline': 'Offline: recording on behalf is disabled.',
 };
+
+export const cockpitProxySv: Record<string, string> = {
+  'cockpitProxy.directoryFailed':
+    'Det gick inte att läsa in hela listan över ersättare. Val inom teamet är fortfarande tillgängliga; uppdatera för att välja andra kollegor.',
+  'cockpitProxy.title': 'Registrera som ställföreträdare',
+  'cockpitProxy.beneficiary': 'För {name}',
+  'cockpitProxy.action': 'Åtgärd',
+  'cockpitProxy.clockIn': 'Stämpla in nu',
+  'cockpitProxy.manual': 'Registrera avslutad tid i efterhand',
+  'cockpitProxy.absence': 'Registrera frånvaro',
+  'cockpitProxy.request': 'Ansök om frånvaro',
+  'cockpitProxy.clockInHelp':
+    'Servern använder aktuell tid. Medarbetaren stämplar sedan ut via det vanliga flödet.',
+  'cockpitProxy.manualHelp':
+    'Endast avslutade tidsperioder bakåt i tiden. Servern tillämpar lagstadgade och avtalade raster. Tid utanför ramtiden kräver fortfarande godkännande av chef och bekräftelse från HR.',
+  'cockpitProxy.absenceHelp':
+    'Direktregistrering utan godkännandeflöde för ansökningar. Ange inga diagnoser, medicinska uppgifter eller intyg.',
+  'cockpitProxy.requestHelp':
+    'Ansökan följer det vanliga flödet via ersättare, chef och HR. Registreringen innebär inte att den godkänns.',
+  'cockpitProxy.proxyReason':
+    'Verksamhetsmässigt skäl för ställföreträdande registrering',
+  'cockpitProxy.reasonHelp':
+    'Obligatoriskt: 5–1000 tecken. Beskriv endast det verksamhetsmässiga skälet, utan medicinska uppgifter.',
+  'cockpitProxy.reasonInvalid':
+    'Ange ett verksamhetsmässigt skäl på 5–1000 tecken.',
+  'cockpitProxy.project': 'Projekt (valfritt)',
+  'cockpitProxy.noProject': 'Inget projekt',
+  'cockpitProxy.order': 'Serviceorder (obligatoriskt)',
+  'cockpitProxy.chooseOrder': 'Välj en serviceorder',
+  'cockpitProxy.activity': 'Aktivitet (valfritt)',
+  'cockpitProxy.billable': 'Fakturerbar',
+  'cockpitProxy.note': 'Registreringsanteckning (valfritt)',
+  'cockpitProxy.targetsLoading':
+    'Läser in registreringsobjekt för den här medarbetaren…',
+  'cockpitProxy.targetsFailed':
+    'Det gick inte att läsa in registreringsobjekt. Ladda om innan du registrerar.',
+  'cockpitProxy.targetsEmpty':
+    'Den här medarbetaren har inga tilldelade projekt för tidsregistrering. Det går att registrera utan projekt.',
+  'cockpitProxy.retry': 'Ladda om',
+  'cockpitProxy.targetInvalid':
+    'Kontrollera aktuella registreringsobjekt och välj en giltig serviceorder.',
+  'cockpitProxy.zone': 'Inmatning i serverns tidszon: {timeZone}',
+  'cockpitProxy.clockInTime': 'Start',
+  'cockpitProxy.clockOutTime': 'Slut',
+  'cockpitProxy.occurrence': 'Tidpunkt för {field} (tidsomställning)',
+  'cockpitProxy.chooseOccurrence': 'Välj tidpunkt uttryckligen',
+  'cockpitProxy.gap':
+    'Ogiltig lokal tid eller tidslucka vid tidsomställning. Ange en existerande tidpunkt.',
+  'cockpitProxy.fold':
+    'Den här lokala tiden inträffar två gånger. Välj avsedd tidpunkt med hjälp av UTC-förskjutning och ISO-tidsstämpel.',
+  'cockpitProxy.instant': 'Faktisk ISO-tidpunkt: {iso}',
+  'cockpitProxy.timeInvalid':
+    'Ange båda tidpunkterna entydigt. Sluttiden måste ligga efter starttiden och får inte ligga i framtiden.',
+  'cockpitProxy.kind': 'Frånvarotyp',
+  'cockpitProxy.type': 'Ansökningstyp',
+  'cockpitProxy.from': 'Från (inklusive)',
+  'cockpitProxy.to': 'Till (inklusive)',
+  'cockpitProxy.dateInvalid':
+    'Ange giltiga datum; slutdatumet får inte ligga före startdatumet.',
+  'cockpitProxy.vacationYear':
+    'Semester måste ligga inom ett och samma kalenderår. Dela upp den i två ansökningar.',
+  'cockpitProxy.halfDayStart': 'Första dagen är halvdag',
+  'cockpitProxy.halfDayEnd': 'Sista dagen är halvdag',
+  'cockpitProxy.substitute': 'Ersättare (valfritt)',
+  'cockpitProxy.noSubstitute': 'Ingen ersättare',
+  'cockpitProxy.requestReason': 'Orsak till ansökan (valfritt)',
+  'cockpitProxy.invalid':
+    'Kontrollera alla obligatoriska fält och teckengränser.',
+  'cockpitProxy.submit': 'Spara för {name}',
+  'cockpitProxy.saving': 'Sparar…',
+  'cockpitProxy.saved':
+    'Ställföreträdande registrering sparad. Det vanliga godkännandeflödet är oförändrat.',
+  'cockpitProxy.failed':
+    'Registreringen misslyckades. Kontrollera aktuellt läge och dina uppgifter och försök igen.',
+  'cockpitProxy.unavailable':
+    'Ställföreträdande registrering är endast tillgänglig för andra medarbetare i ditt behöriga team.',
+  'cockpitProxy.offline':
+    'Offline: ställföreträdande registrering är inaktiverad.',
+};

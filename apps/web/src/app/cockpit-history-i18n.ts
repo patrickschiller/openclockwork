@@ -179,3 +179,100 @@ export const cockpitHistoryDe: Record<string, string> = {
   'cockpitHistory.action.ProxyAbsence': 'Abwesenheit stellvertretend erfasst',
   'cockpitHistory.action.ProxyRequest': 'Antrag stellvertretend eingereicht',
 };
+
+export const cockpitHistorySv: Record<string, string> = {
+  'cockpitHistory.title': 'Medarbetarhistorik',
+  'cockpitHistory.classification.WorkingTime': 'Arbetstid',
+  'cockpitHistory.action.ProxyClockedIn': 'Instämplad av ställföreträdare',
+  'cockpitHistory.action.ProxyManualCreated':
+    'Manuellt registrerad av ställföreträdare',
+  'cockpitHistory.action.AbsenceRecorded':
+    'Frånvaro registrerad av ställföreträdare',
+  'cockpitHistory.action.RequestSubmitted':
+    'Ansökan inskickad av ställföreträdare',
+  'cockpitHistory.period': 'Historikperiod',
+  'cockpitHistory.month': 'Månad',
+  'cockpitHistory.quarter': 'Kvartal',
+  'cockpitHistory.year': 'År',
+  'cockpitHistory.custom': 'Anpassad',
+  'cockpitHistory.anchor': 'Referensdatum för kalender',
+  'cockpitHistory.from': 'Historik från',
+  'cockpitHistory.to': 'Historik till (inklusive)',
+  'cockpitHistory.previous': 'Föregående period',
+  'cockpitHistory.next': 'Nästa period',
+  'cockpitHistory.invalid':
+    'Välj giltiga datum i stigande ordning, högst 1 830 dagar.',
+  'cockpitHistory.loading':
+    'Läser in fullständig historik – sidor: {pages}, unika poster: {count}. Alla sidor läses in automatiskt.',
+  'cockpitHistory.failed':
+    'Det gick inte att läsa in hela historiken. Kalendern förblir dold tills alla sidor har lästs in.',
+  'cockpitHistory.retry': 'Försök igen',
+  'cockpitHistory.complete':
+    'Fullständig historik – poster: {count}, sidor: {pages}.',
+  'cockpitHistory.empty': 'Inga poster under den här perioden.',
+  'cockpitHistory.zone': 'Kalenderns tidszon: {zone}. Ögonblicksbild: {at}.',
+  'cockpitHistory.legend': 'Teckenförklaring för arbetsflöde',
+  'cockpitHistory.pendingHint':
+    'Utkast samt väntande, avvisade och avbrutna ansökningar är historik, inte godkänd tillgänglighet. Registrerad sjukfrånvaro, utbildning och flextidsuttag visas separat från godkända ansökningar.',
+  'cockpitHistory.halfDay': 'Halvdag – förmiddag/eftermiddag inte angiven',
+  'cockpitHistory.halfDayStart':
+    'Första dagen: halvdag – förmiddag/eftermiddag inte angiven',
+  'cockpitHistory.halfDayEnd':
+    'Sista dagen: halvdag – förmiddag/eftermiddag inte angiven',
+  'cockpitHistory.running':
+    'Pågår fortfarande; visas endast fram till ögonblicksbilden {at}',
+  'cockpitHistory.exclusiveEnd':
+    'Utstämplingstidpunkten är exklusive; slutdatum för heldagsposter är inklusive.',
+  'cockpitHistory.calendar': 'Historikkalender',
+  'cockpitHistory.records': 'Historikposter',
+  'cockpitHistory.details': 'Granskningsdetaljer',
+  'cockpitHistory.closeDetails': 'Stäng granskningsdetaljer',
+  'cockpitHistory.audit':
+    'Granskningslogg för arbetsflöde och tidsregistrering',
+  'cockpitHistory.auditFailed': 'Det gick inte att läsa in granskningsloggen.',
+  'cockpitHistory.noEvents': 'Inga granskningshändelser registrerade.',
+  'cockpitHistory.events': 'Arbetsflödeshändelser för ansökan',
+  'cockpitHistory.entryAudit': 'Ändringar av tidsregistrering',
+  'cockpitHistory.appliedAudit':
+    'Tillämpade ändringar av tidsregistrering för den här begäran',
+  'cockpitHistory.approvalAudit': 'Godkännandehistorik för tidsregistrering',
+  'cockpitHistory.proxy': 'Registrerad av ställföreträdare',
+  'cockpitHistory.actor': 'Utförd av: {actor}',
+  'cockpitHistory.system': 'System / ej längre tillgänglig person',
+  'cockpitHistory.relatedRequest': 'Relaterad ansökan: {id}',
+  'cockpitHistory.before': 'Före',
+  'cockpitHistory.after': 'Efter',
+  'cockpitHistory.revision': 'Revision: {revision}',
+  'cockpitHistory.gross': 'Brutto: {value} min',
+  'cockpitHistory.break': 'Rast: {value} min',
+  'cockpitHistory.net': 'Netto: {value} min',
+  'cockpitHistory.requiresApproval': 'Godkännande krävs',
+  'cockpitHistory.comparison':
+    'Visa jämförelse av mål och utfall för den här perioden',
+  'cockpitHistory.comparisonLimit':
+    'Jämförelsen av mål och utfall stöder högst 366 dagar. Välj en kortare period; ingen jämförelse beräknas för det här intervallet.',
+  'cockpitHistory.comparisonFailed':
+    'Det gick inte att läsa in jämförelsen av mål och utfall.',
+  'cockpitHistory.kind.TimeEntry': 'Tidsregistrering',
+  'cockpitHistory.kind.Request': 'Ansökan',
+  'cockpitHistory.kind.Absence': 'Registrerad frånvaro',
+  'cockpitHistory.status.Draft': 'Utkast',
+  'cockpitHistory.status.Submitted': 'Inskickad',
+  'cockpitHistory.status.PendingSubstitute': 'Väntar på ersättare',
+  'cockpitHistory.status.PendingManager': 'Väntar på chef',
+  'cockpitHistory.status.PendingHr': 'Väntar på HR',
+  'cockpitHistory.status.BlockedManager': 'Blockerad – chef saknas',
+  'cockpitHistory.status.Open': 'Öppen tidsregistrering',
+  'cockpitHistory.status.Pending': 'Tidsregistrering väntar på godkännande',
+  'cockpitHistory.status.Approved': 'Godkänd',
+  'cockpitHistory.status.Recorded': 'Registrerad (utan godkännandeflöde)',
+  'cockpitHistory.status.Rejected': 'Avvisad',
+  'cockpitHistory.status.Cancelled': 'Avbruten',
+  'cockpitHistory.status.Voided': 'Ogiltigförklarad',
+  'cockpitHistory.action.ProxyClockIn': 'Instämplad av ställföreträdare',
+  'cockpitHistory.action.ProxyManual':
+    'Manuellt registrerad av ställföreträdare',
+  'cockpitHistory.action.ProxyAbsence':
+    'Frånvaro registrerad av ställföreträdare',
+  'cockpitHistory.action.ProxyRequest': 'Ansökan inskickad av ställföreträdare',
+};

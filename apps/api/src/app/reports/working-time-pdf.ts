@@ -25,7 +25,7 @@ export interface WorkingTimePdfInput {
   to: string;
   timeZone: string;
   generatedAt: Date;
-  locale: 'de' | 'en';
+  locale: 'de' | 'en' | 'sv';
   employees: WorkingTimePdfEmployee[];
 }
 
@@ -101,6 +101,42 @@ const labels = {
     approved: 'Approved',
     page: 'Page',
     of: 'of',
+  },
+  sv: {
+    title: 'Arbetstidsredovisning',
+    personalNo: 'Anställningsnummer',
+    employeeId: 'Medarbetar-ID',
+    period: 'Period',
+    timeZone: 'Tidszon',
+    generated: 'Skapad',
+    bookingDay: 'Registreringsdag\nefter start',
+    start: 'Start\nDatum, tid, UTC-förskjutning',
+    end: 'Slut\nDatum, tid, UTC-förskjutning',
+    gross: 'Brutto\nh:mm:ss',
+    break: 'Rastavdrag\nh:mm:ss',
+    net: 'Netto\nh:mm:ss',
+    status: 'Status',
+    dayTotal: 'Dagssumma',
+    periodTotal: 'Periodsumma',
+    noEntries: 'Inga avslutade tidsregistreringar under den valda perioden.',
+    noEmployees: 'Inga medarbetare tillgängliga för den här exporten.',
+    openWarning:
+      'Undantaget: pågående tidsregistreringar utan sluttid ({count} st.). Dessa ingår inte heller i summorna.',
+    provisionalWarning:
+      'Preliminärt: avslutade tidsregistreringar som ännu inte är godkända ({count} st.) ingår i summorna.',
+    intervalNote:
+      'Fördelning sker efter lokal startdag. Intervall över midnatt förblir fullständiga och kapas inte vid periodgränserna. Avvisade och ogiltigförklarade tidsregistreringar är undantagna.',
+    breakNote:
+      'Rastavdrag omfattar beräknade raster eller det konfigurerade automatiska avdraget. Etiketterna visar registrerade och i efterhand korrigerade tider. Brutto och netto kan avvika från det registrerade intervallet vid en terminalregel. Varaktigheter avrundas till sekunder.',
+    recordedBreak: 'Rast registrerad',
+    correctedBreak: 'Rast korrigerad',
+    incompleteBreak: 'Rastslut saknas',
+    automaticBreak: 'Automatiskt avdrag',
+    pending: 'Väntande (preliminär)',
+    open: 'Öppen (preliminär)',
+    approved: 'Godkänd',
+    page: 'Sida',
+    of: 'av',
   },
 } as const;
 

@@ -52,10 +52,10 @@ export class WorkingTimePdfQueryDto extends OmitType(
   WorkingTimeReportQueryDto,
   ['includeLocations'] as const,
 ) {
-  @ApiPropertyOptional({ enum: ['de', 'en'], default: 'de' })
+  @ApiPropertyOptional({ enum: ['de', 'en', 'sv'], default: 'de' })
   @IsOptional()
-  @IsIn(['de', 'en'])
-  locale?: 'de' | 'en';
+  @IsIn(['de', 'en', 'sv'])
+  locale?: 'de' | 'en' | 'sv';
 }
 
 export class WorkingTimeReportEmployeeDto {

@@ -2344,7 +2344,7 @@
             "schema": {
               "default": "de",
               "type": "string",
-              "enum": ["de", "en"]
+              "enum": ["de", "en", "sv"]
             }
           }
         ],

@@ -5590,7 +5590,7 @@ export interface operations {
         employeeId?: string;
         /** @description Repeat employeeIds for a subset (maximum 200). Omit both employee filters for all employees in the actor’s scope (HR: all; Manager: self and direct reports); cannot be combined with employeeId. */
         employeeIds?: string[];
-        locale?: 'de' | 'en';
+        locale?: 'de' | 'en' | 'sv';
       };
       header?: never;
       path?: never;

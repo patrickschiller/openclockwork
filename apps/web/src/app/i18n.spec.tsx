@@ -16,6 +16,7 @@ function Probe() {
       <span>{enumLabel('TimeApproval')}</span>
       <span>{t('shell.adminVersion', { version: '9.8.7' })}</span>
       <button onClick={() => setLocale('en')}>English</button>
+      <button onClick={() => setLocale('sv')}>Svenska</button>
     </div>
   );
 }
@@ -41,14 +42,18 @@ describe('I18nProvider', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('provides every label in both language catalogs', () => {
+  it('provides every label in all language catalogs', () => {
     expect(Object.keys(catalogs.en).sort()).toEqual(
       Object.keys(catalogs.de).sort(),
+    );
+    expect(Object.keys(catalogs.sv).sort()).toEqual(
+      Object.keys(catalogs.en).sort(),
     );
     expect(catalogs.en['employees.holidayCalendar']).toBe('Holiday calendar');
     expect(catalogs.en['schedules.breakRules']).toBe(
       'Automatic break deduction',
     );
+    expect(catalogs.sv['language.sv']).toBe('Svenska');
   });
 
   it('uses English for unsupported browser languages', () => {
@@ -121,5 +126,26 @@ describe('I18nProvider', () => {
     expect(screen.getByText('Time approval')).toBeDefined();
     expect(screen.getByText('OpenClockwork version 9.8.7')).toBeDefined();
     await waitFor(() => expect(document.documentElement.lang).toBe('en'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Svenska' }));
+
+    expect(screen.getByText(catalogs.sv['enum.Approved'])).toBeDefined();
+    expect(screen.getByText(catalogs.sv['enum.Pending'])).toBeDefined();
+    expect(screen.getByText(catalogs.sv['enum.PendingManager'])).toBeDefined();
+    expect(screen.getByText(catalogs.sv['enum.TimeApproval'])).toBeDefined();
+    await waitFor(() => expect(document.documentElement.lang).toBe('sv'));
+  });
+
+  it('detects Swedish from browser language preferences', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['sv-SE', 'en']);
+    render(
+      <I18nProvider>
+        <Probe />
+      </I18nProvider>,
+    );
+    expect(screen.getByText(catalogs.sv['enum.Approved'])).toBeDefined();
+    expect(screen.getByTestId('language-tag').textContent).toBe('sv-SE');
+    expect(screen.getByTestId('date').textContent).toBe('2026-06-12');
+    expect(document.documentElement.lang).toBe('sv');
   });
 });

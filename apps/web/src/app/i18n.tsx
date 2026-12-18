@@ -6,19 +6,40 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { soloDe, soloEn } from './solo-i18n';
-import { terminalPinDe, terminalPinEn } from './terminal-pin-i18n';
-import { cockpitDe, cockpitEn } from './cockpit-i18n';
-import { cockpitHistoryDe, cockpitHistoryEn } from './cockpit-history-i18n';
-import { cockpitProxyDe, cockpitProxyEn } from './cockpit-proxy-i18n';
-import { workingTimeDe, workingTimeEn } from './working-time-i18n';
+import { soloDe, soloEn, soloSv } from './solo-i18n';
+import {
+  terminalPinDe,
+  terminalPinEn,
+  terminalPinSv,
+} from './terminal-pin-i18n';
+import { cockpitDe, cockpitEn, cockpitSv } from './cockpit-i18n';
+import {
+  cockpitHistoryDe,
+  cockpitHistoryEn,
+  cockpitHistorySv,
+} from './cockpit-history-i18n';
+import {
+  cockpitProxyDe,
+  cockpitProxyEn,
+  cockpitProxySv,
+} from './cockpit-proxy-i18n';
+import {
+  workingTimeDe,
+  workingTimeEn,
+  workingTimeSv,
+} from './working-time-i18n';
 import {
   employeeDirectoryDe,
   employeeDirectoryEn,
+  employeeDirectorySv,
 } from './employee-directory-i18n';
-import { employeeProfileDe, employeeProfileEn } from './employee-profile-i18n';
+import {
+  employeeProfileDe,
+  employeeProfileEn,
+  employeeProfileSv,
+} from './employee-profile-i18n';
 
-export type Locale = 'de' | 'en';
+export type Locale = 'de' | 'en' | 'sv';
 type Variables = Record<string, string | number>;
 type Catalog = Record<string, string>;
 
@@ -264,6 +285,7 @@ const de: Catalog = {
   'employees.passwordFor': 'Für {name} ({email})',
   'language.de': 'Deutsch',
   'language.en': 'Englisch',
+  'language.sv': 'Schwedisch',
   'language.change': 'Sprache ändern',
   'common.loading': 'Lädt …',
   'common.save': 'Speichern',
@@ -1120,6 +1142,7 @@ const en: Catalog = {
   'nav.dashboard': 'Dashboard',
   'language.de': 'German',
   'language.en': 'English',
+  'language.sv': 'Swedish',
   'language.change': 'Change language',
   'common.loading': 'Loading …',
   'common.save': 'Save',
@@ -1734,7 +1757,875 @@ const en: Catalog = {
   'enum.Returned': 'Returned for revision',
 };
 
-export const catalogs: Record<Locale, Catalog> = { de, en };
+const sv: Catalog = {
+  ...employeeDirectorySv,
+  ...employeeProfileSv,
+  ...workingTimeSv,
+  ...cockpitSv,
+  ...cockpitHistorySv,
+  ...cockpitProxySv,
+  ...soloSv,
+  ...terminalPinSv,
+  'requests.appliedBy': 'Verkställd av {actor}',
+  'requests.unknownActor': 'Granskare inte längre tillgänglig',
+  'frameApproval.ownTitle':
+    'Godkännanden för mina tidsregistreringar utanför ramtiden',
+  'frameApproval.title': 'Tidsregistreringar',
+  'frameApproval.chain':
+    'Tidsregistreringar utanför ramtiden kräver först godkännande av tilldelad chef och därefter bekräftelse från HR. Båda granskar dem under Godkännanden → Tidsregistreringar.',
+  'frameApproval.managerChanged':
+    'Innan HR har bekräftat innebär ett byte av tilldelad chef att den nya chefen måste godkänna på nytt.',
+  'frameApproval.refresh': 'Uppdatera godkännanden',
+  'frameApproval.empty': 'Inga tidsregistreringar kräver godkännande.',
+  'frameApproval.loadFailed':
+    'Det gick inte att läsa in godkännanden för tidsregistreringar.',
+  'frameApproval.historyFailed':
+    'Det gick inte att läsa in godkännandehistoriken.',
+  'frameApproval.decisionFailed': 'Beslutet sparades inte.',
+  'frameApproval.refreshHint':
+    'Uppdatera och kontrollera aktuell status innan du fattar ett nytt beslut.',
+  'frameApproval.notAllowed': 'Det här beslutet är inte tillåtet.',
+  'frameApproval.note': 'Anteckning (obligatorisk vid avslag)',
+  'frameApproval.reasonRequired':
+    'En motivering krävs för att avslå en tidsregistrering.',
+  'frameApproval.assignedManager': 'tilldelad chef',
+  'frameApproval.history': 'Godkännandehistorik',
+  'frameApproval.noHistory': 'Inga beslut eller ändringar ännu.',
+  'frameApproval.system': 'System',
+  'frameApproval.managerResult':
+    'Chefens godkännande har sparats. HR bekräftar härnäst under Godkännanden → Tidsregistreringar.',
+  'frameApproval.hrResult':
+    'HR-bekräftelsen har sparats. Tidsregistreringen är godkänd.',
+  'frameApproval.rejectedResult': 'Avslag och motivering har sparats.',
+  'frameApproval.approve.Manager': 'Godkänn som chef',
+  'frameApproval.approve.HR': 'Bekräfta som HR',
+  'frameApproval.reject.Manager': 'Avslå som chef',
+  'frameApproval.reject.HR': 'Avslå som HR',
+  'frameApproval.state.Open': 'Öppen – stämpla ut först',
+  'frameApproval.state.BlockedManager': 'Blockerad – ingen aktiv chef',
+  'frameApproval.state.PendingManager': 'Väntar på chefens godkännande',
+  'frameApproval.state.PendingHr': 'Väntar på bekräftelse från HR',
+  'frameApproval.state.Approved': 'Godkänd',
+  'frameApproval.state.Rejected': 'Avslagen',
+  'frameApproval.state.Voided': 'Ogiltigförklarad',
+  'frameApproval.help.Open':
+    'Stämpla ut först. Endast en avslutad tidsregistrering kan granskas av tilldelad chef och därefter av HR under Godkännanden → Tidsregistreringar.',
+  'frameApproval.help.BlockedManager':
+    'Be HR tilldela en aktiv chef. Den chefen måste godkänna först, följt av bekräftelse från HR under Godkännanden → Tidsregistreringar. HR kan inte kringgå chefens godkännande.',
+  'frameApproval.help.PendingManager':
+    'Nästa steg: {manager}, tilldelad chef, granskar under Godkännanden → Tidsregistreringar. Därefter bekräftar HR på samma plats.',
+  'frameApproval.help.PendingHr':
+    'Chefen har godkänt. Nästa steg: HR bekräftar under Godkännanden → Tidsregistreringar.',
+  'frameApproval.help.Approved':
+    'Tidsregistreringen är godkänd. Dokumenterade beslut, granskare och tidsstämplar finns i godkännandehistoriken.',
+  'frameApproval.help.Rejected':
+    'Tidsregistreringen avslogs. Se godkännandehistoriken för motivering och granskare.',
+  'frameApproval.help.Voided':
+    'Tidsregistreringen är inte längre giltig och kan inte godkännas. Historiken finns kvar att granska.',
+  'frameApproval.event.FrameSegmentCreated':
+    'Registreringssegment skapat efter ändring',
+  'frameApproval.event.FrameRequestCorrected': 'Ändrad via korrigeringsansökan',
+  'frameApproval.event.FrameManagerApproved': 'Godkänd av chef',
+  'frameApproval.event.FrameManagerRejected': 'Avslagen av chef',
+  'frameApproval.event.FrameHrConfirmed': 'Bekräftad av HR',
+  'frameApproval.event.FrameHrRejected': 'Avslagen av HR',
+  'frameApproval.event.FrameApprovalInvalidated':
+    'Tidigare godkännande upphävt till följd av en ändring',
+  'projects.deleteFailed': 'Det gick inte att ta bort projektet',
+  'projects.deleteHint':
+    'Borttagning är bara möjlig så länge ingen tid har registrerats',
+  'projects.deleteOrderHint':
+    'Borttagning är bara möjlig så länge ingen tid har registrerats på ordern',
+  'projects.createFailed': 'Det gick inte att skapa',
+  'common.deleteFailed': 'Det gick inte att ta bort',
+  'projects.orderNo': 'Ordernummer',
+  'projects.orderTitle': 'Titel',
+  'projects.orderPlaceholder': 't.ex. Koncept & design',
+  'projects.planHours': 'Planerade timmar',
+  'projects.planHoursHint': 'Planerade timmar (tomt = ingen plan)',
+  'projects.assignments': 'Tilldelningsmatris',
+  'projects.assignmentsHint':
+    'Endast tilldelade medarbetare kan registrera tid på ett projekt.',
+  'booking.splitFailed': 'Uppdelningen misslyckades',
+  'booking.rangeFailed': 'Efterhandsregistreringen misslyckades',
+  'booking.inheritProject': '— samma som första delen ({project}) —',
+  'booking.inheritNoProject': '— samma som första delen (inget projekt) —',
+  'booking.splitInvalid':
+    'Delningstidpunkten måste ligga strikt mellan instämpling och utstämpling.',
+  'booking.rangeAction': 'Lägg till tid',
+  'employees.passwordFailed': 'Det gick inte att ange lösenord',
+  'employees.passwordSetting': 'Anger…',
+  'employees.passwordSet': 'Ange lösenord',
+  'projects.noPlan': 'Utfall {hours} · ingen plan angiven',
+  'projects.planComparison': 'Utfall {actual} / Plan {planned}',
+  'projects.reportDescription':
+    'Registrerad tid och aktiviteter, tillgänglig som CSV-export att dela med kunden.',
+  'projects.reportDate': 'Datum',
+  'projects.reportOrder': 'Order',
+  'projects.reportTotal': 'Totalt',
+  'projects.reportEmpty': 'Inga tidsregistreringar under den valda perioden.',
+  'projects.downloadCsv': 'Ladda ner CSV',
+  'booking.summary': 'Brutto {gross} · Rast {break} min · Netto {net}',
+  'booking.since': 'Sedan {date}',
+  'booking.failed': 'Kunde inte registrera tid',
+  'booking.clockOutFailed': 'Utstämplingen misslyckades',
+  'booking.splitDescription':
+    '{from} – {to} delas upp i två tidsregistreringar vid den valda tidpunkten, till exempel vid projektbyte.',
+  'booking.splitAt': 'Delningstidpunkt',
+  'booking.splitProject': 'Projekt för den andra delen',
+  'booking.splitKeepProject': 'Behåll projekt',
+  'booking.splitOtherProject': 'Välj annat projekt…',
+  'booking.rangeDescription':
+    'Koppla ett tidigare registrerat tidsintervall till ett projekt. Intervallet måste redan vara registrerat som arbetstid.',
+  'requests.submitFailed': 'Ansökan misslyckades',
+  'requests.firstHalfDay': 'Halv första dag',
+  'requests.lastHalfDay': 'Halv sista dag',
+  'requests.attachmentLabel': 'Bilaga (valfri, max 10 MB)',
+  'requests.balanceHint':
+    'Tillgängliga dagar: {remaining} ({total} totalt − {approved} godkänt − {pending} inskickat).',
+  'requests.cancelStale': 'Avbryt den här ansökan',
+  'requests.vacationCancelAction': 'Avboka semester',
+  'requests.vacationCancelTitle': 'Avboka semester?',
+  'requests.vacationCancelSubject': '{employee} · {from} till {to} · {status}',
+  'requests.vacationCancelled': 'Semestern har avbokats.',
+  'requests.vacationCancelConflict':
+    'Semestern kan inte avbokas i detta läge. Stäng dialogrutan och granska den aktuella ansökan.',
+  'requests.vacationCancelForbidden': 'Du kan inte avboka den här semestern.',
+  'requests.vacationCancelFailed': 'Det gick inte att avboka semestern.',
+  'approvals.vacationSearchTitle': 'Semestersökning',
+  'approvals.vacationSearchEmployee': 'Välj en person',
+  'approvals.vacationSearchSubmit': 'Sök semester',
+  'approvals.vacationSearchInvalid':
+    'Välj en period på högst {max} dagar. Slutdatumet måste vara samma dag eller efter startdatumet.',
+  'approvals.vacationSearchEmployeesFailed':
+    'Det gick inte att läsa in medarbetarlistan.',
+  'approvals.vacationSearchFailed': 'Semestersökningen misslyckades.',
+  'approvals.vacationSearchEmpty':
+    'Inga semesteransökningar hittades för den här perioden.',
+  'approvals.vacationSearchPrevious': 'Föregående sida',
+  'approvals.vacationSearchNext': 'Nästa sida',
+  'approvals.vacationSearchPage': 'Sida {page}',
+  'requests.adjustmentMode': 'Typ av tidskorrigering',
+  'requests.missingBooking': 'Lägg till saknad tidsregistrering',
+  'requests.correctBooking': 'Korrigera befintlig tidsregistrering',
+  'requests.targetBooking': 'Tidsregistrering att korrigera',
+  'requests.chooseTarget': 'Välj tidsregistrering',
+  'requests.targetsEmpty':
+    'Det finns inga avslutade Team-tidsregistreringar att korrigera.',
+  'requests.targetsFailed': 'Det gick inte att läsa in tidsregistreringarna.',
+  'requests.targetRequired': 'Välj en tidsregistrering att korrigera.',
+  'requests.correctionHint':
+    'Korrigerar bara den här tidsregistreringen och behåller dess ID. Ingen dubblett skapas och övriga tidsregistreringar samma dag förblir oförändrade.',
+  'requests.targetReference': 'Tidsregistrering {id} · revision {revision}',
+  'requests.before': 'Före',
+  'requests.proposed': 'Föreslagen',
+  'requests.grossDuration': 'Bruttotid: {before} s → {after} s (Δ {delta} s)',
+  'requests.grossProposed': 'Föreslagen bruttotid: {duration} s',
+  'requests.staleTargetHint':
+    'Om tidsregistreringen har ändrats ska du avbryta den här ansökan och skapa en ny korrigeringsansökan med den aktuella tidsregistreringen. Mål och revision i det här utkastet förblir oförändrade.',
+  'requests.auditFailed':
+    'Det gick inte att läsa in historiken för tidsregistreringen.',
+  'requests.auditEmpty':
+    'Ingen ändring av tidsregistreringen har gjorts från den här ansökan ännu.',
+  'requests.auditApplied':
+    'Tidsregistrering {id} korrigerad genom ansökan {requestId}',
+  'requests.auditMissingAdded':
+    'Saknad tidsregistrering {id} tillagd genom ansökan {requestId}',
+  'requests.relatedRequest': 'Relaterad ansökan: {id}',
+  'requests.retry': 'Försök igen',
+  'requests.bookingHistory': 'Ändringshistorik för tidsregistrering',
+  'requests.timeAdjustmentPolicy':
+    'Godkännanden följer ditt arbetsschema. Tid utanför den konfigurerade ramtiden kräver ytterligare godkännande innan HR bekräftar.',
+  'requests.invalidTimeRange': '"Till" måste vara efter "Från".',
+  'requests.invalidDateRange': '"Till" får inte vara före "Från".',
+  'schedules.breakRules': 'Automatiskt rastavdrag',
+  'schedules.breakRulesHint':
+    'Tomma regler innebär inget automatiskt avdrag. Vid angiven närvarotid dras den längsta tillämpliga totala rasten av. Ange regler i enlighet med anställningsavtal och lokala krav.',
+  'schedules.noBreakRules': 'Inget automatiskt rastavdrag',
+  'schedules.addBreakRule': 'Lägg till rastregel',
+  'schedules.breakAfter': 'Från närvarotid (minuter)',
+  'schedules.breakMinutes': 'Totalt avdrag (minuter)',
+  'schedules.breakRuleSummary': 'från {after} min: {deduction} min',
+  'schedules.scheduledWorkday': 'Beräkna ordinarie arbetsdag',
+  'schedules.regularStart': 'Ordinarie starttid',
+  'schedules.regularEnd': 'Ordinarie sluttid',
+  'schedules.dailyBreakRules': 'Rastavdrag per arbetsdag',
+  'schedules.dailyBreakRulesHint':
+    'Den längsta tillämpliga rasten dras av en gång från arbetsdagens tillgodoräknade tid. Ange regler i enlighet med anställningsavtal och lokala krav.',
+  'schedules.scheduledWorkdayHint':
+    'Ramtiden för godkännande gäller separat. Ändringar av den här beräkningen börjar gälla nästa kalenderdag i installationens tidszon.',
+  'schedules.workdayModes':
+    'Välj antingen beräkning av ordinarie arbetsdag eller raststämpling vid terminal för varje arbetsschema.',
+  'schedules.scheduledWorkdaySummary': 'Ordinarie arbetsdag: {start}–{end}',
+  'schedules.frame': 'Ramtid',
+  'schedules.frameStart': 'Ramtidens start',
+  'schedules.frameEnd': 'Ramtidens slut',
+  'schedules.workingDays': 'Arbetsdagar',
+  'schedules.workingDaysHint':
+    'Endast markerade dagar räknas in i målarbetstid och semesteravräkning. Anpassa urvalet till anställningsavtalet.',
+  'schedules.defaultHint':
+    'Använd som standard när inget individuellt schema är tilldelat',
+  'schedules.assignedResult': 'Tilldelade: {assigned}, överhoppade: {skipped}',
+  'schedules.assigning': 'Tilldelar…',
+  'schedules.bulkAssign': 'Masstilldela',
+  'schedules.deleteHint':
+    'Tilldela alla medarbetare ett annat arbetsschema först',
+  'schedules.coreLabel': 'Benämning',
+  'schedules.corePlaceholder': 't.ex. Förmiddag',
+  'schedules.start': 'Start',
+  'schedules.end': 'Slut',
+  'requests.auditHistory': 'Granskningshistorik',
+  'approvals.reviseDefault': 'Vänligen revidera',
+  'employees.holidayCalendar': 'Helgdagskalender',
+  'employees.holidayCalendarNone': 'Ingen förinställd kalender',
+  'employees.holidayCalendarGermany': 'Tyskland · {region}',
+  'employees.holidayDates': 'Ytterligare helgdagar',
+  'employees.holidayDatesHint':
+    'För valfritt land: ange helgdagar i formatet YYYY-MM-DD, åtskilda med kommatecken eller radbrytningar. Dessa kompletterar den valda kalendern. Utan kalender eller datum räknas inga helgdagar av.',
+  'employees.holidayDatesInvalid': 'Ange giltiga datum i formatet YYYY-MM-DD.',
+  'employees.personalNo': 'Anställningsnummer',
+  'employees.timeModel': 'Tidsmodell',
+  'employees.weeklyHours': 'Veckoarbetstid',
+  'employees.annualLeaveDays': 'Årssemester (dagar)',
+  'employees.startDate': 'Anställningsstart',
+  'employees.birthDate': 'Födelsedatum',
+  'employees.overtimeBalance': 'Ingående övertidssaldo (minuter, ± tillåtet)',
+  'employees.workSchedule': 'Arbetsschema',
+  'employees.firstName': 'Förnamn',
+  'employees.lastName': 'Efternamn',
+  'employees.initialPassword': 'Startlösenord (≥ 8 tecken)',
+  'employees.passwordFor': 'För {name} ({email})',
+  'nav.dashboard': 'Översikt',
+  'language.de': 'Tyska',
+  'language.en': 'Engelska',
+  'language.sv': 'Svenska',
+  'language.change': 'Byt språk',
+  'common.loading': 'Laddar…',
+  'common.save': 'Spara',
+  'common.saving': 'Sparar…',
+  'common.cancel': 'Avbryt',
+  'common.close': 'Stäng',
+  'common.delete': 'Ta bort',
+  'common.edit': 'Redigera',
+  'common.add': 'Lägg till',
+  'common.remove': 'Ta bort',
+  'common.approve': 'Godkänn',
+  'common.reject': 'Avslå',
+  'common.optional': 'valfritt',
+  'common.none': '— ingen —',
+  'common.all': '— alla —',
+  'common.from': 'Från',
+  'common.to': 'Till',
+  'common.type': 'Typ',
+  'common.note': 'Anteckning',
+  'common.reason': 'Motivering',
+  'common.employee': 'Medarbetare',
+  'common.project': 'Projekt',
+  'common.activity': 'Aktivitet',
+  'common.days': 'dag(ar)',
+  'common.hours': 'Timmar',
+  'common.status': 'Status',
+  'common.actions': 'Åtgärder',
+  'common.name': 'Namn',
+  'common.description': 'Beskrivning',
+  'common.email': 'E-post',
+  'common.role': 'Roll',
+  'common.manager': 'Chef',
+  'common.select': '— välj —',
+  'common.default': '— Standard —',
+  'common.active': 'Aktiv',
+  'common.inactive': 'Inaktiv',
+  'common.activate': 'Aktivera',
+  'common.reactivate': 'Återaktivera',
+  'common.deactivate': 'Inaktivera',
+  'common.create': 'Skapa',
+  'common.yes': 'Ja',
+  'common.no': 'Nej',
+  'common.minutes': 'min',
+  'common.calendarDays': 'kalenderdag(ar)',
+  'common.saveFailed': 'Det gick inte att spara',
+  'common.hrOnly':
+    'Den här sidan är endast tillgänglig för HR-administratörer.',
+  'nav.terminalScan': 'Terminal',
+  'nav.booking': 'Tidsregistrering',
+  'nav.calendar': 'Kalender',
+  'nav.requests': 'Ansökningar',
+  'nav.substitute': 'Ersättare',
+  'nav.absences': 'Frånvaro',
+  'nav.approvals': 'Godkännanden',
+  'nav.projects': 'Projekt',
+  'nav.workingTimes': 'Arbetstider',
+  'nav.schedules': 'Arbetsscheman',
+  'nav.employees': 'Medarbetare',
+  'nav.terminals': 'Terminaler',
+  'shell.profile': 'Profil',
+  'shell.accountMenu': 'Öppna kontomeny',
+  'shell.signedInAs': 'Inloggad som',
+  'shell.signOut': 'Logga ut',
+  'shell.mainNavigation': 'Huvudnavigering',
+  'shell.mobileNavigation': 'Mobilnavigering',
+  'shell.more': 'Mer',
+  'shell.moreAreas': 'Fler avsnitt',
+  'shell.openMore': 'Öppna fler avsnitt',
+  'shell.closeMore': 'Stäng fler avsnitt',
+  'shell.closeMenu': 'Stäng meny',
+  'shell.install': 'Installera',
+  'shell.installHint':
+    'Installera OpenClockwork som app för snabbare åtkomst och offline-aviseringar.',
+  'shell.closeInstall': 'Stäng installationsmeddelande',
+  'shell.adminFooter': 'Crafted with ❤️ in Würzburg by Patrick & AI',
+  'shell.adminVersion': 'OpenClockwork version {version}',
+  'birthday.title': 'Grattis på födelsedagen!',
+  'birthday.message': 'Vi önskar dig en riktigt fin födelsedag!',
+  'birthday.close': 'Stäng födelsedagshälsning',
+  'login.description': 'Logga in med e-postadress och lösenord',
+  'login.password': 'Lösenord',
+  'login.submit': 'Logga in',
+  'login.submitting': 'Loggar in…',
+  'login.failed': 'Inloggningen misslyckades',
+  'login.invalidCredentials': 'E-postadressen eller lösenordet är felaktigt.',
+  'login.connectionFailed':
+    'Det går inte att nå servern. Kontrollera din anslutning och försök igen.',
+  'login.serverUnavailable':
+    'Inloggning är för närvarande inte möjlig på grund av ett serverproblem. Försök igen senare eller kontakta en administratör.',
+  'login.demoCredentials': 'Demoinloggning',
+  'demo.title': 'Offentlig demomiljö',
+  'demo.description':
+    'Ange inga riktiga personuppgifter. Alla inmatade uppgifter och bilagor återställs varje natt.',
+  'theme.Light': 'Ljust',
+  'theme.Dark': 'Mörkt',
+  'theme.System': 'Systeminställning',
+  'theme.title': 'Tema: {label} (klicka för att byta)',
+  'theme.aria': 'Byt tema. Aktuellt: {label}',
+  'app.notFound': 'Hittades inte',
+  'app.notFoundHint': 'Den här sidan finns inte.',
+  'dashboard.welcome': 'Välkommen, {name}.',
+  'dashboard.remainingLeave': 'Kvarvarande semester',
+  'dashboard.overtime': 'Övertidssaldo',
+  'dashboard.violationsYtd': 'Kärntidsavvikelser i år',
+  'dashboard.noViolations': 'Inga avvikelser upptäckta',
+  'dashboard.violationsDetected': 'Kärntidsavvikelser upptäckta',
+  'dashboard.currentBooking': 'Aktuell tidsregistrering',
+  'dashboard.openRequests': 'Öppna ansökningar',
+  'dashboard.noOpenRequests': 'Inga öppna ansökningar.',
+  'dashboard.allRequests': 'Alla ansökningar',
+  'dashboard.notClockedIn': 'Du är inte instämplad just nu.',
+  'dashboard.bookingPage': 'Gå till tidsregistrering',
+  'dashboard.vacation': 'Semester {year}',
+  'dashboard.createRequest': 'Skapa ansökan',
+  'dashboard.violationLate': 'För sent: {count}',
+  'dashboard.violationEarly': 'För tidigt: {count}',
+  'dashboard.violationMid': 'Avbrott i kärntid: {count}',
+  'dashboard.violationDetails':
+    '{count} avvikelse(r) i år — mer information finns på sidan för tidsregistrering.',
+  'dashboard.carryOver': 'Överförd semester',
+  'dashboard.approved': 'Godkänt',
+  'dashboard.carryOverExpires': 'Överförd semester förfaller snart',
+  'dashboard.carryOverExpiresDescription':
+    'Kvarvarande överförd semester från föregående år ({days} dag(ar)) måste tas ut senast {date}.',
+  'dashboard.plannedVacations': 'Planerad semester',
+  'dashboard.noPlannedVacations':
+    'Det finns för närvarande ingen kommande eller inskickad semester.',
+  'dashboard.daysValue': '{count} dag(ar)',
+  'dashboard.leaveHint':
+    '{approved} godkänt · {pending} väntar · {total} totalt',
+  'dashboard.clockedInSince': 'Instämplad sedan {date}.',
+  'dashboard.planned': 'Planerat: {used} av {total} dag(ar)',
+  'dashboard.remaining': '{count} kvar',
+  'dashboard.remainingLabel': 'Återstår',
+  'dashboard.leaveUsage': 'Semesteruttag: {used} av {total} dag(ar)',
+  'dashboard.daysApproved': 'Godkänt: {count} dag(ar)',
+  'dashboard.daysPending': 'Väntar: {count} dag(ar)',
+  'dashboard.entitlement': 'Semesterrätt',
+  'dashboard.baseEntitlement': 'Grundrätt',
+  'dashboard.adjustment': 'Justering',
+  'dashboard.total': 'Totalt',
+  'dashboard.usage': 'Uttag',
+  'dashboard.pending': 'Väntande',
+  'dashboard.workDays': '{count} arbetsdag(ar)',
+  'booking.title': 'Tidsregistrering',
+  'booking.description':
+    'Stämpla in och ut med valfri GPS-position och projektregistrering.',
+  'booking.clockIn': 'Stämpla in',
+  'booking.clockOut': 'Stämpla ut',
+  'booking.currentProject': 'Aktuellt projekt: {project}',
+  'booking.currentActivity': 'Aktuell aktivitet: {activity}',
+  'booking.switchProject': 'Byt projekt',
+  'booking.switchProjectDescription':
+    'Välj ett annat projekt eller en annan serviceorder. Din tidsregistrering fortsätter.',
+  'booking.switchProjectConflict':
+    'Tidsregistreringen eller dess mål har ändrats. Stäng fönstret och kontrollera den aktuella tidsregistreringen.',
+  'booking.switchProjectFailed':
+    'Projektbytet kunde inte sparas. Kontrollera att projektet och ordern fortfarande är tillgängliga.',
+  'booking.clockedIn': 'Instämplad',
+  'booking.notClockedIn': 'Inte instämplad',
+  'booking.lastEntries': 'Senaste tidsregistreringar',
+  'booking.noEntries': 'Inga tidsregistreringar ännu.',
+  'booking.approval': 'Godkännande',
+  'booking.violations': 'Kärntidsavvikelser i år ({count})',
+  'booking.noViolations': 'Inga kärntidsavvikelser upptäckta.',
+  'booking.violation': 'Avvikelse',
+  'booking.offlineDescription':
+    'Ingen anslutning till servern. Tidsregistrering är för närvarande inaktiverad.',
+  'booking.terminalOnlyTitle': 'Registrera arbetstid vid en terminal',
+  'booking.terminalOnlyDescription':
+    'Stämpla in och ut vid en terminal med QR-kod eller PIN-kod.',
+  'booking.policyLoadFailed':
+    'Det gick inte att läsa in inställningen för tidsregistrering.',
+  'booking.offHours': 'Utanför ordinarie arbetstid',
+  'booking.offHoursDescription':
+    'Tidsregistreringar utanför den konfigurerade ramtiden kräver godkännande.',
+  'booking.startHint':
+    'Tryck på ”Stämpla in” för att starta ett nytt arbetspass.',
+  'booking.sendLocation':
+    'Skicka platsinformation vid in- och utstämpling (valfritt)',
+  'booking.orderRequired':
+    'Det här projektet kräver att en serviceorder väljs.',
+  'booking.violationDescription':
+    'Varje kärntidsfönster som inte täcks helt räknas som en separat avvikelse. Innevarande dag kontrolleras i efterhand.',
+  'booking.coreTime': 'Kärntid',
+  'booking.minutesUncovered': '{count} min saknas',
+  'booking.edit': 'Redigera tidsregistrering',
+  'booking.split': 'Dela tidsregistrering',
+  'booking.splitAction': 'Dela',
+  'booking.splitPending': 'Delar…',
+  'booking.bookProjectTime': 'Lägg till projekttid',
+  'booking.open': 'pågående',
+  'booking.noProject': '— inget projekt —',
+  'booking.chooseProject': '— välj projekt —',
+  'booking.chooseOrder': '— välj order —',
+  'booking.serviceOrder': 'Serviceorder',
+  'booking.serviceOrderRequired': 'Serviceorder (obligatoriskt)',
+  'booking.activityForReport': 'Aktivitet (för kundrapporten)',
+  'booking.activityPlaceholder': 't.ex. skapat koncept för startsida',
+  'booking.catalogActivity': 'Katalogaktivitet',
+  'booking.noCatalogActivity': '— ingen katalogaktivitet —',
+  'booking.currentCatalogActivity': '{name} (nuvarande)',
+  'booking.unavailableCatalogActivity': 'Otillgänglig katalogaktivitet',
+  'booking.catalogActivitiesEmpty':
+    'Inga aktiva katalogaktiviteter tillgängliga.',
+  'booking.catalogActivitiesFailed':
+    'Det gick inte att läsa in katalogaktiviteterna.',
+  'booking.dailyBlockHint':
+    'Alternativt kan du registrera din dagliga målarbetstid på {net} som ett slutfört block.',
+  'booking.dailyBlockAction': 'Registrera dagsblock',
+  'booking.dailyBlockSource': 'Dagsblock',
+  'booking.dailyBlockTitle': 'Registrera arbetstid som dagsblock',
+  'booking.dailyBlockDescription':
+    'Den fasta dagliga målarbetstiden registreras direkt som godkänd. Använd in- och utstämpling i stället om dina arbetstider avviker.',
+  'booking.dailyBlockDate': 'Arbetsdag',
+  'booking.dailyBlockStart': 'Start',
+  'booking.dailyBlockPreview': '{start}–{end}',
+  'booking.dailyBlockCalculation':
+    '{gross} närvaro − {break} rast = {net} arbetstid',
+  'booking.dailyBlockSubmit': 'Bekräfta blockregistrering',
+  'booking.dailyBlockSaving': 'Registrerar…',
+  'booking.dailyBlockFailed': 'Det gick inte att registrera dagsblocket.',
+  'booking.dailyBlockErrorInvalidDateTime':
+    'Ogiltigt datum eller ogiltig starttid.',
+  'booking.dailyBlockErrorDisabled':
+    'Registrering av dagsblock är inte aktiverad för ditt konto.',
+  'booking.dailyBlockErrorFutureDate':
+    'Dagsblock kan inte registreras i förväg.',
+  'booking.dailyBlockErrorBeforeEmployment':
+    'Det valda datumet ligger före din anställningsstart.',
+  'booking.dailyBlockErrorNoDailyTarget':
+    'Ingen giltig daglig målarbetstid är konfigurerad för ditt konto.',
+  'booking.dailyBlockErrorNonWorkingDay':
+    'Det valda datumet är inte en arbetsdag i ditt schema.',
+  'booking.dailyBlockErrorPublicHoliday': 'Det valda datumet är en helgdag.',
+  'booking.dailyBlockErrorOutsideFrame':
+    'Dagsblocket måste ligga inom den konfigurerade ramtiden.',
+  'booking.dailyBlockErrorTimeEntryConflict':
+    'Den valda dagen har redan en tidsregistrering. Välj en arbetsdag utan tidsregistreringar.',
+  'booking.dailyBlockErrorAbsenceConflict':
+    'Den valda dagen omfattas redan av en frånvaro eller aktiv ansökan.',
+  'booking.dailyBlockErrorAlreadyExists':
+    'Ett dagsblock har redan registrerats för den valda dagen.',
+  'requests.title': 'Ansökningar',
+  'requests.description':
+    'Semester, hemarbete, särskild ledighet, tidskorrigeringar',
+  'requests.edit': 'Redigera ansökan',
+  'requests.resubmit': 'Skicka in igen',
+  'enum.Resubmitted': 'Inskickad igen',
+  'requests.saveDraft': 'Spara utkast',
+  'requests.employee': 'Medarbetare',
+  'requests.revisionReason': 'Orsak till korrigering',
+  'requests.notDraft':
+    'Den här ansökan är inte längre ett utkast. Ladda om listan.',
+  'requests.draftChanged':
+    'Utkastet har ändrats sedan du öppnade det. Kopiera eventuella ändringar du vill behålla och öppna utkastet igen för att redigera den senaste versionen.',
+  'requests.loadFailed': 'Det gick inte att läsa in ansökan.',
+  'requests.ambiguousTime':
+    'Den här lokala tiden inträffar två gånger vid tidsomställningen i {zone}. Välj avsedd förekomst; oförändrade värden behåller den sparade förekomsten.',
+  'requests.timeOccurrence': '{field} – förekomst',
+  'requests.chooseOccurrence': 'Välj förekomst',
+  'requests.timeOccurrenceOption': 'Förekomst {number} ({offset})',
+  'requests.nonexistentTime':
+    'Ange en giltig lokal tid. Tider som faller bort vid tidsomställningen finns inte.',
+  'requests.new': 'Ny ansökan',
+  'requests.own': 'Mina ansökningar',
+  'requests.none': 'Inga ansökningar ännu.',
+  'requests.specialApproval': 'Särskilt godkännande',
+  'requests.submit': 'Skicka ansökan',
+  'requests.chooseTypeRange': 'Välj typ och period',
+  'requests.reasonOptional': 'Motivering (valfritt)',
+  'requests.substituteOptional': 'Ersättare (valfritt)',
+  'calendar.title': 'Kalender {year}',
+  'calendar.description':
+    'Godkända och öppna ansökningar samt frånvaro i årsöversikten',
+  'calendar.previousYear': 'Föregående år',
+  'calendar.nextYear': 'Nästa år',
+  'substitute.title': 'Ersättarinkorg',
+  'substitute.description': 'Ansökningar där du har angetts som ersättare',
+  'substitute.open': 'Öppna ({count})',
+  'substitute.none': 'Inga ersättarförfrågningar.',
+  'substitute.accept': 'Acceptera',
+  'substitute.noteRequired': 'Anteckning (obligatorisk om du avböjer)',
+  'absences.title': 'Frånvaro',
+  'absences.entries': 'Registreringar ({count})',
+  'absences.none': 'Inga registreringar.',
+  'absences.description':
+    'Sjukfrånvaro, utbildning och flexdagar registreras direkt utan godkännande. Chefer och HR kan skapa registreringar för medarbetare de ansvarar för.',
+  'absences.employeeHint':
+    'Välj en person, eller lämna tomt för att visa alla medarbetare.',
+  'absences.create': 'Registrera frånvaro',
+  'absences.certificate': 'Läkarintyg finns',
+  'absences.deleteConfirm': 'Vill du ta bort den här registreringen?',
+  'absences.certificateShort': 'Intyg',
+  'absences.show': 'Visa',
+  'absences.employeeFilter': 'Filtrera frånvaro efter medarbetare',
+  'absences.noNote': 'ingen anteckning',
+  'absences.certificateProvided': 'Intyg inlämnat',
+  'absences.withoutCertificate': 'utan intyg',
+  'absences.editorDescription': 'Typ, period och valfri anteckning',
+  'absences.noteOptional': 'Anteckning (valfritt)',
+  'absences.flextimeNotice':
+    'Obs! Flexdagar minskar för närvarande inte övertidssaldot automatiskt. Automatisk avräkning kommer i en senare version; kalendern och listan visar redan registreringen korrekt.',
+  'approvals.title': 'Godkännanden',
+  'approvals.restricted':
+    'Den här sidan är endast tillgänglig för chefer och HR-administratörer.',
+  'approvals.hrInbox':
+    'Ansökningar tilldelade dig som chef och ansökningar som väntar på HR-bekräftelse',
+  'approvals.managerInbox':
+    'Chefsinkorg: ansökningar där du är nästa godkännare',
+  'approvals.inbox': 'Inkorg ({count})',
+  'approvals.selectAll': 'Markera alla',
+  'approvals.clearSelection': 'Rensa markering',
+  'approvals.noOpen': 'Inga öppna ansökningar.',
+  'approvals.lastActivity': 'Senaste aktivitet',
+  'approvals.selected': 'Valda ansökningar: {count}',
+  'approvals.approveRequests': 'Godkänn ansökningar',
+  'approvals.rejectRequests': 'Avslå ansökningar',
+  'approvals.approveDescription':
+    'Ärenden i chefsinkorgen godkänns direkt; ärenden i HR-inkorgen bekräftas av HR. Tidskorrigeringar utanför ordinarie arbetstid går automatiskt vidare till HR-steget.',
+  'approvals.rejectDescription':
+    'En anteckning är obligatorisk och läggs till på varje ansökan.',
+  'approvals.hrRequired':
+    'HR-bekräftelse krävs (för alla ärenden i chefsinkorgen)',
+  'approvals.selectRequest': 'Markera ansökan',
+  'approvals.outsideFrame':
+    'Utanför ramtiden – godkännandet sker automatiskt i två steg (först chef, sedan HR).',
+  'approvals.hrConfirm': 'Bekräfta som HR',
+  'approvals.return': 'Returnera för korrigering',
+  'approvals.history': 'Historik',
+  'projects.title': 'Projekt',
+  'projects.description':
+    'Strukturera projekt med serviceordrar, hantera planerad tid och ge medarbetare behörighet för projektregistrering.',
+  'projects.new': 'Nytt projekt',
+  'projects.none': 'Inga projekt ännu.',
+  'projects.report': 'Rapport',
+  'projects.overbooked': 'Överbokat',
+  'projects.serviceOrders': 'Serviceordrar',
+  'projects.noServiceOrders': 'Inga serviceordrar.',
+  'projects.serviceOrderBlockedByActivities':
+    'Ta bort alla aktiviteter för det här projektet innan du lägger till en serviceorder.',
+  'projects.activityBlockedByServiceOrders':
+    'Ta bort alla serviceordrar för det här projektet innan du lägger till en aktivitet.',
+  'projects.activities': 'Aktiviteter',
+  'projects.activityCatalog': 'Aktiviteter – {project}',
+  'projects.activityCatalogHint':
+    'Hantera aktivitetskatalogen för det här projektet.',
+  'projects.noActivities': 'Inga aktiviteter ännu.',
+  'projects.activityName': 'Aktivitetsnamn',
+  'projects.addActivity': 'Lägg till aktivitet',
+  'projects.renameActivity': 'Byt namn på {name}',
+  'projects.activateActivity': 'Aktivera {name}',
+  'projects.deactivateActivity': 'Inaktivera {name}',
+  'projects.deleteActivity': 'Ta bort {name}',
+  'projects.deleteActivityConfirm': 'Vill du ta bort ”{name}” permanent?',
+  'projects.activityHasBookings':
+    'Har tidsregistreringar och kan inte tas bort.',
+  'projects.activityDeleteConflict':
+    'Den här aktiviteten har tidsregistreringar och kan inte tas bort. Inaktivera den i stället.',
+  'projects.activityDuplicate':
+    'Det finns redan en aktivitet med det namnet i det här projektet.',
+  'projects.activitiesLoadFailed':
+    'Det gick inte att läsa in aktivitetskatalogen.',
+  'projects.activitiesRetry': 'Ladda om aktiviteter',
+  'projects.activitySaved': 'Aktiviteten har sparats.',
+  'projects.activityDeleted': 'Aktiviteten har tagits bort.',
+  'projects.edit': 'Redigera projekt',
+  'projects.editorDescription':
+    'Projektkoden är unik och visas i ERP-exporten. Planerad projekttid begränsar den sammanlagda planerade tiden för serviceordrar.',
+  'projects.activeHint':
+    'Aktivt (öppet för registrering av tilldelade medarbetare)',
+  'reports.title': 'Arbetstider',
+  'reports.description':
+    'Projektoberoende översikt över registrerade arbetstider.',
+  'reports.filters': 'Filter',
+  'reports.rangeHint': 'Datumintervallet får omfatta högst 366 dagar.',
+  'reports.date': 'Datum',
+  'reports.start': 'Start',
+  'reports.clockInLocation': 'Instämplingsplats',
+  'reports.end': 'Slut',
+  'reports.clockOutLocation': 'Utstämplingsplats',
+  'reports.includeLocations': 'Inkludera stämplingsplatser',
+  'reports.gross': 'Brutto',
+  'reports.break': 'Rast',
+  'reports.net': 'Netto',
+  'reports.total': 'Totalt',
+  'reports.result': 'Rapport',
+  'reports.projectIndependent':
+    'Avslutade, ej avslagna registreringar, oberoende av projekt.',
+  'reports.downloadCsv': 'Ladda ner CSV',
+  'reports.downloadPdf': 'Ladda ner PDF',
+  'reports.preparingPdf': 'Förbereder PDF…',
+  'reports.selectMultiple': 'Välj flera medarbetare',
+  'reports.selectEmployees': 'Välj medarbetare för rapporten',
+  'reports.selectionRequired': 'Välj minst en person.',
+  'reports.pdfHint':
+    'En samlad PDF-fil där varje person börjar på en ny sida. Stämplingsplatser ingår inte i PDF-filen.',
+  'reports.pdfFailed': 'Det gick inte att ladda ner PDF-filen',
+  'reports.pdfRetry': 'Försök ladda ner igen.',
+  'reports.rangeTooLong': 'Datumintervallet får omfatta högst 366 dagar.',
+  'reports.empty': 'Inga registreringar i det valda datumintervallet.',
+  'reports.invalidRange':
+    'Från-datumet måste vara tidigare än eller samma som till-datumet.',
+  'reports.loadFailed': 'Det gick inte att läsa in arbetstiderna',
+  'reports.adminOnly':
+    'Den här sidan är endast tillgänglig för HR-administratörer.',
+  'schedules.title': 'Arbetsscheman',
+  'schedules.description':
+    'Ramtid och kärntider per schema, med tilldelning till medarbetare eller hela tidsmodeller.',
+  'schedules.new': 'Nytt schema',
+  'schedules.none': 'Inga arbetsscheman ännu.',
+  'schedules.employees': '{count} medarbetare',
+  'schedules.assign': 'Tilldela',
+  'schedules.timeModel': 'Tidsmodell',
+  'schedules.assignEmployee': 'Tilldela en enskild medarbetare',
+  'schedules.override': 'Skriv över befintliga tilldelningar',
+  'schedules.coreTimes': 'Kärntider',
+  'schedules.noCoreTime': 'ingen kärntid',
+  'schedules.addCoreTime': 'Lägg till kärntid',
+  'schedules.noCoreTimes': 'Inga kärntider – passar för förtroendearbetstid.',
+  'schedules.edit': 'Redigera schema',
+  'schedules.editorDescription':
+    'Ramtid och valfritt antal kärntider per veckodag',
+  'employees.title': 'Medarbetare',
+  'employees.backToDirectory': 'Tillbaka till medarbetare',
+  'employees.new': 'Ny medarbetare',
+  'employees.password': 'Ange lösenord',
+  'employees.webTimeBooking': 'Tillåt direkt tidsregistrering på webben',
+  'employees.webTimeBookingHint':
+    'Stäng av den här inställningen för att kräva terminal vid in- och utstämpling samt inaktivera dagsblock på webben.',
+  'employees.dailyBlockBooking': 'Tillåt direkt registrering av dagsblock',
+  'employees.dailyBlockBookingHint':
+    'Den fasta nettotiden beräknas utifrån veckoarbetstiden och arbetsdagarna i det tilldelade schemat.',
+  'employees.deactivateConfirm': 'Vill du inaktivera medarbetaren {name}?',
+  'employees.passwordUpdated': 'Lösenordet har uppdaterats.',
+  'employees.newPassword': 'Nytt lösenord (minst 8 tecken)',
+  'terminals.title': 'Stämplingsterminaler',
+  'terminals.description':
+    'Konfigurera och parkoppla surfplattor för in- och utstämpling med valfri platskontroll.',
+  'terminals.new': 'Konfigurera terminal',
+  'terminals.none': 'Inga terminaler har konfigurerats ännu.',
+  'terminals.edit': 'Redigera terminal',
+  'terminals.editorDescription':
+    'Konfigurera visningen och vid behov tillåten GPS-avvikelse för den monterade surfplattan.',
+  'terminals.name': 'Internt namn',
+  'terminals.locationLabel': 'Visad plats',
+  'terminals.displayText': 'Visningstext',
+  'terminals.logoUrl': 'Logotyp (PNG, JPEG eller WebP; högst 60 KiB)',
+  'terminals.activitySelection':
+    'Tillåt val av aktivitet vid den här terminalen',
+  'terminals.activitySelectionHint':
+    'Medarbetare kan välja en tillgänglig projektaktivitet vid instämpling.',
+  'terminals.geofence': 'Platskontroll',
+  'terminals.enforceGeofence': 'Kontrollera GPS-plats vid skanning',
+  'terminals.geofenceHint':
+    'Utan platskontroll fungerar terminalen utan GPS-behörighet.',
+  'terminals.geofenceEnabled': 'aktiverad',
+  'terminals.geofenceDisabled': 'inaktiverad',
+  'terminals.geofenceDisabledHint':
+    'Vid skanning begärs ingen plats och inga GPS-data sparas. En delad QR-kod kan då användas från valfri plats under sin korta giltighetstid.',
+  'terminals.position': 'Terminalens plats',
+  'terminals.positionHint':
+    'Kontrollen på serversidan använder dessa koordinater och den här radien.',
+  'terminals.coordinates': 'Koordinater',
+  'terminals.latitude': 'Latitud',
+  'terminals.longitude': 'Longitud',
+  'terminals.radius': 'Radie',
+  'terminals.radiusMeters': 'Tillåten radie (meter)',
+  'terminals.accuracy': 'Maximal GPS-onoggrannhet',
+  'terminals.maxAccuracyMeters': 'Maximal GPS-onoggrannhet (meter)',
+  'terminals.metersValue': '{count} m',
+  'terminals.timeZone': 'IANA-tidszon',
+  'terminals.device': 'Surfplatta',
+  'terminals.paired': 'parkopplad',
+  'terminals.notPaired': 'ej parkopplad',
+  'terminals.pairedDevices': 'Parkopplade enheter',
+  'terminals.unnamedDevice': 'iPad-terminal',
+  'terminals.deviceLastSeen': 'Senast online: {date}',
+  'terminals.deviceNeverSeen': 'Aldrig ansluten',
+  'terminals.revokeDevice': 'Återkalla enhet',
+  'terminals.revokeConfirm':
+    'Vill du återkalla den här enheten omedelbart? Kioskvyn slutar då visa QR-koder.',
+  'terminals.revokeFailed': 'Det gick inte att återkalla enheten.',
+  'terminals.lastSeen': 'Senast online',
+  'terminals.activeHint': 'Terminalen är aktiv',
+  'terminals.useCurrentPosition': 'Använd aktuell plats',
+  'terminals.locating': 'Hämtar plats…',
+  'terminals.geolocationUnavailable':
+    'Den här webbläsaren stöder inte platsbestämning.',
+  'terminals.geolocationFailed': 'Det gick inte att fastställa aktuell plats.',
+  'terminals.saveFailed': 'Det gick inte att spara terminalen.',
+  'terminals.loadFailed': 'Det gick inte att läsa in terminalerna.',
+  'terminals.deactivateFailed': 'Det gick inte att inaktivera terminalen.',
+  'terminals.deactivateConfirm': 'Vill du inaktivera terminalen ”{name}”?',
+  'terminals.deletePermanently': 'Ta bort permanent',
+  'terminals.deleteFailed': 'Det gick inte att ta bort terminalen permanent.',
+  'terminals.deleteConfirm':
+    'Vill du ta bort terminalen ”{name}” permanent? Åtgärden kan inte ångras. Parkopplingar och QR-data tas bort; befintliga tidsregistreringar finns kvar.',
+  'terminals.pairDevice': 'Parkoppla surfplatta',
+  'terminals.pairingFailed': 'Det gick inte att förbereda parkopplingen.',
+  'terminals.pairingTitle': 'Parkoppla iPad',
+  'terminals.pairingDescription':
+    'Öppna URL:en på iPad-enheten eller ange engångskoden där. En befintlig parkoppling återkallas.',
+  'terminals.pairingCode': 'Parkopplingskod',
+  'terminals.pairingUrl': 'Kiosk-URL',
+  'terminals.copyUrl': 'Kopiera kiosk-URL',
+  'terminals.copied': 'URL:en har kopierats.',
+  'terminals.pairingExpires': 'Giltig till {date}.',
+  'terminals.logoInvalidType': 'Välj endast en PNG-, JPEG- eller WebP-bild.',
+  'terminals.logoTooLarge': 'Logotypen får inte vara större än 60 KiB.',
+  'terminals.removeLogo': 'Ta bort logotyp',
+  'kiosk.setupTitle': 'Parkoppla terminal',
+  'kiosk.setupDescription':
+    'Den här iPad-enheten behöver en engångskod för parkoppling från HR-inställningarna.',
+  'kiosk.pairingCode': 'Parkopplingskod',
+  'kiosk.pairingPlaceholder': 't.ex. ABCD-1234',
+  'kiosk.pair': 'Parkoppla terminal',
+  'kiosk.pairing': 'Parkopplar…',
+  'kiosk.pairFailed': 'Parkopplingskoden är ogiltig eller har gått ut.',
+  'kiosk.loading': 'Läser in terminal…',
+  'kiosk.refreshFailed': 'Det gick inte att uppdatera terminalen.',
+  'kiosk.retry': 'Försök igen',
+  'kiosk.errorTitle': 'Terminalen är inte tillgänglig',
+  'kiosk.offlineTitle': 'Ingen anslutning',
+  'kiosk.offlinePairing':
+    'En anslutning till OpenClockwork krävs för parkoppling.',
+  'kiosk.offlineDescription':
+    'QR-koden har dolts av säkerhetsskäl. Den visas igen automatiskt när anslutningen har återupprättats.',
+  'kiosk.defaultMessage':
+    'Välkommen! Skanna QR-koden för att stämpla in eller ut.',
+  'kiosk.scanTitle': 'Stämpla in / ut',
+  'kiosk.scanDescription':
+    'Öppna OpenClockwork på mobilen och skanna den här koden.',
+  'kiosk.refreshingTitle': 'Läser in ny QR-kod',
+  'kiosk.refreshingDescription': 'Utgångna koder döljs automatiskt.',
+  'kiosk.qrAlt': 'Tidsbegränsad QR-kod för den här terminalen',
+  'kiosk.qrFailed': 'Det gick inte att generera QR-koden.',
+  'kiosk.securityHint': 'Tidsbegränsad och verifierad av servern',
+  'terminalScan.title': 'Skanna terminal',
+  'terminalScan.description':
+    'Skanna koden på surfplattan. Om platskontroll är konfigurerad kontrolleras därefter en aktuell plats.',
+  'terminalScan.actionTitle': 'Vad vill du registrera?',
+  'terminalScan.start': 'Öppna kameran och skanna QR-kod',
+  'terminalScan.working': 'Förbereder…',
+  'terminalScan.cameraPreview':
+    'Kameraförhandsvisning för skanning av QR-koden',
+  'terminalScan.cameraIdle':
+    'Kameran startar först efter att du uttryckligen har gett tillstånd.',
+  'terminalScan.locating': 'Hämtar din aktuella plats…',
+  'terminalScan.booking': 'Kontrollerar registreringen säkert…',
+  'terminalScan.privacyHint':
+    'Kameran bearbetar QR-koden lokalt. Platsdata begärs och sparas som registreringsunderlag endast när platskontroll är aktiverad.',
+  'terminalScan.offlineTitle': 'Inte tillgängligt offline',
+  'terminalScan.offlineDescription':
+    'Terminalregistreringar kräver en aktiv anslutning till servern.',
+  'terminalScan.errorTitle': 'Registrering inte möjlig',
+  'terminalScan.successTitle': 'Registreringen lyckades',
+  'terminalScan.clockInSuccess': 'Du har stämplat in.',
+  'terminalScan.clockOutSuccess': 'Du har stämplat ut.',
+  'terminalScan.cameraDenied':
+    'Kameraåtkomst nekades. Tillåt åtkomst i webbläsarinställningarna och försök igen.',
+  'terminalScan.cameraFailed':
+    'Det gick inte att starta kameran. Kontrollera om en annan app använder den och om sidan är öppen via HTTPS.',
+  'terminalScan.locationDenied':
+    'Platsåtkomst nekades. Terminalregistrering kräver tillgång till din plats.',
+  'terminalScan.locationTimeout':
+    'Det gick inte att hämta en tillräckligt noggrann plats i tid.',
+  'terminalScan.locationFailed': 'Det gick inte att fastställa din plats.',
+  'terminalScan.locationUnavailable':
+    'Den här webbläsaren stöder inte platsbestämning.',
+  'terminalScan.bookingFailed': 'Terminalregistreringen misslyckades.',
+  'terminalScan.errorExpired':
+    'QR-koden har gått ut. Skanna den nya koden på surfplattan.',
+  'terminalScan.errorInvalid': 'QR-koden tillhör inte någon aktiv terminal.',
+  'terminalScan.errorReplayed':
+    'Den här QR-koden har redan använts. Skanna den aktuella koden igen.',
+  'terminalScan.errorOutsideRadius':
+    'Du befinner dig utanför terminalens tillåtna område.',
+  'terminalScan.errorInaccurate':
+    'Din plats är för närvarande för oprecis. Vänta en kort stund utomhus eller nära ett fönster och försök igen.',
+  'terminalScan.errorInactive': 'Den här terminalen har inaktiverats.',
+  'terminalScan.errorActionMismatch':
+    'Den valda åtgärden stämmer inte överens med din nuvarande status. Välj ”Stämpla in” när du inte är instämplad, eller ”Stämpla ut” när du redan är instämplad.',
+  'terminalScan.errorBookingConflict':
+    'Din registreringsstatus har precis ändrats. Ladda om sidan och försök igen.',
+  'terminalScan.errorPositionStale':
+    'Den rapporterade platsen är inte tillräckligt aktuell. Aktivera platstjänster och försök igen.',
+  'placeholder.description':
+    'Den här sidan kommer att porteras till OpenClockwork i ett senare migreringssteg. Den gamla implementationen finns kvar under legacy/frontend/ som referens.',
+  'enum.Employee': 'Medarbetare',
+  'enum.Manager': 'Chef',
+  'enum.HRAdmin': 'HR-administratör',
+  'enum.Teilzeit': 'Deltid',
+  'enum.Vollzeit': 'Heltid',
+  'enum.Vertrauensarbeitszeit': 'Förtroendearbetstid',
+  'enum.Gleitzeit': 'Flextid',
+  'enum.Vacation': 'Semester',
+  'enum.HomeOffice': 'Hemarbete',
+  'enum.SpecialLeave': 'Särskild ledighet',
+  'enum.TimeAdjustment': 'Tidskorrigering',
+  'enum.TimeApproval': 'Tidsgodkännande',
+  'enum.Sickness': 'Sjukfrånvaro',
+  'enum.Training': 'Utbildning',
+  'enum.Flextime': 'Flexdag',
+  'enum.Open': 'Öppen',
+  'enum.Pending': 'Väntande',
+  'enum.Submitted': 'Inskickad',
+  'enum.PendingSubstitute': 'Väntar på ersättare',
+  'enum.PendingManager': 'Väntar på chef',
+  'enum.PendingHr': 'Väntar på HR',
+  'enum.Approved': 'Godkänd',
+  'enum.Rejected': 'Avslagen',
+  'enum.Cancelled': 'Avbruten',
+  'enum.Draft': 'Utkast',
+  'enum.LateArrival': 'Kärntid påbörjad för sent',
+  'enum.EarlyDeparture': 'Kärntid avslutad för tidigt',
+  'enum.MidDayGap': 'Avbrott under kärntid',
+  'enum.ManagerApproved': 'Godkänd av chef',
+  'enum.ManagerRejected': 'Avslagen av chef',
+  'enum.HrConfirmed': 'Bekräftad av HR',
+  'enum.HrRejected': 'Avslagen av HR',
+  'enum.SubstituteAccepted': 'Accepterad av ersättare',
+  'enum.SubstituteDeclined': 'Avböjd av ersättare',
+  'enum.Returned': 'Returnerad för korrigering',
+};
+
+export const catalogs: Record<Locale, Catalog> = { de, en, sv };
 
 function interpolate(value: string, variables?: Variables): string {
   if (!variables) return value;
@@ -1758,13 +2649,14 @@ const I18nContext = createContext<I18nContextValue | undefined>(undefined);
 function initialLocale(): Locale {
   try {
     const stored = window.localStorage?.getItem(STORAGE_KEY);
-    if (stored === 'de' || stored === 'en') return stored;
+    if (stored === 'de' || stored === 'en' || stored === 'sv') return stored;
   } catch {
     // Storage can be unavailable in private browsing and isolated tests.
   }
   for (const language of browserLanguages()) {
     const candidate = language.toLowerCase().split('-')[0];
-    if (candidate === 'de' || candidate === 'en') return candidate;
+    if (candidate === 'de' || candidate === 'en' || candidate === 'sv')
+      return candidate;
   }
   return 'en';
 }

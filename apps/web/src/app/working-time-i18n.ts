@@ -195,3 +195,100 @@ export const workingTimeEn: Record<string, string> = {
   'contracts.revision': 'Revision',
   'contracts.createdAt': 'Created at',
 };
+
+export const workingTimeSv: Record<string, string> = {
+  'reports.accessDenied':
+    'Den här sidan är reserverad för chefer och HR-administratörer.',
+  'reports.scope.Manager':
+    'Dina teammedlemmar – servern begränsar urvalet och rapporten till ditt tilldelade team.',
+  'reports.scope.HRAdmin':
+    'Alla medarbetare – HR kan ta fram rapporter för hela organisationen.',
+  'reports.creditedGross': 'Tillgodoräknad bruttotid',
+  'reports.afterRegularEnd': 'Efter ordinarie sluttid',
+  'reports.afterRegularEndDay': 'Dagssumma: {duration}',
+  'reports.workdayNotApplicable': 'Ej tillämpligt',
+  'reports.workdayMetricsHint':
+    'Tid efter ordinarie sluttid är den registrerade varaktigheten i det intervallet. Rastavdrag och differenser mellan mål och utfall visas separat.',
+  'reports.period': 'Period',
+  'reports.week': 'Vecka',
+  'reports.month': 'Månad',
+  'reports.custom': 'Anpassad',
+  'reports.employeesFailed': 'Det gick inte att läsa in medarbetarurvalet.',
+  'comparison.title': 'Jämförelse av mål och utfall',
+  'comparison.description':
+    'Avtalat mål och registrerad nettoarbetstid för samma valda period, inklusive medarbetare utan tidsregistreringar.',
+  'comparison.target': 'Mål',
+  'comparison.actual': 'Utfall (preliminärt)',
+  'comparison.difference': 'Differens (utfall − mål)',
+  'comparison.absences': 'Medräknad frånvaro',
+  'comparison.absences.one': '1 frånvarodag',
+  'comparison.absences.many': '{count} frånvarodagar',
+  'comparison.absences.fullDay': 'heldag',
+  'comparison.absences.halfDay': 'halvdag',
+  'comparison.absences.dailyTime':
+    'Dagsmål {target} · Mål reducerat med {reduction} · Utfall {actual}',
+  'comparison.indicator': 'Indikator',
+  'comparison.openEntries': 'Öppna tidsregistreringar (ingår ej)',
+  'comparison.hours': '{hours} h',
+  'comparison.period': '{from} – {to} · Tidszon: {timeZone} · Nettoarbetstid',
+  'comparison.provisional':
+    'Preliminärt utfall: Avslutade tidsregistreringar med status ”Väntande” eller ”Godkänd” räknas efter rastavdrag. Öppna, avvisade och ogiltigförklarade tidsregistreringar ingår inte.',
+  'comparison.notAccount':
+    'Differensen gäller endast för den här perioden. Det är inte ett löpande övertidskonto och innehåller inget ingående saldo.',
+  'comparison.reviewHint':
+    'En differens på +{hours} h eller mer markerar den valda perioden för granskning. Detta är varken en lagstadgad gräns eller en juridisk bedömning.',
+  'comparison.empty': 'Inga medarbetare för de valda filtren.',
+  'comparison.historyGap':
+    'Mål okänt: Bekräftad avtalshistorik saknas. HR måste bekräfta avtalsuppgifterna för dessa datum.',
+  'comparison.unknownDates': 'Datum utan bekräftade avtalsuppgifter: {dates}',
+  'comparison.indicator.Unknown': 'Okänt',
+  'comparison.indicator.Negative': 'Under mål',
+  'comparison.indicator.Balanced': 'I balans',
+  'comparison.indicator.Positive': 'Över mål',
+  'comparison.indicator.Excess': 'Granskning rekommenderas (från +10 h)',
+  'contracts.title': 'Bekräftade avtalsperioder',
+  'contracts.description':
+    'Endast HR bekräftar historiska avtalsuppgifter. Även kända äldre uppgifter förblir okända vid jämförelse mot mål tills de har bekräftats.',
+  'contracts.snapshotHint':
+    'Varje bekräftad period lagrar sina egna avtals-, arbetsdags- och helgdagsuppgifter, inte en direkt koppling till ett arbetsschema. Senare ändringar i profil eller arbetsschema påverkar inte bekräftad historik. Vid ändringar måste HR lägga till en ny gällande period.',
+  'contracts.empty':
+    'Inga bekräftade avtalsperioder ännu. Historiska mål är okända.',
+  'contracts.loadFailed': 'Det gick inte att läsa in avtalshistoriken.',
+  'contracts.refresh': 'Uppdatera avtalshistorik',
+  'contracts.history': 'Bekräftad historik (skrivskyddad)',
+  'contracts.new': 'Bekräfta en ny avtalsperiod',
+  'contracts.unconfirmed':
+    'OBEKRÄFTAT UTKAST: Förifyllda aktuella profil- och schemavärden är endast förslag och utgör inget bevis på historiska avtalsuppgifter. Kontrollera varje uppgift för den gällande perioden.',
+  'contracts.effectiveFrom': 'Avtal gäller från',
+  'contracts.effectiveTo': 'Avtal gäller till (valfritt, inklusive)',
+  'contracts.employmentStart': 'Avtalad anställningsstart',
+  'contracts.employmentEnd': 'Avtalat anställningsslut (valfritt)',
+  'contracts.weeklyHours': 'Avtalad veckoarbetstid',
+  'contracts.timeModel': 'Avtalad arbetstidsmodell',
+  'contracts.workingDays': 'Avtalade arbetsdagar',
+  'contracts.scheduleLabel': 'Ögonblicksbild av schemanamn (valfritt)',
+  'contracts.holidayCalendar': 'Avtalad helgdagskalender',
+  'contracts.holidayDates': 'Ytterligare avtalade helgdagar',
+  'contracts.confirmationNote': 'Bekräftelseanteckning (obligatoriskt)',
+  'contracts.noteHint':
+    '5–1000 tecken: Dokumentera källan och verifieringen av avtalsuppgifterna.',
+  'contracts.confirm':
+    'I egenskap av HR bekräftar jag uttryckligen dessa avtalsuppgifter för den angivna perioden.',
+  'contracts.save': 'Bekräfta avtalsperiod',
+  'contracts.saved': 'Avtalsperioden är bekräftad. Rapporten uppdateras.',
+  'contracts.saveFailed': 'Det gick inte att bekräfta avtalsperioden.',
+  'contracts.conflict':
+    'Avtalshistoriken har ändrats eller så överlappar perioden. Uppdatera historiken, kontrollera datumen och välj vid behov på nytt vilken period som ska ersättas.',
+  'contracts.supersedes': 'Ersätt en befintlig period (valfritt)',
+  'contracts.noSupersession':
+    'Lägg till en fristående, icke-överlappande period',
+  'contracts.supersessionHint':
+    'Att ersätta en period avslutar endast den valda äldre perioden dagen före det nya startdatumet (inklusive). Det nya startdatumet måste ligga efter den äldre periodens startdatum och inom den befintliga perioden. Andra överlappningar är inte tillåtna; bekräftade uppgifter kan varken skrivas om eller tas bort.',
+  'contracts.invalid':
+    'Ange giltiga datumgränser, veckoarbetstid (0–168 timmar, högst 2 decimaler) och en bekräftelseanteckning. Positiv veckoarbetstid kräver arbetsdagar med högst 24 timmar per dag. När en period ersätts måste det nya startdatumet ligga efter det tidigare startdatumet.',
+  'contracts.openEnded': 'tillsvidare',
+  'contracts.confirmedBy': 'Bekräftad av',
+  'contracts.actorUnavailable': 'Personen är inte längre tillgänglig',
+  'contracts.revision': 'Revision',
+  'contracts.createdAt': 'Skapad',
+};
