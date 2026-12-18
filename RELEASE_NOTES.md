@@ -1,3 +1,32 @@
+# OpenClockwork v2.8.0
+
+## Booking corrections and Swedish translation
+
+- In **Working times**, direct managers and HR can ask an employee to check a
+  specific Team booking. Include a reason and, optionally, suggested times.
+  The employee can edit those times in **My requests** before submitting the
+  correction. The booking changes only after normal approval, including HR
+  confirmation when required. An outdated request cannot overwrite a newer
+  booking. [Issue #93](https://github.com/patrickschiller/openclockwork/issues/93)
+- Select **Svenska** in the web app to use Swedish in Solo and Team mode
+  and in HR working-time PDFs. Language selection does not change the working
+  timezone, schedule or holiday calendar. Thanks to
+  [Claes Norin](https://github.com/Infraverket) for the Swedish translation.
+  [Issue #94](https://github.com/patrickschiller/openclockwork/issues/94)
+
+## Upgrading from 2.7.2
+
+Back up PostgreSQL and attachments. Deploy matching 2.8.0 images and verify
+migration `20261218210000_correction_prompts`. Existing bookings and requests
+need no backfill. Clients with exhaustive request, state or event enums must
+handle the new values. Reopen browser and PWA tabs.
+[Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.8.0/UPGRADING.md#required-for-280)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.8.0`
+- `ghcr.io/patrickschiller/openclockwork-web:2.8.0`
+
 # OpenClockwork v2.7.2
 
 ## Team terminal setup

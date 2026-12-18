@@ -1,6 +1,6 @@
 # OpenClockwork Features
 
-OpenClockwork 2.7.2 provides **Solo** personal work tracking and **Team** time and
+OpenClockwork 2.8.0 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
 data, and configuration under the operator's control, with German, English,
 and Swedish UI.
@@ -191,7 +191,7 @@ See [the German iPad setup guide](docs/IPAD_TERMINAL_SETUP.de.md).
 | Time accounts                     | Calculated target hours, actual hours, overtime, and opening balances                                           |
 | Annual calendar                   | Year view for vacation, home office, special leave, sickness, training, and flextime                            |
 | Requests                          | Vacation, home-office, special-leave, and time-adjustment workflows                                             |
-| Vacation cancellation             | Employees and HR can cancel pending requests or upcoming approved vacations, with balance and history updates |
+| Vacation cancellation             | Employees and HR can cancel pending requests or upcoming approved vacations, with balance and history updates   |
 | Half-day vacation                 | Independent first-day and last-day half-day selection                                                           |
 | Live leave preview                | Available, approved, submitted, and calculated leave shown while creating a request                             |
 | Substitute inbox                  | Accept or decline requests when named as a substitute                                                           |
@@ -229,6 +229,9 @@ Employee submits
 - Complete workflow-event history
 - Manager approval followed by required HR confirmation for closed bookings
   outside configured frames
+- [Booking correction requests](docs/TEAM_MODE.md#request-a-booking-correction)
+  from a direct manager or HR, with a reason, optional suggested times and
+  an employee reply. Suggestions alone never change recorded hours.
 - Corrections to specific existing bookings update the same booking on final
   approval and retain the prior and new values in its audit history
 - File attachments for supported request types

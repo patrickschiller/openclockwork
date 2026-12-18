@@ -13,8 +13,8 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For release 2.7.2, set
-`OPENCLOCKWORK_VERSION=2.7.2` in the private `.env.prod` file. Configure all
+For release 2.8.0, set
+`OPENCLOCKWORK_VERSION=2.8.0` in the private `.env.prod` file. Configure all
 required independent secrets, browser origins, the installation's IANA working
 timezone (`TZ`), stable volume names, and TLS before using real personal data.
 
@@ -231,6 +231,42 @@ Do not assume a request is final merely because one approver accepted it.
 Inspect the current state and remaining workflow steps. Historical Solo entries
 preserve their original approval mode when the installation later becomes Team;
 they do not acquire a new retrospective manager-approval requirement.
+
+### Request a booking correction
+
+1. In **Working times**, select **Request correction** on the booking. Managers
+   can ask their current direct reports; HR can ask another employee with an
+   active supervisor. The action is available for closed, non-voided Team
+   bookings that are pending or approved. It is not available on your own
+   entries, while the same revision is under review, or for Solo bookings.
+2. Enter a reason and optionally select **Suggest times**. Check the original
+   booking and the report time zone. Even when a night shift spans two rows,
+   the prompt refers to the whole booking. Select the intended UTC offset if
+   a clock change makes a time ambiguous.
+3. The employee sees the prompt under **My requests**. Choose **Reply** to
+   review and edit the suggested times, or start with the original interval
+   if no times were proposed. **Submit correction** starts the usual review.
+   A prompt can also be closed explicitly without submitting a correction.
+4. **Answered** means the employee submitted a correction, not that it was
+   approved. The supervisor must approve the correction; work outside the
+   configured frame also requires HR confirmation. Only final approval updates
+   the existing booking. If the booking changed or was voided in the meantime,
+   refresh the list and review the current booking rather than retrying the
+   stale request.
+
+The original request, reply and approval remain linked in the request and
+booking histories. A prompt does not record an absence. Neither its reason
+nor the proposed times are added to the working-time CSV or PDF.
+
+**Deutsch.** Unter **Arbeitszeiten → Korrektur anfordern** geben Führungskräfte
+oder HR einen Grund und optional einen Zeitvorschlag an. Unter **Eigene Anträge
+→ Antworten** können Beschäftigte die Zeiten anpassen und die Korrektur zur
+Genehmigung einreichen. Erst die letzte erforderliche Freigabe ändert die Buchung.
+
+**Svenska.** Välj **Begär korrigering** under **Arbetstider**. Ange en
+motivering och föreslå tider vid behov. Medarbetaren kan välja **Svara** under
+**Mina ansökningar**, ändra tiderna och skicka in korrigeringen. Registreringen
+ändras först efter godkännande.
 
 ### Assign an HR administrator as supervisor
 
