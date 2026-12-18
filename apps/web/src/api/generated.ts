@@ -1544,6 +1544,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/requests/correction-prompts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RequestsController_createCorrectionPrompt'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/requests/{id}/resubmit': {
     parameters: {
       query?: never;
@@ -2249,7 +2265,7 @@ export interface components {
       status: string;
       /** @example openclockwork-api */
       service: string;
-      /** @example 2.7.2 */
+      /** @example 2.8.0 */
       version: string;
       /** Format: date-time */
       utcTimestamp: string;
@@ -2953,6 +2969,15 @@ export interface components {
       /** @enum {string|null} */
       pauseAction: 'pause-start' | 'pause-end' | null;
     };
+    WorkingTimeCorrectionTargetDto: {
+      revision: number;
+      /** Format: date-time */
+      clockIn: string;
+      /** Format: date-time */
+      clockOut: string;
+      /** @enum {string} */
+      state: 'Available' | 'PendingEmployee' | 'AdjustmentPending';
+    };
     WorkingTimeReportRowDto: {
       /** Format: uuid */
       id: string;
@@ -2982,6 +3007,8 @@ export interface components {
         | null;
       terminalCapture?: components['schemas']['TerminalCaptureDto'];
       terminalRevision?: number;
+      /** @description Original, unclipped booking and correction state for an eligible Team entry in the reviewer’s scope. The row id is the target time-entry id. */
+      correctionTarget?: components['schemas']['WorkingTimeCorrectionTargetDto'];
     };
     WorkingTimeReportTotalsDto: {
       grossMinutes: number;
@@ -3689,7 +3716,7 @@ export interface components {
       /** Format: uuid */
       targetTimeEntryId: string | null;
       expectedTargetRevision: number | null;
-      /** @description Immutable server-captured original time-entry values, including id, revision, clockIn, clockOut and break-policy snapshot. */
+      /** @description Server-captured original booking. Prompts include only id, revision, clockIn, clockOut and status; adjustments also retain their break-policy snapshot. */
       targetTimeEntryBefore: {
         [key: string]: unknown;
       } | null;
@@ -3701,9 +3728,32 @@ export interface components {
       /** Format: date-time */
       updatedAt: string;
       /** @enum {string} */
-      type: 'Vacation' | 'HomeOffice' | 'SpecialLeave' | 'TimeAdjustment';
-      status: string;
-      workflowState: string;
+      type:
+        | 'Vacation'
+        | 'HomeOffice'
+        | 'SpecialLeave'
+        | 'TimeAdjustment'
+        | 'CorrectionPrompt';
+      /** @enum {string} */
+      status: 'Submitted' | 'Approved' | 'Rejected' | 'Cancelled' | 'Answered';
+      /** @enum {string} */
+      workflowState:
+        | 'Draft'
+        | 'Submitted'
+        | 'PendingSubstitute'
+        | 'PendingManager'
+        | 'PendingHr'
+        | 'Approved'
+        | 'Rejected'
+        | 'Cancelled'
+        | 'PendingEmployee'
+        | 'Answered';
+      /** Format: date-time */
+      suggestedFrom: string | null;
+      /** Format: date-time */
+      suggestedTo: string | null;
+      /** Format: uuid */
+      correctionPromptId: string | null;
       /** Format: date-time */
       from: string;
       /** Format: date-time */
@@ -3736,10 +3786,40 @@ export interface components {
       /** Format: uuid */
       nextCursor: string | null;
     };
+    RequestEventDto: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      requestId: string;
+      /** Format: date-time */
+      at: string;
+      /** Format: uuid */
+      actorId: string | null;
+      /** @enum {string} */
+      kind:
+        | 'Submitted'
+        | 'SubstituteAccepted'
+        | 'SubstituteDeclined'
+        | 'ManagerApproved'
+        | 'ManagerRejected'
+        | 'Returned'
+        | 'Resubmitted'
+        | 'HrConfirmed'
+        | 'HrRejected'
+        | 'Cancelled'
+        | 'CorrectionRequested'
+        | 'CorrectionAnswered';
+      note: string | null;
+    };
     CreateRequestDto: {
       /** Format: uuid */
       targetTimeEntryId?: string | null;
       expectedTargetRevision?: number | null;
+      /**
+       * Format: uuid
+       * @description Pending CorrectionPrompt this TimeAdjustment answers. Only valid for TimeAdjustment; the target id and revision must match the prompt exactly.
+       */
+      correctionPromptId?: string | null;
       /** Format: uuid */
       employeeId: string;
       /** @enum {string} */
@@ -3779,6 +3859,31 @@ export interface components {
        * @default false
        */
       halfDayEnd: boolean;
+    };
+    CreateCorrectionPromptDto: {
+      /**
+       * Format: uuid
+       * @description Direct report of the current manager, or another employee for HR.
+       */
+      employeeId: string;
+      /**
+       * Format: uuid
+       * @description Closed, non-voided target time entry of the employee.
+       */
+      targetTimeEntryId: string;
+      expectedTargetRevision: number;
+      /** @description Non-blank reason; stored trimmed. */
+      reason: string;
+      /**
+       * Format: date-time
+       * @description Optional non-binding suggestion; only valid together with suggestedTo.
+       */
+      suggestedFrom?: string;
+      /**
+       * Format: date-time
+       * @description Optional non-binding suggestion end; must follow suggestedFrom.
+       */
+      suggestedTo?: string;
     };
     UpdateDraftRequestDto: {
       /** Format: uuid */
@@ -5590,7 +5695,7 @@ export interface operations {
         employeeId?: string;
         /** @description Repeat employeeIds for a subset (maximum 200). Omit both employee filters for all employees in the actor’s scope (HR: all; Manager: self and direct reports); cannot be combined with employeeId. */
         employeeIds?: string[];
-        locale?: 'de' | 'en';
+        locale?: 'de' | 'en' | 'sv';
       };
       header?: never;
       path?: never;
@@ -6859,7 +6964,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['RequestEventDto'][];
+        };
       };
     };
   };
@@ -6873,6 +6980,29 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['CreateVacationDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RequestDto'];
+        };
+      };
+    };
+  };
+  RequestsController_createCorrectionPrompt: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateCorrectionPromptDto'];
       };
     };
     responses: {

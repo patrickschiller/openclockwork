@@ -27,6 +27,28 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Required for 2.8.0
+
+From 2.7.2, back up PostgreSQL and attachments and follow the
+[deployment procedure](#1-prepare-and-back-up) using matching 2.8.0 API and web
+images. Keep the operating mode, volumes, timezone and credentials unchanged.
+If skipping earlier versions, follow the intervening requirements as well.
+
+- Verify that `20261218210000_correction_prompts` completed before accepting
+  traffic. It adds request states and events, optional proposed times and a
+  link from a targeted correction to the original prompt. It does not rewrite
+  existing booking times, requests or their history. No manual backfill is
+  required. With the optional PIN overlay, use the matching migration image.
+- API integrations with exhaustive enum handling must accept the request type
+  `CorrectionPrompt`, workflow states `PendingEmployee` and `Answered`,
+  status `Answered`, and events `CorrectionRequested` and `CorrectionAnswered`.
+  A prompt is not a request for approval. Create it via
+  `POST /api/requests/correction-prompts`; a reply is a `TimeAdjustment`
+  with `correctionPromptId` and the original target ID and revision.
+- Reopen browser and PWA tabs. Check language selection and, in a Team test
+  installation, [request a correction](docs/TEAM_MODE.md#request-a-booking-correction)
+  and confirm the booking stays unchanged until final approval.
+
 ## Required for 2.7.2
 
 Back up PostgreSQL and attachments, then follow the standard
@@ -81,10 +103,10 @@ credentials. When skipping releases, read the requirements below and the
 
 ### Two forward migrations from 2.4.0
 
-| Migration | Effect |
-| --- | --- |
-| `20261205120000_auth_sessions_and_login_limits` | Adds revocable authentication sessions and shared login-attempt limits in PostgreSQL. |
-| `20261206120000_employee_birth_date` | Adds a nullable calendar date for the optional Team-mode birthday greeting. Existing employees begin with an empty birth date. |
+| Migration                                       | Effect                                                                                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `20261205120000_auth_sessions_and_login_limits` | Adds revocable authentication sessions and shared login-attempt limits in PostgreSQL.                                          |
+| `20261206120000_employee_birth_date`            | Adds a nullable calendar date for the optional Team-mode birthday greeting. Existing employees begin with an empty birth date. |
 
 Production deployment applies both migrations through `prisma migrate deploy`.
 Keep the PIN overlay where configured so its migration job reapplies runtime
@@ -602,7 +624,7 @@ opt-ins listed above.
 ## 2. Select and pull the release
 
 Set `OPENCLOCKWORK_VERSION` in `.env.prod` to the exact version from the GitHub
-Release, **`2.7.2` for this upgrade**, after preserving the old configuration in
+Release, **`2.8.0` for this upgrade**, after preserving the old configuration in
 the backup set. Pin matching API/web versions or verified digests. Do not use
 `latest`, a mutable `:local` image, or a source-build override for an unattended
 production upgrade. Keep the same PostgreSQL major version; a PostgreSQL major

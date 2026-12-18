@@ -41,3 +41,25 @@ export const employeeDirectoryEn = {
   'employeeDirectory.desktop.link': 'Employee administration link',
   'employeeDirectory.desktop.dashboard': 'Go to dashboard',
 };
+
+export const employeeDirectorySv: Record<string, string> = {
+  'employeeDirectory.search': 'Namn, anställningsnummer eller e-post',
+  'employeeDirectory.status': 'Kontostatus',
+  'employeeDirectory.all': 'Alla',
+  'employeeDirectory.result': '1 träff',
+  'employeeDirectory.results': '{count} träffar',
+  'employeeDirectory.empty': 'Inga konton matchar sökningen och statusen.',
+  'employeeDirectory.reset': 'Återställ sökning och filter',
+  'employeeDirectory.loadFailed':
+    'Det gick inte att läsa in personalregistret.',
+  'employeeDirectory.retry': 'Försök igen',
+  'employeeDirectory.desktop.title': 'Öppna på dator',
+  'employeeDirectory.desktop.description':
+    'Kopiera länken för att öppna den här sidan på en dator.',
+  'employeeDirectory.desktop.copyLink': 'Kopiera länk',
+  'employeeDirectory.desktop.copied': 'Länk kopierad.',
+  'employeeDirectory.desktop.copyManually':
+    'Markera länken och kopiera den manuellt.',
+  'employeeDirectory.desktop.link': 'Länk till personaladministrationen',
+  'employeeDirectory.desktop.dashboard': 'Gå till översikten',
+};

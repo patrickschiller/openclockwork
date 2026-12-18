@@ -178,15 +178,26 @@ export function DashboardPage() {
                     className="flex items-center justify-between gap-2"
                   >
                     <span>
-                      {enumLabel(r.type)} ·{' '}
-                      {formatDate(
-                        r.type === 'TimeAdjustment'
-                          ? r.from
-                          : r.from.slice(0, 10),
-                      )}{' '}
-                      –{' '}
-                      {formatDate(
-                        r.type === 'TimeAdjustment' ? r.to : r.to.slice(0, 10),
+                      {r.type === 'CorrectionPrompt' ? (
+                        <Link className="underline" to="/requests">
+                          {enumLabel(r.type)} · {formatDateTime(r.from)} –{' '}
+                          {formatDateTime(r.to)}
+                        </Link>
+                      ) : (
+                        <>
+                          {enumLabel(r.type)} ·{' '}
+                          {formatDate(
+                            r.type === 'TimeAdjustment'
+                              ? r.from
+                              : r.from.slice(0, 10),
+                          )}{' '}
+                          –{' '}
+                          {formatDate(
+                            r.type === 'TimeAdjustment'
+                              ? r.to
+                              : r.to.slice(0, 10),
+                          )}
+                        </>
                       )}
                     </span>
                     <Badge variant="secondary">

@@ -195,3 +195,105 @@ export const cockpitEn: Record<string, string> = {
   'cockpit.status.OutsideEmployment': 'Outside employment period',
   'cockpit.unknownCurrent': 'Current status not confirmed',
 };
+
+export const cockpitSv: Record<string, string> = {
+  'cockpit.expectation.CoreWindow':
+    'Tidsregistrering under ett känt obligatoriskt kärntidsfönster.',
+  'cockpit.expectation.OutsideCore':
+    'För närvarande utanför känt kärntidsfönster – ingen registreringsskyldighet kan härledas.',
+  'cockpit.expectation.Flexible':
+    'Inget aktuellt krav på kärntid är fastställt.',
+  'cockpit.expectation.Holiday':
+    'Helgdag enligt bekräftad avtalskalender – ingen registreringsskyldighet.',
+  'cockpit.expectation.NonWorkingDay':
+    'Avtalad arbetsfri veckodag – ingen registreringsskyldighet.',
+  'cockpit.expectation.ApprovedAbsence':
+    'Godkänd eller registrerad frånvaro undantar från registreringsskyldighet.',
+  'cockpit.expectation.PartialDayTimingUnknown':
+    'Halvdagsfrånvaro utan angiven tid på dagen – aktuell skyldighet kan inte fastställas.',
+  'cockpit.expectation.UnknownContract':
+    'Registreringsskyldigheten kan inte fastställas utan kända bekräftade avtals- och kalenderuppgifter.',
+  'cockpit.expectation.UnknownSchedule':
+    'Registreringsskyldigheten kan inte fastställas eftersom arbetsschema saknas eller är tvetydigt.',
+  'cockpit.expectation.OutsideEmployment':
+    'Utanför den bekräftade anställningsperioden – ingen registreringsskyldighet.',
+  'nav.teamCockpit': 'Teamöversikt',
+  'cockpit.title': 'Teamöversikt',
+  'cockpit.description':
+    'Dagsstatus, godkännanden och ställföreträdande registreringar för ditt aktuella team.',
+  'cockpit.scope.Team': 'Aktuellt direkt tilldelat team',
+  'cockpit.scope.Organisation': 'Aktiva personer i organisationen',
+  'cockpit.allEmployees': 'Alla inom ansvarsområdet',
+  'cockpit.bookingApprovals': 'Väntande tidsregistreringar',
+  'cockpit.absenceRequests': 'Väntande frånvaroansökningar',
+  'cockpit.noAbsenceRequests':
+    'Inga väntande frånvaroansökningar för den här personen.',
+  'cockpit.accounts': 'Tid- och semesterkonton',
+  'cockpit.accountsFailed': 'Det gick inte att läsa in kontouppgifterna.',
+  'cockpit.editAccounts': 'Redigera kontoinställningar',
+  'cockpit.remainingLeave': 'Kvarvarande semester {year}',
+  'cockpit.approvedLeave': 'Godkänd semester',
+  'cockpit.pendingLeave': 'Ansökt semester',
+  'cockpit.accountAsOf': 'Tidkonto beräknat {at}',
+  'cockpit.annualAllowance': 'Semesterrätt {year}',
+  'cockpit.carryOverExpiresOn': 'Förfallodatum för överföring',
+  'cockpit.adjustmentReason': 'Orsak till justering',
+  'cockpit.saveOpeningBalance': 'Spara ingående saldo',
+  'cockpit.saveAllowance': 'Spara semesterrätt',
+  'cockpit.accountSaved': 'Kontoinställningar sparade.',
+  'cockpit.status': 'Dagens registreringsstatus',
+  'cockpit.editRunningBooking':
+    'Redigera fördelning för pågående tidsregistrering',
+  'cockpit.editRunningBookingDescription':
+    'Redigera projekt, order eller aktivitet. Den ursprungliga stämplingstiden behålls.',
+  'cockpit.runningBookingUnavailable':
+    'Tidsregistreringen har avslutats, ändrats eller är inte längre tillgänglig. Stäng det här fönstret och kontrollera registreringsstatusen.',
+  'cockpit.generated': 'Per: {at} · Tidszon: {zone}',
+  'cockpit.bookingOnly':
+    'En pågående tidsregistrering är inte ett bevis på fysisk närvaro.',
+  'cockpit.stale':
+    'Dagsstatusen är inte bekräftad för närvarande. Det går inte att fastställa om någon saknas förrän uppdateringen har lyckats.',
+  'cockpit.loadFailed': 'Det gick inte att uppdatera teamöversikten.',
+  'cockpit.noEmployees': 'Inga behöriga teammedlemmar tillgängliga.',
+  'cockpit.employee': 'Person för detaljer och ställföreträdande åtgärder',
+  'cockpit.selectEmployee': 'Välj en person',
+  'cockpit.details': 'Historik och ställföreträdande åtgärder',
+  'cockpit.since': 'Pågående tidsregistrering sedan {at}',
+  'cockpit.core': 'Dagens kärntidsfönster',
+  'cockpit.noCore': 'Inga kända kärntidsfönster i dag.',
+  'cockpit.absences': 'Godkänd eller registrerad frånvaro i dag',
+  'cockpit.coverage': '{coverage} dag(ar)',
+  'cockpit.Recorded': 'Registrerad (inte en godkännandestatus)',
+  'cockpit.Approved': 'Godkänd',
+  'cockpit.approvals': 'Väntande godkännanden',
+  'cockpit.corrections': 'Korrigeringsbegäranden för tidsregistreringar',
+  'cockpit.noApprovals':
+    'Inga väntande korrigeringsbegäranden inom aktuellt ansvarsområde.',
+  'cockpit.blockedManager':
+    'Ingen behörig ansvarig chef är tilldelad. HR måste granska tilldelningen; inget beslut kan fattas här.',
+  'cockpit.waiting':
+    'Väntar på nästa ansvariga steg. Inget beslut kan fattas här.',
+  'cockpit.decisionFailed':
+    'Beslutet misslyckades eller har redan ändrats. Aktuella uppgifter läses in på nytt.',
+  'cockpit.decisionSaved':
+    'Beslutet har sparats; nästa ansvariga granskare tar över.',
+  'cockpit.notAllowed':
+    'Inte behörig för det här steget eller så saknas orsak till avslag.',
+  'cockpit.auditFailed': 'Det gick inte att läsa in hela historiken.',
+  'cockpit.noEvents': 'Inga händelser tillgängliga.',
+  'cockpit.status.Booked': 'Pågående tidsregistrering',
+  'cockpit.status.Missing': 'Ingen tidsregistrering under obligatorisk kärntid',
+  'cockpit.status.NoCoreNow': 'Inget krav på kärntid just nu',
+  'cockpit.status.Flexible': 'Flexibel arbetstid utan krav på kärntid',
+  'cockpit.status.Holiday': 'Helgdag',
+  'cockpit.status.NonWorkingDay': 'Arbetsfri dag',
+  'cockpit.status.ApprovedAbsence': 'Godkänd eller registrerad frånvaro',
+  'cockpit.status.PartialAbsenceUnknown':
+    'Halvdagsfrånvaro – aktuell skyldighet kan inte fastställas',
+  'cockpit.status.UnknownContract':
+    'Avtalsuppgifter saknas – kan inte fastställas',
+  'cockpit.status.UnknownSchedule':
+    'Arbetsschema saknas – kan inte fastställas',
+  'cockpit.status.OutsideEmployment': 'Utanför anställningsperioden',
+  'cockpit.unknownCurrent': 'Aktuell status är inte bekräftad',
+};

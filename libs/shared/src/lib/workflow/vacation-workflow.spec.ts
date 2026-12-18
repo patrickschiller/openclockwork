@@ -8,13 +8,19 @@ import {
 
 describe('vacation workflow', () => {
   it('Submit without substitute → PendingManager', () => {
-    expect(nextState('Submitted', 'submit', { hasSubstitute: false })).toBe('PendingManager');
+    expect(nextState('Submitted', 'submit', { hasSubstitute: false })).toBe(
+      'PendingManager',
+    );
   });
   it('Submit with substitute → PendingSubstitute', () => {
-    expect(nextState('Submitted', 'submit', { hasSubstitute: true })).toBe('PendingSubstitute');
+    expect(nextState('Submitted', 'submit', { hasSubstitute: true })).toBe(
+      'PendingSubstitute',
+    );
   });
   it('Substitute accept → PendingManager', () => {
-    expect(nextState('PendingSubstitute', 'substitute_accept')).toBe('PendingManager');
+    expect(nextState('PendingSubstitute', 'substitute_accept')).toBe(
+      'PendingManager',
+    );
   });
   it('Substitute decline → Draft', () => {
     expect(nextState('PendingSubstitute', 'substitute_decline')).toBe('Draft');
@@ -23,7 +29,9 @@ describe('vacation workflow', () => {
     expect(nextState('PendingManager', 'manager_approve')).toBe('Approved');
   });
   it('Manager approve (with HR) → PendingHr', () => {
-    expect(nextState('PendingManager', 'manager_approve_with_hr')).toBe('PendingHr');
+    expect(nextState('PendingManager', 'manager_approve_with_hr')).toBe(
+      'PendingHr',
+    );
   });
   it('HR confirm → Approved', () => {
     expect(nextState('PendingHr', 'hr_confirm')).toBe('Approved');
@@ -79,7 +87,9 @@ describe('vacation workflow', () => {
     },
   );
   it('Invalid transitions throw', () => {
-    expect(() => nextState('PendingManager', 'substitute_accept')).toThrow(InvalidWorkflowTransitionError);
+    expect(() => nextState('PendingManager', 'substitute_accept')).toThrow(
+      InvalidWorkflowTransitionError,
+    );
   });
   it('isFinal recognises terminal states', () => {
     expect(isFinal('Approved')).toBe(true);
@@ -92,5 +102,38 @@ describe('vacation workflow', () => {
     expect(deriveStatus('Approved')).toBe('Approved');
     expect(deriveStatus('Rejected')).toBe('Rejected');
     expect(deriveStatus('Cancelled')).toBe('Cancelled');
+  });
+  it.each([
+    'manager_approve',
+    'manager_approve_with_hr',
+    'manager_reject',
+    'manager_return',
+    'hr_confirm',
+    'hr_reject',
+    'substitute_accept',
+    'substitute_decline',
+    'submit',
+  ] as const)('a pending correction prompt cannot apply "%s"', (event) => {
+    expect(() =>
+      nextState('PendingEmployee', event, { hasSubstitute: false }),
+    ).toThrow(InvalidWorkflowTransitionError);
+  });
+  it('a pending correction prompt can be cancelled via the existing path', () => {
+    expect(nextState('PendingEmployee', 'cancel')).toBe('Cancelled');
+  });
+  it('an answered correction prompt is final and not cancelable', () => {
+    expect(isFinal('Answered')).toBe(true);
+    expect(deriveStatus('Answered')).toBe('Answered');
+    for (const event of [
+      'cancel',
+      'manager_approve',
+      'manager_return',
+      'hr_confirm',
+      'submit',
+    ] as const) {
+      expect(() =>
+        nextState('Answered', event, { hasSubstitute: false }),
+      ).toThrow(InvalidWorkflowTransitionError);
+    }
   });
 });

@@ -14,10 +14,7 @@ import { useCurrentUser } from '../app/auth';
 import { cn } from '@/lib/utils';
 import { useI18n } from '../app/i18n';
 
-// TimeAdjustment is intentionally absent: a Zeitkorrektur is a booking
-// correction, not an absence state, and the spec's year-calendar legend
-// (US 3.3) only covers Krankheit/Urlaub/Home-Office/Schulung/Sonderurlaub/
-// Gleittage. TimeAdjustment requests are filtered out before rendering.
+// Booking corrections and prompts are not absences or calendar leave.
 const TYPE_COLOR: Partial<Record<RequestType, string>> = {
   Vacation: 'bg-emerald-500',
   HomeOffice: 'bg-sky-500',
@@ -86,7 +83,8 @@ export function CalendarPage() {
           r.workflowState !== 'Rejected' &&
           // A Zeitkorrektur materialises as a TimeEntry on approval; it is
           // not an absence state and does not belong on the year calendar.
-          r.type !== 'TimeAdjustment',
+          r.type !== 'TimeAdjustment' &&
+          r.type !== 'CorrectionPrompt',
       ),
     [requestsQuery.data],
   );

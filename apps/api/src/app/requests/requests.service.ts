@@ -39,7 +39,9 @@ import type {
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
 import {
   toRequestDto,
+  ZONED_INSTANT,
   type BulkResult,
+  type CreateCorrectionPromptDto,
   type CreateRequestDto,
   type CreateVacationDto,
   type RequestDto,
@@ -59,7 +61,7 @@ export interface ListRequestsFilter {
 }
 
 const employeeInclude = {
-  employee: { select: { firstName: true, lastName: true } },
+  employee: { select: { firstName: true, lastName: true, managerId: true } },
 } as const;
 const MAX_VACATION_SEARCH_DAYS = 1830;
 const DAY_MS = 86_400_000;
@@ -298,10 +300,50 @@ export class RequestsService {
 
   private async createValidated(
     type: RequestType,
-    dto: CreateVacationDto,
+    dto: CreateVacationDto & Pick<CreateRequestDto, 'correctionPromptId'>,
   ): Promise<RequestDto> {
     const created = await this.prisma.$transaction(async (tx) => {
       await this.lockEmployee(tx, dto.employeeId);
+      const correctionPromptId = dto.correctionPromptId ?? null;
+      let prompt: Request | null = null;
+      if (correctionPromptId) {
+        if (type !== 'TimeAdjustment')
+          throw new BadRequestException(
+            'correctionPromptId is only valid for TimeAdjustment responses',
+          );
+        if (
+          ![dto.from, dto.to].every(
+            (value) =>
+              isISO8601(value, { strict: true, strictSeparator: true }) &&
+              ZONED_INSTANT.test(value),
+          )
+        )
+          throw new BadRequestException(
+            'Correction responses require date-times with a UTC offset',
+          );
+        prompt = await tx.request.findUnique({
+          where: { id: correctionPromptId },
+        });
+        if (!prompt || prompt.type !== 'CorrectionPrompt')
+          throw new NotFoundException(
+            `Correction prompt ${correctionPromptId} not found`,
+          );
+        if (prompt.employeeId !== dto.employeeId)
+          throw new ForbiddenException(
+            'Only the affected employee may respond to a correction prompt',
+          );
+        if (prompt.workflowState !== 'PendingEmployee')
+          throw new ConflictException(
+            'Correction prompt is no longer pending; reload before answering',
+          );
+        if (
+          prompt.targetTimeEntryId !== (dto.targetTimeEntryId ?? null) ||
+          prompt.expectedTargetRevision !== (dto.expectedTargetRevision ?? null)
+        )
+          throw new ConflictException(
+            'Correction prompt target binding does not match the supplied correction',
+          );
+      }
       const values = await this.validateValues(type, dto, tx);
       const request = await tx.request.create({
         data: {
@@ -312,6 +354,7 @@ export class RequestsService {
           workflowState: values.substituteId
             ? 'PendingSubstitute'
             : 'PendingManager',
+          correctionPromptId,
         },
         include: employeeInclude,
       });
@@ -322,9 +365,131 @@ export class RequestsService {
           actorId: dto.employeeId,
         },
       });
+      if (prompt) {
+        // CAS-mark the prompt answered in the same transaction; a concurrent
+        // answer/resubmission fails the version check and rolls everything back.
+        await this.updateVersion(tx, prompt, {
+          status: 'Answered',
+          workflowState: 'Answered',
+        });
+        await tx.requestEvent.create({
+          data: {
+            requestId: prompt.id,
+            kind: 'CorrectionAnswered',
+            actorId: dto.employeeId,
+          },
+        });
+      }
       return request;
     });
     this.notifications.notifyTransitioned(created, 'Submitted', dto.employeeId);
+    return toRequestDto(created);
+  }
+
+  /** Ask the employee to review a booking, without deciding or changing it. */
+  async createCorrectionPrompt(
+    dto: CreateCorrectionPromptDto,
+    actor: JwtUser,
+  ): Promise<RequestDto> {
+    const reason = dto.reason.trim();
+    if (!reason) throw new BadRequestException('A reason is required');
+    if ((dto.suggestedFrom == null) !== (dto.suggestedTo == null))
+      throw new BadRequestException('Supply both suggested times or neither');
+    const suggestedFrom = dto.suggestedFrom
+      ? new Date(dto.suggestedFrom)
+      : null;
+    const suggestedTo = dto.suggestedTo ? new Date(dto.suggestedTo) : null;
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.lockEmployee(tx, dto.employeeId);
+      // Re-read the active Team actor, auth version and assignment under lock.
+      const { employee } = await assertProxyTarget(tx, actor, dto.employeeId);
+      const target = await this.adjustments.requireTarget(
+        tx,
+        employee.id,
+        dto.targetTimeEntryId,
+        dto.expectedTargetRevision,
+      );
+      if (
+        target.clockOut <= target.clockIn ||
+        target.clockOut.getTime() > Date.now()
+      )
+        throw new ConflictException('A completed booking is required');
+      if (suggestedFrom && suggestedTo) {
+        await this.adjustments.assertInterval(
+          tx,
+          employee.id,
+          suggestedFrom,
+          suggestedTo,
+          target.id,
+        );
+        await this.assertNoActiveOverlap(
+          employee.id,
+          suggestedFrom,
+          suggestedTo,
+          tx,
+          undefined,
+          true,
+        );
+      }
+
+      // Draft corrections also have Submitted status. Do not start a second
+      // review of the same revision, even if its proposed interval differs.
+      const pending = await tx.request.findFirst({
+        where: {
+          employeeId: employee.id,
+          targetTimeEntryId: target.id,
+          expectedTargetRevision: target.revision,
+          status: 'Submitted',
+        },
+        select: { id: true },
+      });
+      if (pending)
+        throw new ConflictException(
+          'A prompt or correction for this booking is already pending',
+        );
+
+      const request = await tx.request.create({
+        data: {
+          employeeId: employee.id,
+          type: 'CorrectionPrompt',
+          status: 'Submitted',
+          workflowState: 'PendingEmployee',
+          from: target.clockIn,
+          to: target.clockOut,
+          reason,
+          suggestedFrom,
+          suggestedTo,
+          targetTimeEntryId: target.id,
+          expectedTargetRevision: target.revision,
+          // Minimal original snapshot only: never note, location or project.
+          targetTimeEntryBefore: {
+            id: target.id,
+            revision: target.revision,
+            clockIn: target.clockIn.toISOString(),
+            clockOut: target.clockOut.toISOString(),
+            status: target.status,
+          },
+          requiresApproval: false,
+          currentApproverId: null,
+          substituteId: null,
+        },
+        include: employeeInclude,
+      });
+      await tx.requestEvent.create({
+        data: {
+          requestId: request.id,
+          kind: 'CorrectionRequested',
+          actorId: actor.id,
+        },
+      });
+      return request;
+    });
+    this.notifications.notifyTransitioned(
+      created,
+      'CorrectionRequested',
+      actor.id,
+    );
     return toRequestDto(created);
   }
 
@@ -1011,6 +1176,10 @@ export class RequestsService {
         event === 'hr_confirm')
     )
       return this.approveTimeAdjustment(request, event, actorId, note);
+    if (request.type === 'CorrectionPrompt' && event !== 'cancel')
+      throw new ConflictException(
+        'Correction prompts are answered by the affected employee, not decided in the approval workflow',
+      );
     const data: Prisma.RequestUncheckedUpdateInput = {};
     const eventKind = mapEventToKind(event);
     const employeeId = request.employeeId;
@@ -1303,21 +1472,30 @@ export class RequestsService {
   ): Promise<Prisma.RequestWhereInput> {
     const actor = await this.employees.getById(actorId);
     if (actor.role === 'HRAdmin') return {};
-    return {
-      OR: [
-        { employeeId: actorId },
-        { approverId: actorId },
-        { currentApproverId: actorId },
-        { substituteId: actorId },
-      ],
-    };
+    const OR: Prisma.RequestWhereInput[] = [
+      { employeeId: actorId },
+      { approverId: actorId },
+      { currentApproverId: actorId },
+      { substituteId: actorId },
+    ];
+    // Prompts have no approver. Match the current cockpit scope, not the
+    // historical actor: moving an employee must also move read access.
+    if (actor.role === 'Manager')
+      OR.push({ type: 'CorrectionPrompt', employee: { managerId: actorId } });
+    return { OR };
   }
 
   private async assertCanView(
-    request: Request,
+    request: RequestWithEmployee,
     actorId: string,
   ): Promise<void> {
     const actor = await this.employees.getById(actorId);
+    if (
+      actor.role === 'Manager' &&
+      request.type === 'CorrectionPrompt' &&
+      request.employee.managerId === actorId
+    )
+      return;
     if (
       actor.role !== 'HRAdmin' &&
       request.employeeId !== actorId &&
@@ -1348,6 +1526,9 @@ export class RequestsService {
       where: {
         employeeId,
         status: { notIn: ['Rejected', 'Cancelled'] },
+        // Correction prompts are non-binding suggestions; they never block
+        // responses or unrelated requests.
+        type: { not: 'CorrectionPrompt' },
         ...(timeAdjustment
           ? { NOT: { type: 'TimeAdjustment', status: 'Approved' } }
           : {}),

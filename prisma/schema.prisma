@@ -55,6 +55,9 @@ enum RequestType {
   HomeOffice
   SpecialLeave
   TimeAdjustment
+  /// Non-binding suggestion from a manager to the affected employee (#93).
+  /// Never an approval and never a direct time mutation.
+  CorrectionPrompt
 }
 
 enum RequestStatus {
@@ -62,6 +65,8 @@ enum RequestStatus {
   Approved
   Rejected
   Cancelled
+  /// Terminal state of a CorrectionPrompt once the employee responded.
+  Answered
 }
 
 enum WorkflowState {
@@ -73,6 +78,10 @@ enum WorkflowState {
   Approved
   Rejected
   Cancelled
+  /// CorrectionPrompt waits for the affected employee to answer or cancel.
+  PendingEmployee
+  /// CorrectionPrompt was answered by its employee; final, not cancelable.
+  Answered
 }
 
 enum RequestEventKind {
@@ -86,6 +95,8 @@ enum RequestEventKind {
   HrConfirmed
   HrRejected
   Cancelled
+  CorrectionRequested
+  CorrectionAnswered
 }
 
 enum ThemePreference {
@@ -456,6 +467,13 @@ model Request {
   targetTimeEntry      TimeEntry?          @relation("CorrectionTarget", fields: [targetTimeEntryId], references: [id], onDelete: Restrict)
   expectedTargetRevision Int?
   targetTimeEntryBefore Json?
+  /// Optional non-binding suggestion pair on a CorrectionPrompt.
+  suggestedFrom        DateTime?
+  suggestedTo          DateTime?
+  /// Set only on the TimeAdjustment that answers a CorrectionPrompt.
+  correctionPromptId   String?             @db.Uuid @unique
+  correctionPrompt     Request?            @relation("CorrectionPromptResponse", fields: [correctionPromptId], references: [id], onDelete: Restrict)
+  correctionResponse   Request?            @relation("CorrectionPromptResponse")
   timeEntryAudits      TimeEntryAudit[]
   calculatedDays       Decimal             @default(0) @db.Decimal(6, 2)
   halfDayStart         Boolean             @default(false)
@@ -477,6 +495,7 @@ model Request {
   updatedAt            DateTime            @updatedAt
 
   @@index([employeeId, workflowState])
+  @@index([targetTimeEntryId, expectedTargetRevision])
   @@index([currentApproverId])
   @@index([approverId])
   @@index([substituteId])

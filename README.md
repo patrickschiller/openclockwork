@@ -14,11 +14,17 @@
   <a href="https://github.com/patrickschiller/openclockwork/releases/latest"><img src="https://img.shields.io/github/v/release/patrickschiller/openclockwork" alt="Latest GitHub release"></a>
 </p>
 
-OpenClockwork 2.7.2 provides two operating modes in one open-source application.
+OpenClockwork 2.8.0 provides two operating modes in one open-source application.
 **Solo** helps an independent professional track personal work, organise customer
 projects, and produce timesheets without inventing an HR department. **Team**
 supports employee attendance, work schedules, leave, approvals, and tablet
 terminals. Both use the same self-hosted PostgreSQL, API, and responsive PWA.
+
+**New in 2.8.0.** Managers and HR can [ask an employee to review a
+booking](docs/TEAM_MODE.md#request-a-booking-correction) from **Working times**.
+The employee can edit the suggested times before submitting a correction for
+approval. Swedish is available in the web app and HR working-time PDFs.
+[2.8.0 release notes](RELEASE_NOTES.md#openclockwork-v280)
 
 **New in 2.7.2.** Employee profiles show whether clocked terminal breaks are
 configured in the work schedule. The [terminal troubleshooting guide](docs/TERMINAL_AUTH_OPERATIONS.de.md#warum-bietet-der-kiosk-keine-pausenaktion)
@@ -35,10 +41,11 @@ steps. The working-time comparison shows the days covered by absences and
 how each day affects contractual target time.
 [2.7.0 release notes](RELEASE_NOTES.md#openclockwork-v270)
 
-The interface is available in German and English on phones, tablets, and
-desktops. Language is independent of working-time rules: targets, breaks,
-holidays, and leave are explicit configuration, not assumptions about your
-country. No proprietary time-clock hardware or hosted subscription is required.
+The interface is available in German, English, and Swedish on phones,
+tablets, and desktops. Language is independent of working-time rules:
+targets, breaks, holidays, and leave are explicit configuration, not
+assumptions about your country. No proprietary time-clock hardware or hosted
+subscription is required.
 
 **Upgrades preserve the installation's operating mode.** A mode change is a
 separate, authenticated administrator action with a preview and safety
@@ -117,9 +124,10 @@ Solo customer-management and billable-timesheet UI.
   for how exports show terminal break stamps and automatic deductions.
 - **Self-hosted and API-first.** Run the PostgreSQL, NestJS and React stack with
   Docker Compose on your own host. The API supports OpenAPI and Socket.IO.
-- **Localised interface.** German and English translations, browser-aware dates,
-  and a persistent language switcher across login, Solo, employee, manager, HR,
-  and kiosk experiences.
+- **Localised interface.** German, English, and Swedish translations,
+  browser-aware dates, and a persistent language switcher across login, Solo,
+  employee, manager, HR, and kiosk experiences. Working-time PDF exports use
+  the selected interface language.
 
 Solo corrections are owner actions, not employee approval requests. Optional
 personal policies are effective-dated; changing tomorrow's rules does not
@@ -229,9 +237,9 @@ by default. HR administrators must explicitly include them in the on-screen
 report and CSV export; operators remain responsible for a lawful purpose,
 appropriate access, and retention periods for this personal data.
 
-For an upgrade from 2.7.1, back up PostgreSQL and attachments and deploy
-matching 2.7.2 API and web images. This release adds no database migrations.
-[2.7.2 upgrade procedure](UPGRADING.md#required-for-272)
+For an upgrade from 2.7.2, back up PostgreSQL and attachments, deploy matching
+2.8.0 API and web images, and verify that the correction-request migration
+completed. [2.8.0 upgrade procedure](UPGRADING.md#required-for-280)
 
 The PWA is online-first. A running timer remains server state while a device is
 offline; new writes require server confirmation and are not queued as offline
@@ -293,7 +301,7 @@ pnpm nx run-many -t serve -p api,web
 Open `http://localhost:4200`. Vite proxies API calls to
 `http://localhost:3000`. The interface uses a supported browser language, falling
 back to English. Use the language menu on the login screen or in the application
-header to choose English or German; your choice is saved.
+header to choose English, German, or Swedish; your choice is saved.
 
 The bootstrap command is for an empty employee table and asks you to choose
 Solo or Team. Keep an existing `.env` and its database identity when returning
@@ -415,7 +423,7 @@ openssl rand -hex 32
 
 Open `.env.prod` in an editor and replace every `change-me` value:
 
-- Set `OPENCLOCKWORK_VERSION=2.7.2` for this release. Use the same explicit
+- Set `OPENCLOCKWORK_VERSION=2.8.0` for this release. Use the same explicit
   version for the API and web images; never deploy `latest`.
 - Put the first command's output into `POSTGRES_PASSWORD` and replace
   `change-me-database-password` inside `DATABASE_URL` with that exact same
@@ -601,7 +609,7 @@ checks.
 - [Roadmap and release priorities](ROADMAP.md)
 - [iPad terminal setup and operations (German)](docs/IPAD_TERMINAL_SETUP.de.md)
 - [PIN and authentication audit operations (German)](docs/TERMINAL_AUTH_OPERATIONS.de.md)
-- [2.7.0 release notes](RELEASE_NOTES.md#openclockwork-v270)
+- [2.8.0 release notes](RELEASE_NOTES.md#openclockwork-v280)
 - [Upgrade procedure](UPGRADING.md)
 - [Release process](RELEASING.md)
 - [Host-independent Docker and container operations](docs/CONTAINER_DEPLOYMENT.md)

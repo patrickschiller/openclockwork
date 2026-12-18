@@ -55,3 +55,31 @@ export const employeeProfileEn = {
     '{name} will no longer be able to sign in or book time at a terminal. Their employee account and history will be retained.',
   'employeeProfile.statusFailed': 'The account status could not be changed.',
 };
+
+export const employeeProfileSv: Record<string, string> = {
+  'employeeProfile.masterData': 'Grunduppgifter',
+  'employeeProfile.workingTime': 'Arbetstid',
+  'employeeProfile.contractHistory': 'Avtalshistorik',
+  'employeeProfile.accountAccess': 'Konto & åtkomst',
+  'employeeProfile.saveMasterData': 'Spara grunduppgifter',
+  'employeeProfile.saveWorkingTime': 'Spara arbetstid',
+  'employeeProfile.saveRole': 'Spara roll',
+  'employeeProfile.saved': 'Ändringar sparade.',
+  'employeeProfile.notFound': 'Det här medarbetarkontot kunde inte hittas.',
+  'employeeProfile.loadFailed': 'Det gick inte att läsa in medarbetarprofilen.',
+  'employeeProfile.managersLoadFailed': 'Det gick inte att läsa in chefer.',
+  'employeeProfile.schedulesLoadFailed':
+    'Det gick inte att läsa in arbetsscheman.',
+  'employeeProfile.managerUnavailable': 'Tilldelad chef är inte tillgänglig',
+  'employeeProfile.terminalPauses': 'Stämplade terminalraster',
+  'employeeProfile.terminalPausesConfigured': 'Konfigurerat i arbetsschemat',
+  'employeeProfile.terminalPausesNotConfigured':
+    'Inte konfigurerat i arbetsschemat',
+  'employeeProfile.terminalPausesHint':
+    'Ändra ”Registrera raster vid terminalen” i arbetsschemat. Den här statusen anger inte om raståtgärden är tillgänglig under det aktuella arbetspasset.',
+  'employeeProfile.scheduleUnavailable':
+    'Tilldelat arbetsschema är inte tillgängligt',
+  'employeeProfile.deactivateImpact':
+    '{name} kommer inte längre att kunna logga in eller tidsregistrera vid en terminal. Medarbetarkontot och historiken behålls.',
+  'employeeProfile.statusFailed': 'Det gick inte att ändra kontostatusen.',
+};

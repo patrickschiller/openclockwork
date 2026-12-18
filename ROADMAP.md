@@ -1,10 +1,9 @@
 # OpenClockwork Roadmap
 
 OpenClockwork is a public, Apache-2.0 self-hosted application for personal work
-and Team time and attendance. Version **2.7.0** adds running project switches,
-an employee view in the Team Cockpit, dual-role approval for assigned HR admins,
-and absence details in the working-time comparison.
-[Release notes](RELEASE_NOTES.md#openclockwork-v270)
+and Team time and attendance. Version **2.8.0** adds manager-initiated booking
+correction requests in Team mode, a Swedish interface and Swedish working-time
+PDFs. [Release notes](RELEASE_NOTES.md#openclockwork-v280)
 
 The roadmap describes planned scope and dependencies. See
 [FEATURES.md](FEATURES.md) for available capabilities, the
@@ -27,7 +26,7 @@ The roadmap describes planned scope and dependencies. See
 
 Implemented foundations include:
 
-- [x] German and English UI, browser-language detection, English fallback, and
+- [x] German, English, and Swedish UI, browser-language detection, English fallback, and
       locale-aware display formatting.
 - [x] Explicit installation working timezone and independently configured kiosk
       display timezone, with UTC as the neutral deployment default.

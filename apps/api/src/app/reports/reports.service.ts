@@ -6,6 +6,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma, type TimeEntry } from '@prisma/client';
 import { InstallationService } from '../installation/installation.service';
+import { isSupervisorRole } from '../employees/supervisor-role';
 import {
   calculateCaptureSummaries,
   terminalBreakEvidence,
@@ -15,6 +16,7 @@ import { loadScheduledWorkdaySummaries } from '../time-entries/scheduled-workday
 import { toTerminalCaptureDto } from '../time-entries/time-entries.dto';
 import {
   type WorkingTimeReportEmployeeDto,
+  type WorkingTimeCorrectionTargetDto,
   type WorkingTimeReportRowDto,
   type WorkingTimeReportDto,
   type WorkingTimeReportQueryDto,
@@ -510,7 +512,18 @@ export class ReportsService {
           },
           orderBy: [{ clockIn: 'asc' }, { employeeId: 'asc' }, { id: 'asc' }],
           include: {
-            employee: { select: { firstName: true, lastName: true } },
+            employee: {
+              select: {
+                firstName: true,
+                lastName: true,
+                isActive: true,
+                manager: { select: { id: true, isActive: true, role: true } },
+              },
+            },
+            correctionRequests: {
+              where: { status: 'Submitted' },
+              select: { type: true, expectedTargetRevision: true },
+            },
           },
         }),
         tx.employeeContractPeriod.findMany({
@@ -582,11 +595,39 @@ export class ReportsService {
       loadScheduledWorkdaySummaries(tx, entries),
     ]);
     const rows: WorkingTimeReportRowDto[] = [];
+    const now = Date.now();
     for (const entry of entries) {
       const summary = summaries.get(entry.id);
       if (!entry.clockOut || !summary) continue;
       const duration = entry.clockOut.getTime() - entry.clockIn.getTime();
       if (duration <= 0) continue;
+      // The report already limits managers to themselves and direct reports.
+      // A prompt is for someone else, and its reply needs an active supervisor.
+      const { manager } = entry.employee;
+      let correctionTarget: WorkingTimeCorrectionTargetDto | undefined;
+      if (
+        entry.employeeId !== actorId &&
+        entry.employee.isActive &&
+        entry.approvalMode !== 'Solo' &&
+        entry.clockOut.getTime() <= now &&
+        manager?.isActive &&
+        manager.id !== entry.employeeId &&
+        isSupervisorRole(manager.role)
+      ) {
+        const pending = entry.correctionRequests.filter(
+          (request) => request.expectedTargetRevision === entry.revision,
+        );
+        correctionTarget = {
+          revision: entry.revision,
+          clockIn: entry.clockIn.toISOString(),
+          clockOut: entry.clockOut.toISOString(),
+          state: pending.some((request) => request.type === 'TimeAdjustment')
+            ? 'AdjustmentPending'
+            : pending.length
+              ? 'PendingEmployee'
+              : 'Available',
+        };
+      }
       const terminalCapture = toTerminalCaptureDto(entry);
       const scheduledSummary = scheduledSummaries.get(entry.id);
       const clippedEnd = Math.min(
@@ -626,6 +667,7 @@ export class ReportsService {
           clockIn: cursor.toISOString(),
           clockOut: new Date(rowEnd).toISOString(),
           status: entry.status,
+          ...(correctionTarget ? { correctionTarget } : {}),
           ...(terminalCapture
             ? {
                 terminalCapture,

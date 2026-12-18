@@ -9,33 +9,15 @@ export type TimeModel =
   | 'Vollzeit'
   | 'Vertrauensarbeitszeit'
   | 'Gleitzeit';
-export type RequestType =
-  | 'Vacation'
-  | 'HomeOffice'
-  | 'SpecialLeave'
-  | 'TimeAdjustment';
-export type RequestStatus = 'Submitted' | 'Approved' | 'Rejected' | 'Cancelled';
+export type RequestType = components['schemas']['RequestDto']['type'];
+// Prompts have their own endpoint and cannot be created via the employee form.
+export type CreateRequestType =
+  components['schemas']['CreateRequestDto']['type'];
+export type RequestStatus = components['schemas']['RequestDto']['status'];
 export type WorkflowState =
-  | 'Draft'
-  | 'Submitted'
-  | 'PendingSubstitute'
-  | 'PendingManager'
-  | 'PendingHr'
-  | 'Approved'
-  | 'Rejected'
-  | 'Cancelled';
+  components['schemas']['RequestDto']['workflowState'];
 export type EntryStatus = 'Open' | 'Pending' | 'Approved' | 'Rejected';
-export type RequestEventKind =
-  | 'Submitted'
-  | 'SubstituteAccepted'
-  | 'SubstituteDeclined'
-  | 'ManagerApproved'
-  | 'ManagerRejected'
-  | 'HrConfirmed'
-  | 'HrRejected'
-  | 'Returned'
-  | 'Cancelled'
-  | 'Resubmitted';
+export type RequestEventKind = components['schemas']['RequestEventDto']['kind'];
 
 /** Handwritten Team Cockpit contract; kept aligned with team-cockpit.dto.ts. */
 export type AttendanceStatus =
@@ -397,12 +379,13 @@ export interface TimeEntryBeforeSnapshot {
   clockIn: string;
   clockOut: string;
   status: string;
-  projectId: string | null;
-  serviceOrderId: string | null;
-  activity: string | null;
-  breakRules: unknown;
-  captureGroupId: string | null;
-  approvalMode: string | null;
+  // Only actual adjustments carry the full booking snapshot.
+  projectId?: string | null;
+  serviceOrderId?: string | null;
+  activity?: string | null;
+  breakRules?: unknown;
+  captureGroupId?: string | null;
+  approvalMode?: string | null;
 }
 
 export interface TimeEntryAuditDto {
@@ -588,7 +571,13 @@ export interface WorkingTimeReportRowDto {
   clockOutLocation?: WorkingTimeReportLocationDto | null;
   terminalCapture?: TerminalCaptureDto;
   terminalRevision?: number;
+  /** Original, unclipped booking and correction state for an eligible entry. */
+  correctionTarget?: WorkingTimeCorrectionTargetDto;
 }
+
+/** Original, unclipped booking and correction state of an eligible entry. */
+export type WorkingTimeCorrectionTargetDto =
+  components['schemas']['WorkingTimeCorrectionTargetDto'];
 
 export interface WorkingTimeReportLocationDto {
   label: string | null;
@@ -688,6 +677,11 @@ export interface RequestDto {
   decidedAt: string | null;
   decisionNote: string | null;
   createdAt: string;
+  /** Optional non-binding suggested interval of a correction prompt. */
+  suggestedFrom?: string | null;
+  suggestedTo?: string | null;
+  /** Pending CorrectionPrompt this request answers (TimeAdjustment only). */
+  correctionPromptId?: string | null;
 }
 
 export interface AttachmentDto {
@@ -843,12 +837,18 @@ export interface UpsertWorkSchedulePayload {
 export interface CreateRequestPayload {
   targetTimeEntryId?: string | null;
   expectedTargetRevision?: number | null;
+  /** Pending CorrectionPrompt this TimeAdjustment answers. */
+  correctionPromptId?: string | null;
   employeeId: string;
-  type: RequestType;
+  type: CreateRequestType;
   from: string;
   to: string;
   reason: string | null;
 }
+
+/** Generated contract for POST /api/requests/correction-prompts. */
+export type CreateCorrectionPromptPayload =
+  components['schemas']['CreateCorrectionPromptDto'];
 
 export interface CreateVacationPayload {
   employeeId: string;
@@ -1619,6 +1619,11 @@ export const api = {
     }),
   createVacationRequest: (payload: CreateVacationPayload) =>
     request<RequestDto>('/api/requests/vacation', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createCorrectionPrompt: (payload: CreateCorrectionPromptPayload) =>
+    request<RequestDto>('/api/requests/correction-prompts', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

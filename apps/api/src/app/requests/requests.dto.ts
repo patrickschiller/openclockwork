@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
   ArrayNotEmpty,
@@ -14,7 +15,13 @@ import {
   Max,
   MaxLength,
 } from 'class-validator';
-import type { Request, Prisma } from '@prisma/client';
+import {
+  type Request,
+  type Prisma,
+  RequestEventKind,
+  RequestStatus,
+  WorkflowState,
+} from '@prisma/client';
 
 const REQUEST_TYPES = [
   'Vacation',
@@ -22,6 +29,80 @@ const REQUEST_TYPES = [
   'SpecialLeave',
   'TimeAdjustment',
 ] as const;
+
+/**
+ * Output-only type list: CorrectionPrompt requests are created exclusively via
+ * POST /api/requests/correction-prompts and can never be created directly.
+ */
+const REQUEST_OUTPUT_TYPES = [...REQUEST_TYPES, 'CorrectionPrompt'] as const;
+
+// Keep JSON types intact despite the application's implicit conversion:
+// e.g. false and an empty string must not act as revision 0.
+const rawField = () =>
+  Transform(
+    ({ obj, key }: { obj: Record<string, unknown>; key: string }) => obj[key],
+  );
+
+export const ZONED_INSTANT =
+  /T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+export class CreateCorrectionPromptDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Direct report of the current manager, or another employee for HR.',
+  })
+  @rawField()
+  @IsUUID()
+  employeeId!: string;
+
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Closed, non-voided target time entry of the employee.',
+  })
+  @rawField()
+  @IsUUID()
+  targetTimeEntryId!: string;
+
+  @ApiProperty({ minimum: 0 })
+  @rawField()
+  @IsInt()
+  @Min(0)
+  expectedTargetRevision!: number;
+
+  @ApiProperty({
+    minLength: 1,
+    maxLength: 2000,
+    description: 'Non-blank reason; stored trimmed.',
+  })
+  @rawField()
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(2000)
+  reason!: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'Optional non-binding suggestion; only valid together with suggestedTo.',
+  })
+  @IsOptional()
+  @rawField()
+  @IsISO8601({ strict: true, strictSeparator: true })
+  @Matches(ZONED_INSTANT)
+  suggestedFrom?: string;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'Optional non-binding suggestion end; must follow suggestedFrom.',
+  })
+  @IsOptional()
+  @rawField()
+  @IsISO8601({ strict: true, strictSeparator: true })
+  @Matches(ZONED_INSTANT)
+  suggestedTo?: string;
+}
 
 export class CreateRequestDto {
   @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' })
@@ -34,6 +115,17 @@ export class CreateRequestDto {
   @IsInt()
   @Min(0)
   expectedTargetRevision?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    format: 'uuid',
+    description:
+      'Pending CorrectionPrompt this TimeAdjustment answers. Only valid for TimeAdjustment; the target id and revision must match the prompt exactly.',
+  })
+  @IsOptional()
+  @IsUUID()
+  correctionPromptId?: string | null;
 
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
@@ -265,7 +357,7 @@ export class RequestDto {
     nullable: true,
     additionalProperties: true,
     description:
-      'Immutable server-captured original time-entry values, including id, revision, clockIn, clockOut and break-policy snapshot.',
+      'Server-captured original booking. Prompts include only id, revision, clockIn, clockOut and status; adjustments also retain their break-policy snapshot.',
   })
   targetTimeEntryBefore!: Prisma.JsonValue | null;
 
@@ -277,12 +369,18 @@ export class RequestDto {
   employeeName!: string;
   @ApiProperty({ format: 'date-time' })
   updatedAt!: string;
-  @ApiProperty({ enum: REQUEST_TYPES })
+  @ApiProperty({ enum: REQUEST_OUTPUT_TYPES })
   type!: string;
-  @ApiProperty()
+  @ApiProperty({ enum: RequestStatus })
   status!: string;
-  @ApiProperty()
+  @ApiProperty({ enum: WorkflowState })
   workflowState!: string;
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' })
+  suggestedFrom!: string | null;
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' })
+  suggestedTo!: string | null;
+  @ApiProperty({ type: String, nullable: true, format: 'uuid' })
+  correctionPromptId!: string | null;
   @ApiProperty({ format: 'date-time' })
   from!: string;
   @ApiProperty({ format: 'date-time' })
@@ -357,14 +455,23 @@ export function toRequestDto(
     decidedAt: r.decidedAt ? r.decidedAt.toISOString() : null,
     decisionNote: r.decisionNote,
     createdAt: r.createdAt.toISOString(),
+    suggestedFrom: r.suggestedFrom ? r.suggestedFrom.toISOString() : null,
+    suggestedTo: r.suggestedTo ? r.suggestedTo.toISOString() : null,
+    correctionPromptId: r.correctionPromptId ?? null,
   };
 }
 
-export interface RequestEventDto {
-  id: string;
-  requestId: string;
-  at: string;
-  actorId: string | null;
-  kind: string;
-  note: string | null;
+export class RequestEventDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+  @ApiProperty({ format: 'uuid' })
+  requestId!: string;
+  @ApiProperty({ format: 'date-time' })
+  at!: string;
+  @ApiProperty({ type: String, nullable: true, format: 'uuid' })
+  actorId!: string | null;
+  @ApiProperty({ enum: RequestEventKind })
+  kind!: string;
+  @ApiProperty({ type: String, nullable: true })
+  note!: string | null;
 }

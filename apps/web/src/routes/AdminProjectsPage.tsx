@@ -145,9 +145,7 @@ export function AdminProjectsPage() {
   if (!isAuthorized) {
     return (
       <Alert variant="destructive">
-        <AlertDescription>
-          Diese Seite ist Managern und HR-Admins vorbehalten.
-        </AlertDescription>
+        <AlertDescription>{t('projects.accessDenied')}</AlertDescription>
       </Alert>
     );
   }
@@ -733,7 +731,7 @@ function ProjectEditor({ state, onClose, onSaved }: ProjectEditorProps) {
 
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="p-code">Code</Label>
+            <Label htmlFor="p-code">{t('projects.code')}</Label>
             <Input
               id="p-code"
               value={draft.code}

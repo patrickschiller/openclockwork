@@ -52,10 +52,10 @@ export class WorkingTimePdfQueryDto extends OmitType(
   WorkingTimeReportQueryDto,
   ['includeLocations'] as const,
 ) {
-  @ApiPropertyOptional({ enum: ['de', 'en'], default: 'de' })
+  @ApiPropertyOptional({ enum: ['de', 'en', 'sv'], default: 'de' })
   @IsOptional()
-  @IsIn(['de', 'en'])
-  locale?: 'de' | 'en';
+  @IsIn(['de', 'en', 'sv'])
+  locale?: 'de' | 'en' | 'sv';
 }
 
 export class WorkingTimeReportEmployeeDto {
@@ -81,6 +81,20 @@ export class WorkingTimeReportLocationDto {
 
   @ApiProperty({ type: Number, nullable: true, minimum: 0 })
   accuracyMeters!: number | null;
+}
+
+export class WorkingTimeCorrectionTargetDto {
+  @ApiProperty({ minimum: 0 })
+  revision!: number;
+
+  @ApiProperty({ format: 'date-time' })
+  clockIn!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  clockOut!: string;
+
+  @ApiProperty({ enum: ['Available', 'PendingEmployee', 'AdjustmentPending'] })
+  state!: 'Available' | 'PendingEmployee' | 'AdjustmentPending';
 }
 
 export class WorkingTimeReportRowDto {
@@ -139,6 +153,13 @@ export class WorkingTimeReportRowDto {
 
   @ApiPropertyOptional({ minimum: 0 })
   terminalRevision?: number;
+
+  @ApiPropertyOptional({
+    type: WorkingTimeCorrectionTargetDto,
+    description:
+      'Original, unclipped booking and correction state for an eligible Team entry in the reviewer’s scope. The row id is the target time-entry id.',
+  })
+  correctionTarget?: WorkingTimeCorrectionTargetDto;
 }
 
 export class WorkingTimeReportTotalsDto {

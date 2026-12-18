@@ -2,6 +2,10 @@
 
 OpenClockwork bietet neben CSV einen PDF-Download für Arbeitszeitnachweise. HR kann einen Mitarbeiter, mehrere ausgewählte Mitarbeiter oder alle Mitarbeiter des gewählten Zeitraums gemeinsam exportieren. Jeder Mitarbeiter beginnt im Sammeldokument auf einer eigenen Seite; weitere Seiten bleiben diesem Mitarbeiter zugeordnet. Auch inaktive Mitarbeiter mit historischen Buchungen können ausgewählt werden. Anlass ist [Discussion #37](https://github.com/patrickschiller/openclockwork/discussions/37).
 
+Der Nachweis verwendet die gewählte Sprache der Oberfläche: Deutsch, Englisch oder Schwedisch. Datumsangaben erscheinen auf Deutsch als `TT.MM.JJJJ`, auf Englisch und Schwedisch als `JJJJ-MM-TT`. Die Arbeitszeitzone bleibt unverändert.
+
+Eine [Korrekturanfrage](TEAM_MODE.md#request-a-booking-correction) ändert den Arbeitszeitnachweis nicht. Weder der Grund noch der Zeitvorschlag erscheinen in PDF oder CSV. Erst die abschließende Genehmigung der eingereichten Zeitkorrektur ändert die zugrunde liegende Buchung.
+
 ## Rechtlicher Rahmen in Deutschland
 
 Nach dem [Beschluss des Bundesarbeitsgerichts vom 13. September 2022, 1 ABR 22/21](https://www.bundesarbeitsgericht.de/entscheidung/1-abr-22-21/) müssen Arbeitgeber ein System zur Erfassung der Arbeitszeit vorhalten. Das [BMAS erläutert](https://www.bmas.de/DE/Arbeit/Arbeitsrecht/Arbeitnehmerrechte/Regelungen-zur-Arbeitszeit/Fragen-und-Antworten/faq-arbeitszeiterfassung.html), dass grundsätzlich die gesamte tägliche Arbeitszeit mit Beginn, Ende und Dauer aufzuzeichnen ist und derzeit keine allgemeine Formvorschrift besteht. Für diese Nachweise gibt es somit kein allgemein vorgeschriebenes PDF-Layout und keine allgemeine Pflicht zum PDF-Export.

@@ -1,10 +1,11 @@
 import { ApiError } from '../api/client';
 import { formatSoloActionError } from './solo-errors';
-import { soloDe, soloEn } from './solo-i18n';
+import { soloDe, soloEn, soloSv } from './solo-i18n';
 
 describe.each([
   ['de', soloDe],
   ['en', soloEn],
+  ['sv', soloSv],
 ] as const)('Solo action errors (%s)', (_locale, catalogue) => {
   const t = (key: string) => catalogue[key] ?? key;
 

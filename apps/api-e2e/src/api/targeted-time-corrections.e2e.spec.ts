@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, TimeEntry } from '@prisma/client';
+import { RequestNotificationService } from '../../../api/src/app/notifications/request-notification.service';
 import { EmployeesService } from '../../../api/src/app/employees/employees.service';
 import type { RequestDto } from '../../../api/src/app/requests/requests.dto';
 import { TimeAdjustmentsService } from '../../../api/src/app/requests/time-adjustments.service';
@@ -1280,5 +1281,490 @@ describe('Targeted TimeAdjustment corrections (#43)', () => {
     });
     await decide(request.id).expect(403); // JWT's old role must not authorize the action.
     expect(await unchangedDecisionState(request.id, row.id)).toEqual(before);
+  });
+
+  describe('Manager-initiated correction prompts (#93)', () => {
+    function prompt(row: TimeEntry, extra: Body = {}, who = manager) {
+      return ctx.http
+        .post('/api/requests/correction-prompts')
+        .set('Authorization', `Bearer ${who.token}`)
+        .send({
+          employeeId: owner.id,
+          targetTimeEntryId: row.id,
+          expectedTargetRevision: row.revision,
+          reason: '  Please review your recorded working time  ',
+          ...extra,
+        });
+    }
+    function answer(
+      promptId: string,
+      row: TimeEntry,
+      extra: Body = {},
+      who = owner,
+    ) {
+      return postRequest(
+        {
+          targetTimeEntryId: row.id,
+          expectedTargetRevision: row.revision,
+          correctionPromptId: promptId,
+          ...extra,
+        },
+        who,
+      );
+    }
+
+    it('creates a non-binding prompt with a minimal snapshot and no time effects', async () => {
+      const notifications = jest.spyOn(
+        ctx.app.get(RequestNotificationService),
+        'notifyTransitioned',
+      );
+      const row = await entry({ note: 'Private note' });
+      const response = await prompt(row).expect(201);
+      const request = response.body as RequestDto;
+      expect(request).toMatchObject({
+        employeeId: owner.id,
+        type: 'CorrectionPrompt',
+        status: 'Submitted',
+        workflowState: 'PendingEmployee',
+        targetTimeEntryId: row.id,
+        expectedTargetRevision: 0,
+        from: IN,
+        to: OUT,
+        reason: 'Please review your recorded working time',
+        suggestedFrom: null,
+        suggestedTo: null,
+        correctionPromptId: null,
+        currentApproverId: null,
+        substituteId: null,
+        // Minimal original snapshot only — never note, location or project.
+        targetTimeEntryBefore: {
+          id: row.id,
+          revision: 0,
+          clockIn: IN,
+          clockOut: OUT,
+          status: 'Approved',
+        },
+      });
+      expect(
+        Object.keys(request.targetTimeEntryBefore as object).sort(),
+      ).toEqual(['clockIn', 'clockOut', 'id', 'revision', 'status']);
+      expect(notifications).toHaveBeenCalledTimes(1);
+      expect(notifications).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: request.id,
+          employeeId: owner.id,
+          workflowState: 'PendingEmployee',
+        }),
+        'CorrectionRequested',
+        manager.id,
+      );
+      const listed = await ctx.http
+        .get('/api/requests')
+        .query({ employeeId: owner.id })
+        .set('Authorization', 'Bearer ' + owner.token)
+        .expect(200);
+      expect(listed.body).toEqual([request]);
+      await ctx.http
+        .get('/api/requests/' + request.id)
+        .set('Authorization', 'Bearer ' + other.token)
+        .expect(403);
+      await decide(request.id, 'manager-approve', hr).expect(409);
+      await decide(request.id, 'return', hr).expect(409);
+      expect(await currentEntry(row.id)).toEqual(row);
+      expect(await ctx.prisma.timeEntryAudit.count()).toBe(0);
+      expect(await events(request.id)).toMatchObject([
+        { kind: 'CorrectionRequested', actorId: manager.id },
+      ]);
+    });
+
+    it('matches prompt and event visibility to current cockpit scope without granting decisions', async () => {
+      const row = await entry();
+      const { body: parent } = await prompt(row).expect(201);
+      const get = (path: string) =>
+        ctx.http
+          .get('/api/requests' + path)
+          .set('Authorization', 'Bearer ' + manager.token);
+      expect((await get('?employeeId=' + owner.id).expect(200)).body).toEqual([
+        parent,
+      ]);
+      await get('/' + parent.id).expect(200);
+      expect(
+        (await get('/' + parent.id + '/events').expect(200)).body,
+      ).toMatchObject([{ kind: 'CorrectionRequested', actorId: manager.id }]);
+      await decide(parent.id).expect(403);
+      await ctx.prisma.employee.update({
+        where: { id: owner.id },
+        data: { managerId: hr.id },
+      });
+      expect((await get('?employeeId=' + owner.id).expect(200)).body).toEqual(
+        [],
+      );
+      await get('/' + parent.id).expect(403);
+      await get('/' + parent.id + '/events').expect(403);
+    });
+
+    it('stores an optional chronological suggestion pair', async () => {
+      const row = await entry();
+      const request = (
+        await prompt(row, { suggestedFrom: LATER, suggestedTo: EXTENDED })
+      ).body as RequestDto;
+      expect(request.suggestedFrom).toBe(LATER);
+      expect(request.suggestedTo).toBe(EXTENDED);
+      // A half pair, a reversed pair and a future proposal are all rejected.
+      await prompt(row, { suggestedFrom: LATER }).expect(400);
+      await prompt(row, { suggestedTo: EXTENDED }).expect(400);
+      await prompt(row, { suggestedFrom: EXTENDED, suggestedTo: LATER }).expect(
+        400,
+      );
+      await prompt(row, {
+        suggestedFrom: '2099-05-04T06:00:00.000Z',
+        suggestedTo: '2099-05-04T08:00:00.000Z',
+      }).expect(400);
+      expect(await ctx.prisma.request.count()).toBe(1);
+      expect(await currentEntry(row.id)).toEqual(row);
+    });
+
+    it('denies prompt creation outside the direct Manager/HRAdmin scope', async () => {
+      const row = await entry();
+      const otherRow = await entry({
+        employeeId: other.id,
+        clockIn: new Date('2026-05-05T06:00:00Z'),
+        clockOut: new Date('2026-05-05T14:00:00Z'),
+      });
+      await prompt(row, {}, owner).expect(403); // never self
+      await prompt(row, {}, other).expect(403); // not the assigned manager
+      // The assigned Manager may prompt any of their own reports.
+      await prompt(otherRow, { employeeId: other.id }).expect(201);
+      // An HRAdmin may prompt any employee.
+      await prompt(row, {}, hr).expect(201);
+      // Blank and over-long reasons are rejected.
+      await prompt(row, { reason: '   ' }).expect(400);
+      await prompt(row, { reason: 'x'.repeat(2001) }).expect(400);
+    });
+
+    it('rejects invalid JSON types, calendar dates and ambiguous timestamps before writing', async () => {
+      const row = await entry();
+      for (const extra of [
+        { reason: undefined },
+        { reason: false },
+        { reason: 17 },
+        { reason: {} },
+        { expectedTargetRevision: false },
+        { expectedTargetRevision: '' },
+        { expectedTargetRevision: -1 },
+        { suggestedFrom: '2026-02-30T06:00:00Z', suggestedTo: OUT },
+        { suggestedFrom: '2026-05-04', suggestedTo: OUT },
+        { suggestedFrom: '2026-05-04T06:00', suggestedTo: OUT },
+      ])
+        await prompt(row, extra).expect(400);
+      expect(await ctx.prisma.request.count()).toBe(0);
+      expect(await ctx.prisma.requestEvent.count()).toBe(0);
+    });
+
+    it.each([
+      { clockOut: null, status: 'Open' },
+      { voidedAt: new Date() },
+      { status: 'Rejected' },
+      { approvalMode: 'Solo' },
+    ] satisfies EntryExtra[])(
+      'rejects an unavailable target: %j',
+      async (values) => {
+        const row = await entry(values);
+        await prompt(row).expect(409);
+        expect(await ctx.prisma.request.count()).toBe(0);
+      },
+    );
+
+    it('rejects mismatched owners and managers outside their scope', async () => {
+      const notifications = jest.spyOn(
+        ctx.app.get(RequestNotificationService),
+        'notifyTransitioned',
+      );
+      const target = await entry();
+      await prompt(target, { targetTimeEntryId: randomUUID() }).expect(403);
+      await prompt(target, { employeeId: other.id }).expect(403);
+      await prompt(target, { expectedTargetRevision: 1 }).expect(409);
+      await prompt(target, { employeeId: hr.id }, hr).expect(403);
+      await ctx.prisma.employee.update({
+        where: { id: owner.id },
+        data: { managerId: hr.id },
+      });
+      await prompt(target).expect(403);
+      await ctx.prisma.employee.update({
+        where: { id: owner.id },
+        data: { managerId: null },
+      });
+      await prompt(target, {}, hr).expect(409);
+      expect(notifications).not.toHaveBeenCalled();
+      expect(await ctx.prisma.request.count()).toBe(0);
+    });
+
+    it('checks suggested times against other bookings and active requests', async () => {
+      const row = await entry();
+      await entry({ clockIn: new Date(OUT), clockOut: new Date(EXTENDED) });
+      await prompt(row, { suggestedFrom: LATER, suggestedTo: EXTENDED }).expect(
+        409,
+      );
+      await postRequest({ from: EARLY, to: IN }).expect(201);
+      await prompt(row, { suggestedFrom: EARLY, suggestedTo: OUT }).expect(409);
+      expect(
+        await ctx.prisma.request.count({ where: { type: 'CorrectionPrompt' } }),
+      ).toBe(0);
+    });
+
+    it.each(['changed', 'voided'])(
+      'refuses to answer after the booking was %s',
+      async (kind) => {
+        const row = await entry();
+        const { body } = await prompt(row).expect(201);
+        const changed = await ctx.prisma.timeEntry.update({
+          where: { id: row.id },
+          data:
+            kind === 'changed'
+              ? { revision: { increment: 1 }, clockOut: new Date(EXTENDED) }
+              : { voidedAt: new Date() },
+        });
+        await answer(body.id, row).expect(409);
+        expect(await currentEntry(row.id)).toEqual(changed);
+        expect((await currentRequest(body.id)).workflowState).toBe(
+          'PendingEmployee',
+        );
+        expect(await ctx.prisma.request.count()).toBe(1);
+        expect(await events(body.id)).toHaveLength(1);
+        expect(await audits(row.id)).toHaveLength(0);
+      },
+    );
+
+    it('links one concurrent reply and preserves the link through return and resubmission', async () => {
+      const row = await entry();
+      const { body: parent } = await prompt(row, {
+        suggestedFrom: LATER,
+        suggestedTo: OUT,
+      }).expect(201);
+      const replies = await Promise.all([
+        answer(parent.id, row),
+        answer(parent.id, row),
+      ]);
+      expect(replies.map((reply) => reply.status).sort()).toEqual([201, 409]);
+      const winner = replies.find((reply) => reply.status === 201);
+      if (!winner) throw new Error('No correction reply was created');
+      const child = winner.body as RequestDto;
+      expect(child).toMatchObject({
+        correctionPromptId: parent.id,
+        from: IN,
+        to: EXTENDED,
+      });
+      const draft = (await decide(child.id, 'return').expect(201))
+        .body as RequestDto;
+      const revised = await resubmit(draft, {
+        correctionPromptId: randomUUID(),
+      }).expect(201);
+      expect(revised.body).toMatchObject({
+        correctionPromptId: parent.id,
+        workflowState: 'PendingManager',
+      });
+      expect(await events(parent.id)).toHaveLength(2);
+      expect(await ctx.prisma.request.count()).toBe(2);
+    });
+
+    it('rejects duplicate pending prompts and outstanding corrections race-safely', async () => {
+      const row = await entry();
+      const replies = await Promise.all([prompt(row), prompt(row, {}, hr)]);
+      expect(replies.map((reply) => reply.status).sort()).toEqual([201, 409]);
+      const winner = replies.find((reply) => reply.status === 201);
+      if (!winner) throw new Error('No prompt was created');
+      const promptId = (winner.body as RequestDto).id;
+      // Cancel it so the outstanding-correction branch is what rejects later.
+      await ctx.http
+        .post(`/api/requests/${promptId}/cancel`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ actorId: owner.id })
+        .expect(201);
+      await answer(promptId, row).expect(409);
+      await correction(row);
+      await prompt(row).expect(409);
+      expect(await currentEntry(row.id)).toEqual(row);
+    });
+
+    it('links the answer: prompt Answered, child PendingManager, entry untouched until approval', async () => {
+      const row = await entry();
+      const promptRequest = (await prompt(row).expect(201)).body as RequestDto;
+      const before = await currentEntry(row.id);
+      const child = (await answer(promptRequest.id, row).expect(201))
+        .body as RequestDto;
+      expect(child).toMatchObject({
+        employeeId: owner.id,
+        type: 'TimeAdjustment',
+        status: 'Submitted',
+        workflowState: 'PendingManager',
+        targetTimeEntryId: row.id,
+        expectedTargetRevision: 0,
+        correctionPromptId: promptRequest.id,
+      });
+      const answered = await currentRequest(promptRequest.id);
+      expect(answered).toMatchObject({
+        status: 'Answered',
+        workflowState: 'Answered',
+      });
+      expect(await events(promptRequest.id)).toMatchObject([
+        { kind: 'CorrectionRequested', actorId: manager.id },
+        { kind: 'CorrectionAnswered', actorId: owner.id },
+      ]);
+      expect(await events(child.id)).toMatchObject([
+        { kind: 'Submitted', actorId: owner.id },
+      ]);
+      // No time mutation and no audit until the normal approval completes.
+      expect(await currentEntry(row.id)).toEqual(before);
+      expect(await ctx.prisma.timeEntryAudit.count()).toBe(0);
+      // A repeat answer conflicts without partial writes.
+      await answer(promptRequest.id, row).expect(409);
+      // The manager then approves through the ordinary workflow.
+      const approved = await decide(child.id).expect(201);
+      expect(approved.body).toMatchObject({ workflowState: 'Approved' });
+      expect(await currentEntry(row.id)).toMatchObject({ revision: 1 });
+      expect(await audits(row.id)).toMatchObject([{ requestId: child.id }]);
+      expect((await currentRequest(child.id)).correctionPromptId).toBe(
+        promptRequest.id,
+      );
+      // The answered prompt stays final and is not cancelable.
+      await ctx.http
+        .post(`/api/requests/${promptRequest.id}/cancel`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ actorId: owner.id })
+        .expect(409);
+    });
+
+    it('conflicts on stale, mismatched or spoofed prompt bindings without writes', async () => {
+      const row = await entry();
+      const alternative = await entry({
+        clockIn: new Date('2026-05-05T06:00:00Z'),
+        clockOut: new Date('2026-05-05T14:00:00Z'),
+      });
+      const promptRequest = (await prompt(row).expect(201)).body as RequestDto;
+      const before = await currentEntry(row.id);
+      // Mismatched target binding.
+      await answer(promptRequest.id, row, {
+        targetTimeEntryId: alternative.id,
+      }).expect(409);
+      // Mismatched revision.
+      await answer(promptRequest.id, row, { expectedTargetRevision: 1 }).expect(
+        409,
+      );
+      // A non-TimeAdjustment type may never carry correctionPromptId.
+      await ctx.http
+        .post('/api/requests')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({
+          employeeId: owner.id,
+          type: 'HomeOffice',
+          from: IN,
+          to: OUT,
+          correctionPromptId: promptRequest.id,
+        })
+        .expect(400);
+      // CorrectionPrompt can never be created directly.
+      await ctx.http
+        .post('/api/requests')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({
+          employeeId: owner.id,
+          type: 'CorrectionPrompt',
+          from: IN,
+          to: OUT,
+          targetTimeEntryId: row.id,
+          expectedTargetRevision: 0,
+          reason: 'Spoofed',
+        })
+        .expect(400);
+      // Another employee may not answer this prompt.
+      await answer(promptRequest.id, row, {}, other).expect(403);
+      expect(await currentEntry(row.id)).toEqual(before);
+      expect((await currentRequest(promptRequest.id)).workflowState).toBe(
+        'PendingEmployee',
+      );
+      expect(await ctx.prisma.request.count()).toBe(1);
+      expect(await ctx.prisma.timeEntryAudit.count()).toBe(0);
+    });
+
+    it('keeps prompts out of overlaps and the approval queue; outside-frame answers still need HR', async () => {
+      const row = await entry();
+      const promptRequest = (await prompt(row).expect(201)).body as RequestDto;
+      // The pending prompt does not block an unrelated request for the same day.
+      const unrelated = await ctx.http
+        .post('/api/requests')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({
+          employeeId: owner.id,
+          type: 'HomeOffice',
+          from: IN,
+          to: OUT,
+        })
+        .expect(201);
+      // It is not part of the manager approval queue.
+      const cockpit = await ctx.http
+        .get('/api/team-cockpit/approval-requests')
+        .set('Authorization', `Bearer ${manager.token}`)
+        .expect(200);
+      expect(
+        cockpit.body
+          .map((listed: RequestDto) => listed.id)
+          .includes(promptRequest.id),
+      ).toBe(false);
+      // History treats the prompt as a timed entry, not an all-day request.
+      const history = await ctx.http
+        .get(
+          `/api/team-cockpit/employees/${owner.id}/history?from=2026-05-04&to=2026-05-04`,
+        )
+        .set('Authorization', `Bearer ${manager.token}`)
+        .expect(200);
+      const promptItem = history.body.items.find(
+        (item: { id: string }) => item.id === promptRequest.id,
+      );
+      expect(promptItem).toMatchObject({
+        kind: 'Request',
+        classification: 'CorrectionPrompt',
+        allDay: false,
+        from: IN,
+        to: OUT,
+      });
+      // Clear the unrelated request so the answer below does not overlap it.
+      await ctx.http
+        .post(`/api/requests/${unrelated.body.id}/cancel`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ actorId: owner.id })
+        .expect(201);
+      // An outside-frame answer still runs the normal manager → HR flow.
+      const child = (
+        await answer(promptRequest.id, row, { from: EARLY }).expect(201)
+      ).body as RequestDto;
+      expect(child.requiresApproval).toBe(true);
+      const managed = await decide(child.id).expect(201);
+      expect(managed.body).toMatchObject({ workflowState: 'PendingHr' });
+      expect(await currentEntry(row.id)).toMatchObject({ revision: 0 });
+      const final = await decide(child.id, 'hr-confirm', hr).expect(201);
+      expect(final.body).toMatchObject({ workflowState: 'Approved' });
+      expect(await currentEntry(row.id)).toMatchObject({
+        revision: 1,
+        clockIn: new Date(EARLY),
+      });
+    });
+
+    it('requires JWT identity and an active team installation', async () => {
+      const row = await entry();
+      await ctx.http
+        .post('/api/requests/correction-prompts')
+        .send({
+          employeeId: owner.id,
+          targetTimeEntryId: row.id,
+          expectedTargetRevision: 0,
+          reason: 'Unauthenticated',
+        })
+        .expect(401);
+      await ctx.prisma.installationSettings.update({
+        where: { id: 1 },
+        data: { mode: 'Solo', ownerEmployeeId: owner.id },
+      });
+      await prompt(row).expect(403);
+    });
   });
 });

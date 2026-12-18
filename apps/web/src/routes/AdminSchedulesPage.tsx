@@ -507,7 +507,9 @@ function ScheduleCard({
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
           {schedule.name}
-          {schedule.isDefault && <Badge variant="secondary">Default</Badge>}
+          {schedule.isDefault && (
+            <Badge variant="secondary">{t('schedules.defaultBadge')}</Badge>
+          )}
           <Badge variant="outline">
             {t('schedules.employees', { count: schedule.employeeCount })}
           </Badge>

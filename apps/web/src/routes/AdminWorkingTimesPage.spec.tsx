@@ -20,6 +20,7 @@ const currentUser = vi.hoisted(() => ({
 }));
 const employeesMock = vi.fn();
 const workingTimeReportMock = vi.fn();
+const promptMock = vi.fn();
 const downloadAuthenticatedMock = vi.fn();
 
 vi.mock('../api/client', () => ({
@@ -27,6 +28,7 @@ vi.mock('../api/client', () => ({
     downloadAuthenticatedMock(...args),
   api: {
     workingTimeReportEmployees: () => employeesMock(),
+    createCorrectionPrompt: (...args: unknown[]) => promptMock(...args),
     workingTimeReport: (...args: unknown[]) => workingTimeReportMock(...args),
   },
 }));
@@ -150,12 +152,177 @@ describe('AdminWorkingTimesPage', () => {
       },
     ]);
     workingTimeReportMock.mockReset().mockResolvedValue(report);
+    promptMock.mockReset().mockResolvedValue({ id: 'prompt-1' });
     downloadAuthenticatedMock.mockReset().mockResolvedValue(undefined);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  describe('correction prompts', () => {
+    const target = {
+      clockIn: '2024-10-26T20:01:02.345Z',
+      clockOut: '2024-10-27T01:15:12.123Z',
+      revision: 0,
+      state: 'Available' as const,
+    };
+    const row = {
+      ...report.rows[0],
+      clockIn: '2024-10-26T22:00:00.000Z',
+      clockOut: target.clockOut,
+      correctionTarget: target,
+    };
+    const available = { ...report, rows: [row] };
+    const pending = {
+      ...report,
+      rows: [
+        { ...row, correctionTarget: { ...target, state: 'PendingEmployee' } },
+      ],
+    };
+    async function openDialog() {
+      const { AdminWorkingTimesPage } = await import('./AdminWorkingTimesPage');
+      workingTimeReportMock.mockResolvedValue(available);
+      renderWithProviders(<AdminWorkingTimesPage />);
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Korrektur anfordern' }),
+      );
+      const dlg = within(await screen.findByRole('dialog'));
+      return {
+        dlg,
+        submit: dlg.getByRole('button', {
+          name: 'Anfrage senden',
+        }) as HTMLButtonElement,
+        reason: dlg.getByRole('textbox', { name: 'Begründung' }),
+        toggle: dlg.getByRole('checkbox', { name: 'Zeiten vorschlagen' }),
+      };
+    }
+
+    it('sends a trimmed reason once and refreshes the state without changing the booking', async () => {
+      currentUser.role = 'Manager';
+      let finish!: () => void;
+      promptMock.mockReturnValue(
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const { dlg, submit, reason } = await openDialog();
+      expect(dlg.getByText('Dora Direct')).toBeTruthy();
+      expect(dlg.getByText(/Europe\/Berlin/)).toBeTruthy();
+      expect(dlg.getByText(/22:01:02/)).toBeTruthy();
+      expect(submit.disabled).toBe(true);
+      fireEvent.change(reason, { target: { value: '   ' } });
+      expect(submit.disabled).toBe(true);
+      fireEvent.change(reason, { target: { value: '  Pause prüfen  ' } });
+      fireEvent.click(submit);
+      if (!submit.form) throw new Error('Correction action must submit a form');
+      fireEvent.submit(submit.form);
+      await waitFor(() => expect(promptMock).toHaveBeenCalledTimes(1));
+      expect(promptMock).toHaveBeenCalledWith({
+        employeeId: row.employeeId,
+        targetTimeEntryId: row.id,
+        expectedTargetRevision: 0,
+        reason: 'Pause prüfen',
+      });
+      workingTimeReportMock.mockResolvedValue(pending);
+      await act(async () => finish());
+      expect(await screen.findByText(/Antwort ausstehend/)).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Korrektur anfordern' }),
+      ).toBeNull();
+      expect(promptMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves the original full overnight interval and fold until the reviewer edits a time', async () => {
+      const { dlg, submit, reason, toggle } = await openDialog();
+      fireEvent.change(reason, { target: { value: 'Nachtarbeit' } });
+      fireEvent.click(toggle);
+      const start = dlg.getByLabelText(
+        'Vorgeschlagener Beginn',
+      ) as HTMLInputElement;
+      const end = dlg.getByLabelText(
+        'Vorgeschlagenes Ende',
+      ) as HTMLInputElement;
+      expect(start.value).toBe('2024-10-26T22:01:02.345');
+      expect(end.value).toBe('2024-10-27T02:15:12.123');
+      expect((dlg.getByRole('combobox') as HTMLSelectElement).value).toBe(
+        target.clockOut,
+      );
+      fireEvent.change(end, { target: { value: '2024-10-26T21:59' } });
+      expect(submit.disabled).toBe(true);
+      fireEvent.change(end, { target: { value: '2025-03-30T02:30' } });
+      expect(submit.disabled).toBe(true);
+      fireEvent.change(end, { target: { value: '2024-10-27T02:30' } });
+      expect(submit.disabled).toBe(true);
+      fireEvent.change(dlg.getByRole('combobox'), {
+        target: { value: '2024-10-27T00:30:00.000Z' },
+      });
+      workingTimeReportMock.mockResolvedValue(pending);
+      fireEvent.click(submit);
+      await waitFor(() =>
+        expect(promptMock).toHaveBeenCalledWith({
+          employeeId: row.employeeId,
+          targetTimeEntryId: row.id,
+          expectedTargetRevision: 0,
+          reason: 'Nachtarbeit',
+          suggestedFrom: target.clockIn,
+          suggestedTo: '2024-10-27T00:30:00.000Z',
+        }),
+      );
+      await screen.findByText(/Antwort ausstehend/);
+    });
+
+    it('omits unavailable, self and ineligible actions, with translated pending status', async () => {
+      selectedLocale = 'sv';
+      const { AdminWorkingTimesPage } = await import('./AdminWorkingTimesPage');
+      workingTimeReportMock.mockResolvedValue({
+        ...report,
+        rows: [
+          report.rows[0],
+          { ...row, id: 'self', employeeId: currentUser.id },
+          { ...row, id: 'rejected', status: 'Rejected' },
+          {
+            ...row,
+            id: 'active',
+            correctionTarget: { ...target, state: 'AdjustmentPending' },
+          },
+        ],
+      });
+      renderWithProviders(<AdminWorkingTimesPage />);
+      expect(await screen.findByText('Tidskorrigering granskas')).toBeTruthy();
+      expect(
+        screen.queryByRole('button', { name: 'Begär korrigering' }),
+      ).toBeNull();
+    });
+
+    it.each([403, 409])(
+      'refreshes on %i and never rebinds the form to another revision',
+      async (status) => {
+        promptMock.mockRejectedValue(
+          Object.assign(new Error('Internal details'), { status }),
+        );
+        const { dlg, submit, reason } = await openDialog();
+        workingTimeReportMock.mockResolvedValue({
+          ...report,
+          rows: [{ ...row, correctionTarget: { ...target, revision: 4 } }],
+        });
+        fireEvent.change(reason, { target: { value: 'Bitte prüfen' } });
+        fireEvent.click(submit);
+        const error = await dlg.findByRole('alert');
+        expect(error.textContent).toContain(
+          status === 409 ? 'Überschneidung' : 'keine Korrektur',
+        );
+        expect(error.textContent).not.toContain('Internal details');
+        expect(workingTimeReportMock.mock.calls.length).toBeGreaterThan(1);
+        expect(promptMock).toHaveBeenCalledWith(
+          expect.objectContaining({ expectedTargetRevision: 0 }),
+        );
+        fireEvent.click(dlg.getByRole('button', { name: 'Abbrechen' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+      },
+    );
   });
 
   it('renders start, end, break and duration without project data', async () => {
@@ -252,6 +419,26 @@ describe('AdminWorkingTimesPage', () => {
       locale: 'de',
     });
     expect(filename).toBe(`arbeitszeiten-${from}-${to}.pdf`);
+  });
+
+  it('downloads the Swedish PDF with the selected language and a localised filename', async () => {
+    selectedLocale = 'sv';
+    const { AdminWorkingTimesPage } = await import('./AdminWorkingTimesPage');
+    renderWithProviders(<AdminWorkingTimesPage />);
+    const button = await screen.findByRole('button', { name: 'Ladda ner PDF' });
+    await waitFor(() =>
+      expect((button as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(downloadAuthenticatedMock).toHaveBeenCalledOnce(),
+    );
+    const [path, filename] = downloadAuthenticatedMock.mock.calls[0];
+    const query = new URL(path, 'https://openclockwork.test').searchParams;
+    expect(query.get('locale')).toBe('sv');
+    expect(filename).toBe(
+      'arbetstider-' + query.get('from') + '-' + query.get('to') + '.pdf',
+    );
   });
 
   it('keeps the single employee filter for report and PDF downloads', async () => {
