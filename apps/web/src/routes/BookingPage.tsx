@@ -491,7 +491,7 @@ export function BookingPage() {
 
       {!online && (
         <Alert variant="destructive">
-          <AlertTitle>Offline</AlertTitle>
+          <AlertTitle>{t('common.offline')}</AlertTitle>
           <AlertDescription>{t('booking.offlineDescription')}</AlertDescription>
         </Alert>
       )}
@@ -724,7 +724,7 @@ export function BookingPage() {
               variant="outline"
               onClick={() => setBookRangeOpen(true)}
             >
-              Nachtragen
+              {t('booking.rangeAction')}
             </Button>
           )}
         </CardHeader>
@@ -1480,7 +1480,7 @@ function BookProjectDialog({
           </div>
           {!rangeValid && (
             <p className="text-xs text-destructive">
-              „Von" muss vor „Bis" liegen.
+              {t('requests.invalidTimeRange')}
             </p>
           )}
           <BookingTargetFields

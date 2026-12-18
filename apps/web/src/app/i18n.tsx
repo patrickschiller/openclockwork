@@ -46,6 +46,17 @@ type Catalog = Record<string, string>;
 const STORAGE_KEY = 'openclockwork.locale';
 
 const de: Catalog = {
+  'common.closeDialog': 'Dialog schließen',
+  'common.offline': 'Offline',
+  'projects.code': 'Code',
+  'projects.accessDenied':
+    'Diese Seite ist Managern und HR-Admins vorbehalten.',
+  'schedules.defaultBadge': 'Default',
+  'requests.workDays': '{count} Werktage',
+  'approvals.bulkResult': '{ok} erfolgreich, {fail} fehlgeschlagen.',
+  'approvals.bulkFailed': 'Bulk-Aktion fehlgeschlagen',
+  'approvals.rejectHint': 'z. B. „Bitte als Zeitkorrektur einreichen“',
+  'reports.downloadStem': 'arbeitszeiten',
   ...employeeDirectoryDe,
   ...employeeProfileDe,
   ...workingTimeDe,
@@ -909,6 +920,16 @@ const de: Catalog = {
 };
 
 const en: Catalog = {
+  'common.closeDialog': 'Close dialog',
+  'common.offline': 'Offline',
+  'projects.code': 'Code',
+  'projects.accessDenied': 'This page is restricted to managers and HR admins.',
+  'schedules.defaultBadge': 'Default',
+  'requests.workDays': '{count} working days',
+  'approvals.bulkResult': '{ok} succeeded, {fail} failed.',
+  'approvals.bulkFailed': 'Bulk action failed',
+  'approvals.rejectHint': 'e.g. “Please submit a time adjustment”',
+  'reports.downloadStem': 'working-times',
   ...employeeDirectoryEn,
   ...employeeProfileEn,
   ...workingTimeEn,
@@ -1758,6 +1779,17 @@ const en: Catalog = {
 };
 
 const sv: Catalog = {
+  'common.closeDialog': 'Stäng dialogrutan',
+  'common.offline': 'Offline',
+  'projects.code': 'Kod',
+  'projects.accessDenied':
+    'Den här sidan är endast tillgänglig för chefer och HR-administratörer.',
+  'schedules.defaultBadge': 'Standard',
+  'requests.workDays': '{count} arbetsdagar',
+  'approvals.bulkResult': '{ok} lyckades, {fail} misslyckades.',
+  'approvals.bulkFailed': 'Massåtgärden misslyckades',
+  'approvals.rejectHint': 't.ex. ”Skicka in en tidskorrigering”',
+  'reports.downloadStem': 'arbetstider',
   ...employeeDirectorySv,
   ...employeeProfileSv,
   ...workingTimeSv,

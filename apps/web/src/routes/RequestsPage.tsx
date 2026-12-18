@@ -186,7 +186,9 @@ export function RequestsPage() {
                     <p className="text-xs text-muted-foreground">
                       {r.type === 'TimeAdjustment'
                         ? `${minutesBetween(r.from, r.to)} min`
-                        : `${Number(r.calculatedDays).toFixed(1)} Werktage`}
+                        : t('requests.workDays', {
+                            count: Number(r.calculatedDays).toFixed(1),
+                          })}
                       {r.reason ? ` · ${r.reason}` : ''}
                     </p>
                   </div>

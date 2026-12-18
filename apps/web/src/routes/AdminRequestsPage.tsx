@@ -206,7 +206,7 @@ export function AdminRequestsPage() {
             </span>
             <div className="flex flex-wrap gap-2">
               <Button variant="ghost" size="sm" onClick={clear}>
-                Aufheben
+                {t('approvals.clearSelection')}
               </Button>
               <Button
                 variant="destructive"
@@ -260,6 +260,7 @@ function BulkResultBanner({
   results: BulkResult[];
   onDismiss: () => void;
 }) {
+  const { t } = useI18n();
   const ok = results.filter((r) => r.ok).length;
   const fail = results.length - ok;
   const failures = results.filter((r) => !r.ok);
@@ -267,10 +268,13 @@ function BulkResultBanner({
     <Alert variant={fail > 0 ? 'destructive' : 'default'}>
       <AlertDescription className="space-y-2">
         <div className="flex items-center justify-between">
-          <span>
-            {ok} erfolgreich, {fail} fehlgeschlagen.
-          </span>
-          <Button variant="ghost" size="sm" onClick={onDismiss}>
+          <span>{t('approvals.bulkResult', { ok, fail })}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onDismiss}
+            aria-label={t('common.close')}
+          >
             ✕
           </Button>
         </div>
@@ -321,7 +325,7 @@ function BulkConfirmDialog({
     },
     onSuccess: onDone,
     onError: (e) =>
-      setError(e instanceof Error ? e.message : 'Bulk-Aktion fehlgeschlagen'),
+      setError(e instanceof Error ? e.message : t('approvals.bulkFailed')),
   });
 
   const isApprove = state.mode === 'approve';
@@ -347,7 +351,7 @@ function BulkConfirmDialog({
         <div className="space-y-3">
           <div className="space-y-2">
             <Label htmlFor="bulk-note" className="text-xs">
-              Notiz{' '}
+              {t('common.note')}{' '}
               {noteRequired && <span className="text-destructive">*</span>}
             </Label>
             <Input
@@ -355,9 +359,7 @@ function BulkConfirmDialog({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={
-                isApprove
-                  ? 'optional'
-                  : 'z. B. „Bitte als TimeAdjustment einreichen"'
+                isApprove ? t('common.optional') : t('approvals.rejectHint')
               }
             />
           </div>
@@ -558,7 +560,9 @@ export function RequestRow({
             <p className="text-xs text-muted-foreground">
               {isTimeAdjustment
                 ? `${Math.max(0, Math.round((new Date(request.to).getTime() - new Date(request.from).getTime()) / 60_000))} min`
-                : `${Number(request.calculatedDays).toFixed(1)} Werktage`}
+                : t('requests.workDays', {
+                    count: Number(request.calculatedDays).toFixed(1),
+                  })}
               {request.reason ? ` · ${request.reason}` : ''}
             </p>
           </div>
@@ -579,13 +583,13 @@ export function RequestRow({
       {canDecide && (
         <div className="rounded-md border bg-muted/30 p-3">
           <Label htmlFor={`note-${request.id}`} className="text-xs">
-            Notiz
+            {t('common.note')}
           </Label>
           <Input
             id={`note-${request.id}`}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="optional"
+            placeholder={t('common.optional')}
             className="mt-1 h-8 text-sm"
           />
           {forcedHr && canDecideAsManager && (

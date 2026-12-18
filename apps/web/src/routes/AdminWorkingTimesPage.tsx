@@ -534,7 +534,7 @@ export function AdminWorkingTimesPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `arbeitszeiten-${from}-${to}.csv`;
+    link.download = `${t('reports.downloadStem')}-${from}-${to}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -548,7 +548,7 @@ export function AdminWorkingTimesPage() {
     try {
       await downloadAuthenticated(
         `/api/reports/working-times.pdf?${params.toString()}`,
-        `arbeitszeiten-${from}-${to}.pdf`,
+        `${t('reports.downloadStem')}-${from}-${to}.pdf`,
       );
     } catch {
       setPdfFailed(true);

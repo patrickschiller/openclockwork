@@ -254,6 +254,26 @@ describe('AdminWorkingTimesPage', () => {
     expect(filename).toBe(`arbeitszeiten-${from}-${to}.pdf`);
   });
 
+  it('downloads the Swedish PDF with the selected language and a localised filename', async () => {
+    selectedLocale = 'sv';
+    const { AdminWorkingTimesPage } = await import('./AdminWorkingTimesPage');
+    renderWithProviders(<AdminWorkingTimesPage />);
+    const button = await screen.findByRole('button', { name: 'Ladda ner PDF' });
+    await waitFor(() =>
+      expect((button as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(downloadAuthenticatedMock).toHaveBeenCalledOnce(),
+    );
+    const [path, filename] = downloadAuthenticatedMock.mock.calls[0];
+    const query = new URL(path, 'https://openclockwork.test').searchParams;
+    expect(query.get('locale')).toBe('sv');
+    expect(filename).toBe(
+      'arbetstider-' + query.get('from') + '-' + query.get('to') + '.pdf',
+    );
+  });
+
   it('keeps the single employee filter for report and PDF downloads', async () => {
     const { AdminWorkingTimesPage } = await import('./AdminWorkingTimesPage');
     renderWithProviders(<AdminWorkingTimesPage />);

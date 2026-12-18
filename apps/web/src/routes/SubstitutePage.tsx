@@ -74,7 +74,7 @@ function SubstituteRow({
   });
   const decline = useMutation({
     mutationFn: () =>
-      api.substituteDecline(request.id, actorId, note || 'Abgelehnt'),
+      api.substituteDecline(request.id, actorId, note || enumLabel('Rejected')),
     onSuccess: refresh,
   });
 
@@ -96,7 +96,9 @@ function SubstituteRow({
             )}
           </p>
           <p className="text-xs text-muted-foreground">
-            {Number(request.calculatedDays).toFixed(1)} Werktage
+            {t('requests.workDays', {
+              count: Number(request.calculatedDays).toFixed(1),
+            })}
             {request.reason ? ` · ${request.reason}` : ''}
           </p>
         </div>
@@ -111,7 +113,7 @@ function SubstituteRow({
             id={`note-${request.id}`}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="optional"
+            placeholder={t('common.optional')}
             className="mt-1 h-8 text-sm"
           />
         </div>
