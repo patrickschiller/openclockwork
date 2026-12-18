@@ -1,5 +1,5 @@
 import { zonedUtcOffsetLabel } from '../lib/iana-date-time';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -28,6 +28,7 @@ import {
   type RequestType,
   type TimeAdjustmentTargetDto,
 } from '../api/client';
+import { useOnline } from '../app/use-online';
 import { useCurrentUser } from '../app/auth';
 import { useI18n } from '../app/i18n';
 import {
@@ -36,7 +37,7 @@ import {
   utcOffsetLabel,
 } from '../lib/local-date-time';
 
-const TYPES: RequestType[] = [
+const TYPES: CreateRequestType[] = [
   'Vacation',
   'HomeOffice',
   'SpecialLeave',
@@ -55,6 +56,11 @@ function formatRange(
 ): string {
   const f = new Date(fromIso);
   const t = new Date(toIso);
+  if (type === 'CorrectionPrompt') {
+    return [fromIso, toIso]
+      .map((iso) => correctionInstant(iso, locale))
+      .join(' – ');
+  }
   if (type === 'TimeAdjustment') {
     return `${f.toLocaleString(locale)} – ${t.toLocaleString(locale)}`;
   }
@@ -93,6 +99,9 @@ export function RequestsPage() {
   const employeeId = user.id;
   const qc = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Keep the exact prompt the employee opened. A refetch must not silently
+  // replace a stale booking revision while the employee is editing.
+  const [answering, setAnswering] = useState<RequestDto | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [vacationToCancel, setVacationToCancel] = useState<RequestDto | null>(
@@ -133,6 +142,22 @@ export function RequestsPage() {
         </Dialog>
       </div>
 
+      {answering && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setAnswering(null);
+          }}
+        >
+          <DialogContent className="max-h-[92dvh] w-[calc(100%-1rem)] grid-cols-1 overflow-y-auto rounded-lg p-4 sm:p-6">
+            <NewRequestForm
+              key={answering.id}
+              prompt={answering}
+              onClose={() => setAnswering(null)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
       {editingId && (
         <EditRequestDialog
           key={editingId}
@@ -168,87 +193,138 @@ export function RequestsPage() {
           )}
           {requests.data && requests.data.length > 0 ? (
             <ul className="divide-y text-sm">
-              {requests.data.map((r) => (
-                <li
-                  key={r.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
-                >
-                  <div>
-                    <p className="font-medium">
-                      {r.employeeName || `${user.firstName} ${user.lastName}`} ·{' '}
-                      {enumLabel(r.type)} ·{' '}
-                      {formatRange(
-                        r.type as RequestType,
-                        r.from,
-                        r.to,
-                        languageTag,
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {r.type === 'TimeAdjustment'
-                        ? `${minutesBetween(r.from, r.to)} min`
-                        : t('requests.workDays', {
-                            count: Number(r.calculatedDays).toFixed(1),
-                          })}
-                      {r.reason ? ` · ${r.reason}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {r.requiresApproval && (
-                      <Badge variant="destructive">
-                        {t('requests.specialApproval')}
-                      </Badge>
-                    )}
-                    {r.workflowState === 'Draft' ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setEditingId(r.id)}
-                      >
-                        {enumLabel(r.workflowState)} · {t('requests.edit')}
-                      </Button>
-                    ) : (
+              {requests.data.map((r) =>
+                r.type === 'CorrectionPrompt' ? (
+                  <li
+                    key={r.id}
+                    id={'prompt-' + r.id}
+                    className="space-y-2 py-4 [overflow-wrap:anywhere]"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{enumLabel(r.type)}</span>
                       <Badge variant="secondary">
                         {enumLabel(r.workflowState)}
                       </Badge>
+                    </div>
+                    <p className="whitespace-pre-wrap">{r.reason}</p>
+                    <p>
+                      <strong>{t('correction.originalBooking')}: </strong>
+                      {formatRange(r.type, r.from, r.to, languageTag)}
+                    </p>
+                    {r.suggestedFrom && r.suggestedTo && (
+                      <p>
+                        <strong>{t('correction.proposal')}: </strong>
+                        {formatRange(
+                          r.type,
+                          r.suggestedFrom,
+                          r.suggestedTo,
+                          languageTag,
+                        )}
+                      </p>
                     )}
-                    {r.employeeId === employeeId &&
-                      canCancelVacation(r, today) && (
+                    {r.workflowState === 'PendingEmployee' &&
+                      r.employeeId === employeeId &&
+                      r.targetTimeEntryId &&
+                      r.expectedTargetRevision != null &&
+                      r.targetTimeEntryBefore?.clockOut && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          aria-haspopup="dialog"
+                          onClick={() => setAnswering(r)}
+                        >
+                          {t('correction.reply')}
+                        </Button>
+                      )}
+                  </li>
+                ) : (
+                  <li
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div>
+                      <p className="font-medium">
+                        {r.employeeName || `${user.firstName} ${user.lastName}`}{' '}
+                        · {enumLabel(r.type)} ·{' '}
+                        {formatRange(r.type, r.from, r.to, languageTag)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {r.type === 'TimeAdjustment'
+                          ? `${minutesBetween(r.from, r.to)} min`
+                          : t('requests.workDays', {
+                              count: Number(r.calculatedDays).toFixed(1),
+                            })}
+                        {r.reason ? ` · ${r.reason}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {r.requiresApproval && (
+                        <Badge variant="destructive">
+                          {t('requests.specialApproval')}
+                        </Badge>
+                      )}
+                      {r.workflowState === 'Draft' ? (
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => {
-                            setVacationCancelled(false);
-                            setVacationToCancel(r);
-                          }}
+                          onClick={() => setEditingId(r.id)}
                         >
-                          {t('requests.vacationCancelAction')}
+                          {enumLabel(r.workflowState)} · {t('requests.edit')}
                         </Button>
+                      ) : (
+                        <Badge variant="secondary">
+                          {enumLabel(r.workflowState)}
+                        </Badge>
                       )}
-                  </div>
-                  {r.type === 'TimeAdjustment' && (
-                    <div className="w-full space-y-2">
-                      <TimeAdjustmentDiff request={r} />
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-expanded={historyId === r.id}
-                        onClick={() =>
-                          setHistoryId(historyId === r.id ? null : r.id)
-                        }
-                      >
-                        {t('requests.bookingHistory')}
-                      </Button>
-                      {historyId === r.id && (
-                        <RequestTimeEntryAudit requestId={r.id} />
-                      )}
+                      {r.employeeId === employeeId &&
+                        canCancelVacation(r, today) && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setVacationCancelled(false);
+                              setVacationToCancel(r);
+                            }}
+                          >
+                            {t('requests.vacationCancelAction')}
+                          </Button>
+                        )}
                     </div>
-                  )}
-                  {r.type === 'SpecialLeave' && (
-                    <AttachmentsList requestId={r.id} />
-                  )}
-                </li>
-              ))}
+                    {r.type === 'TimeAdjustment' && (
+                      <div className="w-full space-y-2">
+                        {r.correctionPromptId &&
+                          requests.data?.some(
+                            (parent) => parent.id === r.correctionPromptId,
+                          ) && (
+                            <a
+                              className="underline"
+                              href={'#prompt-' + r.correctionPromptId}
+                            >
+                              {t('correction.related')}
+                            </a>
+                          )}
+                        <TimeAdjustmentDiff request={r} />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-expanded={historyId === r.id}
+                          onClick={() =>
+                            setHistoryId(historyId === r.id ? null : r.id)
+                          }
+                        >
+                          {t('requests.bookingHistory')}
+                        </Button>
+                        {historyId === r.id && (
+                          <RequestTimeEntryAudit requestId={r.id} />
+                        )}
+                      </div>
+                    )}
+                    {r.type === 'SpecialLeave' && (
+                      <AttachmentsList requestId={r.id} />
+                    )}
+                  </li>
+                ),
+              )}
             </ul>
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -314,6 +390,7 @@ function EditRequestDialog({
 interface NewRequestFormProps {
   onClose: () => void;
   request?: RequestDto;
+  prompt?: RequestDto;
   draftWarning?: 'requests.notDraft' | 'requests.draftChanged';
 }
 
@@ -415,45 +492,52 @@ function LocalDateTimeField({
 function NewRequestForm({
   onClose,
   request,
+  prompt,
   draftWarning,
 }: NewRequestFormProps) {
   const user = useCurrentUser();
   const { t, enumLabel, languageTag } = useI18n();
   const employeeId = user.id;
   const today = isoDateOnly(new Date());
+  const qc = useQueryClient();
+  const online = useOnline();
+  const sending = useRef(false);
+  const [confirmDismiss, setConfirmDismiss] = useState(false);
   const [type, setType] = useState<CreateRequestType>(
-    // NewRequestForm never edits a CorrectionPrompt; default defensively so the
-    // generic creation payload can only carry the four selectable types.
-    request?.type && request.type !== 'CorrectionPrompt'
-      ? request.type
-      : 'Vacation',
+    prompt
+      ? 'TimeAdjustment'
+      : request && request.type !== 'CorrectionPrompt'
+        ? request.type
+        : 'Vacation',
   );
   const [from, setFrom] = useState(request?.from.slice(0, 10) ?? today);
   const [to, setTo] = useState(request?.to.slice(0, 10) ?? today);
+  const bound = prompt ?? request;
   const fromTime = useLocalDateTime(
-    request?.type === 'TimeAdjustment' ? request.from : undefined,
+    prompt?.suggestedFrom ??
+      (type === 'TimeAdjustment' ? bound?.from : undefined),
   );
   const toTime = useLocalDateTime(
-    request?.type === 'TimeAdjustment' ? request.to : undefined,
+    prompt?.suggestedTo ?? (type === 'TimeAdjustment' ? bound?.to : undefined),
   );
   const [adjustmentMode, setAdjustmentMode] = useState(
-    request?.targetTimeEntryId ? 'correction' : 'missing',
+    bound?.targetTimeEntryId ? 'correction' : 'missing',
   );
-  // Capture the selected version, not a pointer into a refetchable query.
-  // Draft requests always retain their immutable persisted ID and revision.
+  // Drafts and replies retain their original target; only new, independent
+  // corrections select a booking from the current target list.
   const [selectedTarget, setSelectedTarget] =
     useState<TimeAdjustmentTargetDto | null>(null);
-  const targetId = request ? request.targetTimeEntryId : selectedTarget?.id;
-  const targetRevision = request
-    ? request.expectedTargetRevision
+  const targetId = bound ? bound.targetTimeEntryId : selectedTarget?.id;
+  const targetRevision = bound
+    ? bound.expectedTargetRevision
     : selectedTarget?.revision;
-  const targetBefore = request ? request.targetTimeEntryBefore : selectedTarget;
+  const targetBefore = bound ? bound.targetTimeEntryBefore : selectedTarget;
   const isCorrection =
     type === 'TimeAdjustment' && adjustmentMode === 'correction';
   const targets = useQuery({
     queryKey: ['time-adjustment-targets', employeeId],
     queryFn: () => api.timeAdjustmentTargets(),
-    enabled: isCorrection && !request,
+    enabled: isCorrection && !bound,
   });
   const missingTarget =
     isCorrection &&
@@ -472,6 +556,7 @@ function NewRequestForm({
   const employees = useQuery({
     queryKey: ['employee-directory'],
     queryFn: () => api.employeeDirectory(),
+    enabled: !prompt,
   });
 
   const events = useQuery({
@@ -506,6 +591,17 @@ function NewRequestForm({
       new Date(toTime.iso).getTime() <= new Date(fromTime.iso).getTime()
     : new Date(to).getTime() < new Date(from).getTime();
 
+  const refreshPrompt = async () => {
+    await Promise.all(
+      [
+        'requests',
+        'request',
+        'request-events',
+        'team-cockpit',
+        'working-time-report',
+      ].map((key) => qc.invalidateQueries({ queryKey: [key] })),
+    );
+  };
   const create = useMutation({
     mutationFn: async (saveOnly: boolean) => {
       const fromIso = isTimeAdjustment
@@ -564,6 +660,7 @@ function NewRequestForm({
       }
       const created = await api.createRequest({
         ...targetFields,
+        ...(prompt ? { correctionPromptId: prompt.id } : {}),
         employeeId,
         type,
         from: fromIso,
@@ -577,19 +674,56 @@ function NewRequestForm({
       }
       return created;
     },
-    onSuccess: () => onClose(),
-    onError: (e) =>
-      setError(e instanceof Error ? e.message : t('requests.submitFailed')),
+    onSuccess: async () => {
+      if (prompt) await refreshPrompt();
+      onClose();
+    },
+    onError: (e) => {
+      sending.current = false;
+      if (!prompt) {
+        setError(e instanceof Error ? e.message : t('requests.submitFailed'));
+        return;
+      }
+      const status = (e as { status?: number }).status;
+      if (status === 409 || status === 403 || status === 404)
+        void refreshPrompt();
+      setError(
+        t(
+          status === 409 || status === 404
+            ? 'correction.replyConflict'
+            : status === 403
+              ? 'correction.forbidden'
+              : status === 400
+                ? 'correction.invalid'
+                : 'requests.submitFailed',
+        ),
+      );
+    },
   });
 
   const cancelStaleRequest = useMutation({
     mutationFn: () => {
+      if (prompt)
+        return api.cancelRequest(
+          prompt.id,
+          user.id,
+          undefined,
+          prompt.updatedAt,
+        );
       if (!request) throw new Error(t('requests.loadFailed'));
       return api.cancelRequest(request.id, user.id);
     },
-    onSuccess: onClose,
-    onError: (e) =>
-      setError(e instanceof Error ? e.message : t('requests.submitFailed')),
+    onSuccess: async () => {
+      if (prompt) await refreshPrompt();
+      onClose();
+    },
+    onError: (e) => {
+      if (prompt) {
+        void refreshPrompt();
+        setError(t('correction.dismissFailed'));
+      } else
+        setError(e instanceof Error ? e.message : t('requests.submitFailed'));
+    },
   });
 
   const insufficientVacation =
@@ -601,15 +735,42 @@ function NewRequestForm({
     <>
       <DialogHeader>
         <DialogTitle>
-          {t(request ? 'requests.edit' : 'requests.new')}
+          {t(
+            prompt
+              ? 'correction.replyTitle'
+              : request
+                ? 'requests.edit'
+                : 'requests.new',
+          )}
         </DialogTitle>
-        <DialogDescription>{t('requests.chooseTypeRange')}</DialogDescription>
+        <DialogDescription>
+          {t(prompt ? 'correction.replyHint' : 'requests.chooseTypeRange')}
+        </DialogDescription>
       </DialogHeader>
       <div className="space-y-4 py-2">
         <p className="text-sm font-medium">
           {t('requests.employee')}:{' '}
           {request?.employeeName || `${user.firstName} ${user.lastName}`}
         </p>
+        {prompt && (
+          <div className="rounded border p-3 text-sm [overflow-wrap:anywhere]">
+            <p className="whitespace-pre-wrap">
+              <strong>{t('common.reason')}: </strong>
+              {prompt.reason}
+            </p>
+            {prompt.suggestedFrom && prompt.suggestedTo && (
+              <p className="mt-1">
+                <strong>{t('correction.proposal')}: </strong>
+                {formatRange(
+                  prompt.type,
+                  prompt.suggestedFrom,
+                  prompt.suggestedTo,
+                  languageTag,
+                )}
+              </p>
+            )}
+          </div>
+        )}
         {request && revisionNote && (
           <Alert>
             <AlertDescription>
@@ -625,112 +786,124 @@ function NewRequestForm({
         {request?.type === 'SpecialLeave' && (
           <AttachmentsList requestId={request.id} />
         )}
-        <div className="space-y-2">
-          <Label htmlFor="type">{t('common.type')}</Label>
-          <select
-            id="type"
-            disabled={!!request}
-            value={type}
-            onChange={(e) => setType(e.target.value as CreateRequestType)}
-            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-          >
-            {TYPES.map((t) => (
-              <option key={t} value={t}>
-                {enumLabel(t)}
-              </option>
-            ))}
-          </select>
-        </div>
-        {isTimeAdjustment && (
-          <div className="space-y-2">
-            <Label htmlFor="adjustment-mode">
-              {t('requests.adjustmentMode')}
-            </Label>
-            <select
-              id="adjustment-mode"
-              value={adjustmentMode}
-              disabled={!!request}
-              onChange={(event) => {
-                setAdjustmentMode(event.target.value);
-                setSelectedTarget(null);
-              }}
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-            >
-              <option value="missing">{t('requests.missingBooking')}</option>
-              <option value="correction">{t('requests.correctBooking')}</option>
-            </select>
-            {isCorrection && (
-              <>
-                <Label htmlFor="target-booking">
-                  {t('requests.targetBooking')}
+        {!prompt && (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor="type">{t('common.type')}</Label>
+              <select
+                id="type"
+                disabled={!!request}
+                value={type}
+                onChange={(e) => setType(e.target.value as CreateRequestType)}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                {TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {enumLabel(t)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {isTimeAdjustment && (
+              <div className="space-y-2">
+                <Label htmlFor="adjustment-mode">
+                  {t('requests.adjustmentMode')}
                 </Label>
                 <select
-                  id="target-booking"
-                  value={targetId ?? ''}
-                  disabled={!!request || targets.isPending || targets.isError}
+                  id="adjustment-mode"
+                  value={adjustmentMode}
+                  disabled={!!request}
                   onChange={(event) => {
-                    const target =
-                      targets.data?.find(
-                        (entry) => entry.id === event.target.value,
-                      ) ?? null;
-                    setSelectedTarget(target);
-                    if (target?.clockOut) {
-                      fromTime.reset(target.clockIn);
-                      toTime.reset(target.clockOut);
-                    }
+                    setAdjustmentMode(event.target.value);
+                    setSelectedTarget(null);
                   }}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 >
-                  <option value="">{t('requests.chooseTarget')}</option>
-                  {request && targetId ? (
-                    <option value={targetId}>
-                      {t('requests.targetReference', {
-                        id: targetId,
-                        revision: targetRevision ?? '—',
-                      })}
-                    </option>
-                  ) : (
-                    targets.data?.map((entry) => (
-                      <option key={entry.id} value={entry.id}>
-                        {entry.id} ·{' '}
-                        {correctionInstant(entry.clockIn, languageTag)} –{' '}
-                        {entry.clockOut
-                          ? correctionInstant(entry.clockOut, languageTag)
-                          : ''}
-                      </option>
-                    ))
-                  )}
+                  <option value="missing">
+                    {t('requests.missingBooking')}
+                  </option>
+                  <option value="correction">
+                    {t('requests.correctBooking')}
+                  </option>
                 </select>
-                {!request && targets.isPending && (
-                  <p role="status">{t('common.loading')}</p>
-                )}
-                {!request && targets.isError && (
-                  <Alert variant="destructive">
-                    <AlertDescription>
-                      {t('requests.targetsFailed')}
-                    </AlertDescription>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void targets.refetch()}
+                {isCorrection && (
+                  <>
+                    <Label htmlFor="target-booking">
+                      {t('requests.targetBooking')}
+                    </Label>
+                    <select
+                      id="target-booking"
+                      value={targetId ?? ''}
+                      disabled={
+                        !!request || targets.isPending || targets.isError
+                      }
+                      onChange={(event) => {
+                        const target =
+                          targets.data?.find(
+                            (entry) => entry.id === event.target.value,
+                          ) ?? null;
+                        setSelectedTarget(target);
+                        if (target?.clockOut) {
+                          fromTime.reset(target.clockIn);
+                          toTime.reset(target.clockOut);
+                        }
+                      }}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     >
-                      {t('requests.retry')}
-                    </Button>
-                  </Alert>
+                      <option value="">{t('requests.chooseTarget')}</option>
+                      {request && targetId ? (
+                        <option value={targetId}>
+                          {t('requests.targetReference', {
+                            id: targetId,
+                            revision: targetRevision ?? '—',
+                          })}
+                        </option>
+                      ) : (
+                        targets.data?.map((entry) => (
+                          <option key={entry.id} value={entry.id}>
+                            {entry.id} ·{' '}
+                            {correctionInstant(entry.clockIn, languageTag)} –{' '}
+                            {entry.clockOut
+                              ? correctionInstant(entry.clockOut, languageTag)
+                              : ''}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                    {!request && targets.isPending && (
+                      <p role="status">{t('common.loading')}</p>
+                    )}
+                    {!request && targets.isError && (
+                      <Alert variant="destructive">
+                        <AlertDescription>
+                          {t('requests.targetsFailed')}
+                        </AlertDescription>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void targets.refetch()}
+                        >
+                          {t('requests.retry')}
+                        </Button>
+                      </Alert>
+                    )}
+                    {!request &&
+                      targets.isSuccess &&
+                      targets.data.length === 0 && (
+                        <p>{t('requests.targetsEmpty')}</p>
+                      )}
+                    {missingTarget && (
+                      <p className="text-sm text-muted-foreground">
+                        {t('requests.targetRequired')}
+                      </p>
+                    )}
+                  </>
                 )}
-                {!request && targets.isSuccess && targets.data.length === 0 && (
-                  <p>{t('requests.targetsEmpty')}</p>
-                )}
-                {missingTarget && (
-                  <p className="text-sm text-muted-foreground">
-                    {t('requests.targetRequired')}
-                  </p>
-                )}
-              </>
+              </div>
             )}
-          </div>
+          </>
         )}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="from">{t('common.from')}</Label>
             {isTimeAdjustment ? (
@@ -906,45 +1079,101 @@ function NewRequestForm({
           </Alert>
         )}
       </div>
-      <DialogFooter>
-        <Button variant="ghost" onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
-        {request && (
+      {prompt && (
+        <div className="space-y-2 border-t pt-3 text-sm">
+          {!online && <p role="status">{t('common.offline')}</p>}
+          {confirmDismiss ? (
+            <>
+              <p>{t('correction.dismissConfirm')}</p>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-auto whitespace-normal"
+                disabled={
+                  !online || cancelStaleRequest.isPending || create.isPending
+                }
+                onClick={() => {
+                  setError(null);
+                  cancelStaleRequest.mutate();
+                }}
+              >
+                {t('correction.dismiss')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={cancelStaleRequest.isPending}
+                onClick={() => setConfirmDismiss(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="underline"
+              disabled={create.isPending}
+              onClick={() => setConfirmDismiss(true)}
+            >
+              {t('correction.dismiss')}
+            </button>
+          )}
+        </div>
+      )}
+      {!confirmDismiss && (
+        <DialogFooter className="gap-2">
           <Button
-            variant="outline"
+            variant="ghost"
+            disabled={!!prompt && create.isPending}
+            onClick={onClose}
+          >
+            {t('common.cancel')}
+          </Button>
+          {request && (
+            <Button
+              variant="outline"
+              disabled={
+                create.isPending ||
+                invalidRange ||
+                missingTarget ||
+                !!draftWarning
+              }
+              onClick={() => {
+                setError(null);
+                create.mutate(true);
+              }}
+            >
+              {t('requests.saveDraft')}
+            </Button>
+          )}
+          <Button
             disabled={
               create.isPending ||
+              (!!prompt && !online) ||
+              insufficientVacation ||
               invalidRange ||
               missingTarget ||
               !!draftWarning
             }
             onClick={() => {
+              if (prompt && sending.current) return;
+              sending.current = true;
               setError(null);
-              create.mutate(true);
+              create.mutate(false);
             }}
           >
-            {t('requests.saveDraft')}
+            {create.isPending
+              ? t('common.saving')
+              : t(
+                  prompt
+                    ? 'correction.submitReply'
+                    : request
+                      ? 'requests.resubmit'
+                      : 'requests.submit',
+                )}
           </Button>
-        )}
-        <Button
-          disabled={
-            create.isPending ||
-            insufficientVacation ||
-            invalidRange ||
-            missingTarget ||
-            !!draftWarning
-          }
-          onClick={() => {
-            setError(null);
-            create.mutate(false);
-          }}
-        >
-          {create.isPending
-            ? t('common.saving')
-            : t(request ? 'requests.resubmit' : 'requests.submit')}
-        </Button>
-      </DialogFooter>
+        </DialogFooter>
+      )}
     </>
   );
 }
@@ -1027,7 +1256,7 @@ export function TimeAdjustmentDiff({
   );
   return (
     <section
-      className="space-y-2 rounded-md border p-3 text-sm"
+      className="space-y-2 rounded-md border p-3 text-sm [overflow-wrap:anywhere]"
       aria-label={t(
         request.targetTimeEntryId
           ? 'requests.correctBooking'

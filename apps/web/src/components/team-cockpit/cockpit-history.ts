@@ -130,6 +130,8 @@ export const HISTORY_STATUSES = [
   'PendingSubstitute',
   'PendingManager',
   'PendingHr',
+  'PendingEmployee',
+  'Answered',
   'BlockedManager',
   'Open',
   'Pending',
@@ -148,6 +150,9 @@ export function historyStatusColor(status: string): string {
       'bg-violet-100 text-violet-950 dark:bg-violet-950 dark:text-violet-100',
     PendingManager:
       'bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100',
+    PendingEmployee:
+      'bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-100',
+    Answered: 'bg-teal-100 text-teal-950 dark:bg-teal-950 dark:text-teal-100',
     PendingHr:
       'bg-orange-100 text-orange-950 dark:bg-orange-950 dark:text-orange-100',
     BlockedManager:

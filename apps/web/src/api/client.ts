@@ -379,12 +379,13 @@ export interface TimeEntryBeforeSnapshot {
   clockIn: string;
   clockOut: string;
   status: string;
-  projectId: string | null;
-  serviceOrderId: string | null;
-  activity: string | null;
-  breakRules: unknown;
-  captureGroupId: string | null;
-  approvalMode: string | null;
+  // Only actual adjustments carry the full booking snapshot.
+  projectId?: string | null;
+  serviceOrderId?: string | null;
+  activity?: string | null;
+  breakRules?: unknown;
+  captureGroupId?: string | null;
+  approvalMode?: string | null;
 }
 
 export interface TimeEntryAuditDto {

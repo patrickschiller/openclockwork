@@ -26,6 +26,20 @@ export const correctionPromptDe = {
   'enum.PendingEmployee': 'Wartet auf Antwort',
   'enum.CorrectionRequested': 'Korrektur angefordert',
   'enum.CorrectionAnswered': 'Korrekturanfrage beantwortet',
+  'correction.reply': 'Antworten',
+  'correction.replyTitle': 'Auf Korrekturanfrage antworten',
+  'correction.replyHint':
+    'Prüfe die Zeiten und passe sie bei Bedarf an. Deine Korrektur wird erst nach der Freigabe wirksam.',
+  'correction.proposal': 'Unverbindlicher Vorschlag',
+  'correction.submitReply': 'Korrektur einreichen',
+  'correction.related': 'Zur ursprünglichen Korrekturanfrage',
+  'correction.replyConflict':
+    'Die Buchung oder die Anfrage hat sich geändert oder die Zeiten überschneiden sich. Prüfe den aktuellen Stand. Die Buchung blieb unverändert.',
+  'correction.dismiss': 'Anfrage ohne Änderung schließen',
+  'correction.dismissConfirm':
+    'Anfrage wirklich schließen? Es wird keine Korrektur eingereicht.',
+  'correction.dismissFailed':
+    'Die Anfrage konnte nicht geschlossen werden. Bitte den aktuellen Stand prüfen.',
 };
 
 export const correctionPromptEn: Record<
@@ -59,6 +73,20 @@ export const correctionPromptEn: Record<
   'enum.PendingEmployee': 'Awaiting reply',
   'enum.CorrectionRequested': 'Correction requested',
   'enum.CorrectionAnswered': 'Correction request answered',
+  'correction.reply': 'Reply',
+  'correction.replyTitle': 'Reply to correction request',
+  'correction.replyHint':
+    'Review the times and edit them if necessary. Your correction takes effect only after approval.',
+  'correction.proposal': 'Suggested times (optional)',
+  'correction.submitReply': 'Submit correction',
+  'correction.related': 'View original correction request',
+  'correction.replyConflict':
+    'The booking or request changed, or the times overlap. Check the latest details. No changes were made to the booking.',
+  'correction.dismiss': 'Close request without changes',
+  'correction.dismissConfirm':
+    'Close this request? No correction will be submitted.',
+  'correction.dismissFailed':
+    'Could not close the request. Check its current status.',
 };
 
 export const correctionPromptSv: Record<
@@ -93,4 +121,18 @@ export const correctionPromptSv: Record<
   'enum.PendingEmployee': 'Väntar på svar',
   'enum.CorrectionRequested': 'Korrigering begärd',
   'enum.CorrectionAnswered': 'Begäran om korrigering besvarad',
+  'correction.reply': 'Svara',
+  'correction.replyTitle': 'Svara på begäran om korrigering',
+  'correction.replyHint':
+    'Kontrollera tiderna och ändra dem vid behov. Din korrigering gäller först efter godkännande.',
+  'correction.proposal': 'Föreslagna tider (frivilligt)',
+  'correction.submitReply': 'Skicka in korrigering',
+  'correction.related': 'Visa ursprunglig begäran om korrigering',
+  'correction.replyConflict':
+    'Registreringen eller begäran har ändrats eller så överlappar tiderna. Kontrollera de aktuella uppgifterna. Registreringen har inte ändrats.',
+  'correction.dismiss': 'Avsluta utan ändring',
+  'correction.dismissConfirm':
+    'Vill du avsluta begäran? Ingen korrigering skickas in.',
+  'correction.dismissFailed':
+    'Det gick inte att avsluta begäran. Kontrollera aktuell status.',
 };

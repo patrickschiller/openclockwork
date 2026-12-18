@@ -808,6 +808,188 @@ describe('request creation and draft revision', () => {
     approvalMode: 'Team',
   };
 
+  describe('employee correction prompts', () => {
+    const prompt = {
+      id: 'manager-prompt',
+      employeeId: 'requester',
+      employeeName: 'Anna Example',
+      type: 'CorrectionPrompt',
+      status: 'Submitted',
+      workflowState: 'PendingEmployee',
+      reason: 'Bitte Endzeit prüfen',
+      from: target.clockIn,
+      to: target.clockOut,
+      targetTimeEntryBefore: { ...target, revision: 0 },
+      targetTimeEntryId: target.id,
+      expectedTargetRevision: 0,
+      updatedAt: '2026-10-25T01:40:00.001Z',
+    };
+
+    async function open(extra = {}) {
+      listRequestsMock.mockResolvedValue([{ ...prompt, ...extra }]);
+      renderWithProviders(<RequestsPage />);
+      await screen.findByText('Wartet auf Antwort');
+      expect(screen.getByText('Bitte Endzeit prüfen')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Antworten' }));
+      return within(await screen.findByRole('dialog'));
+    }
+
+    it('prefills an editable suggestion and submits only the employee values through the normal targeted path', async () => {
+      const dialog = await open({
+        suggestedFrom: target.clockIn,
+        suggestedTo: '2026-10-25T02:25:00.000Z',
+      });
+      expect(dialog.getByText('Unverbindlicher Vorschlag:')).toBeTruthy();
+      expect(dialog.queryByLabelText('Typ')).toBeNull();
+      expect(dialog.queryByLabelText('Zu korrigierende Buchung')).toBeNull();
+      expect(dialog.queryByLabelText('Art der Zeitkorrektur')).toBeNull();
+      expect(targetsMock).not.toHaveBeenCalled();
+      expect(createRequestMock).not.toHaveBeenCalled();
+      expect(
+        (dialog.getByLabelText('Von – Vorkommen') as HTMLSelectElement).value,
+      ).toBe(target.clockIn);
+      const end = dialog.getByLabelText('Bis') as HTMLInputElement;
+      expect(end.value).toMatch(/^2026-10-25T03:25/);
+      fireEvent.change(end, { target: { value: '2026-10-25T03:05:07.555' } });
+      const reason = dialog.getByLabelText(
+        'Begründung (optional)',
+      ) as HTMLInputElement;
+      expect(reason.value).toBe('');
+      fireEvent.change(reason, { target: { value: 'Tatsächliche Endzeit' } });
+      listRequestsMock.mockResolvedValue([
+        { ...prompt, status: 'Answered', workflowState: 'Answered' },
+      ]);
+      const submit = dialog.getByRole('button', {
+        name: 'Korrektur einreichen',
+      });
+      fireEvent.click(submit);
+      fireEvent.click(submit);
+      await screen.findByText('Beantwortet');
+      expect(createRequestMock).toHaveBeenCalledTimes(1);
+      expect(createRequestMock).toHaveBeenCalledWith({
+        type: 'TimeAdjustment',
+        employeeId: prompt.employeeId,
+        from: target.clockIn,
+        to: '2026-10-25T02:05:07.555Z',
+        reason: 'Tatsächliche Endzeit',
+        targetTimeEntryId: target.id,
+        expectedTargetRevision: 0,
+        correctionPromptId: prompt.id,
+      });
+      expect(updateDraftRequestMock).not.toHaveBeenCalled();
+      expect(resubmitRequestMock).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Antworten' })).toBeNull();
+    });
+
+    it('uses the exact original without a proposal and never refreshes a stale reply onto a different revision', async () => {
+      const dialog = await open();
+      expect(
+        (dialog.getByLabelText('Bis – Vorkommen') as HTMLSelectElement).value,
+      ).toBe(target.clockOut);
+      createRequestMock.mockRejectedValue(
+        new ApiError(409, 'private server message'),
+      );
+      listRequestsMock.mockResolvedValue([
+        { ...prompt, expectedTargetRevision: 1 },
+      ]);
+      fireEvent.click(
+        dialog.getByRole('button', { name: 'Korrektur einreichen' }),
+      );
+      expect(
+        await dialog.findByText(/Die Buchung blieb unverändert/),
+      ).toBeTruthy();
+      expect(dialog.queryByText(/private server message/)).toBeNull();
+      expect(createRequestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: target.clockIn,
+          to: target.clockOut,
+          targetTimeEntryId: target.id,
+          expectedTargetRevision: 0,
+          correctionPromptId: prompt.id,
+          reason: null,
+        }),
+      );
+      expect(listRequestsMock.mock.calls.length).toBeGreaterThan(1);
+      expect(cancelRequestMock).not.toHaveBeenCalled();
+    });
+
+    it('requires explicit confirmation to close a prompt without filing a correction', async () => {
+      const dialog = await open();
+      const close = () =>
+        fireEvent.click(
+          dialog.getByRole('button', {
+            name: 'Anfrage ohne Änderung schließen',
+          }),
+        );
+      close();
+      expect(dialog.getByText(/Anfrage wirklich schließen/)).toBeTruthy();
+      expect(cancelRequestMock).not.toHaveBeenCalled();
+      listRequestsMock.mockResolvedValue([
+        { ...prompt, status: 'Cancelled', workflowState: 'Cancelled' },
+      ]);
+      close();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(cancelRequestMock).toHaveBeenCalledWith(
+        prompt.id,
+        prompt.employeeId,
+        undefined,
+        prompt.updatedAt,
+      );
+      expect(createRequestMock).not.toHaveBeenCalled();
+    });
+
+    it('offers no response for foreign, answered or cancelled prompts or a prompt without a valid target', async () => {
+      listRequestsMock.mockResolvedValue([
+        { ...prompt, id: 'other', employeeId: 'different-person' },
+        {
+          ...prompt,
+          id: 'done',
+          status: 'Answered',
+          workflowState: 'Answered',
+        },
+        {
+          ...prompt,
+          id: 'stopped',
+          status: 'Cancelled',
+          workflowState: 'Cancelled',
+        },
+        { ...prompt, id: 'incomplete', expectedTargetRevision: null },
+      ]);
+      renderWithProviders(<RequestsPage />);
+      await screen.findByText('Beantwortet');
+      expect(screen.queryByRole('button', { name: 'Antworten' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Neuer Antrag' }));
+      expect(
+        screen.queryByRole('option', { name: 'Korrekturanfrage' }),
+      ).toBeNull();
+    });
+
+    it('links pending prompts on the dashboard but never paints an absence on the calendar', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-10-26T12:00:00Z'));
+      listRequestsMock.mockResolvedValue([
+        prompt,
+        { ...draft, workflowState: 'PendingManager' },
+      ]);
+      renderWithProviders(
+        <>
+          <DashboardPage />
+          <CalendarPage />
+        </>,
+      );
+      expect(
+        (
+          await screen.findByRole('link', { name: /Korrekturanfrage/ })
+        ).getAttribute('href'),
+      ).toBe('/requests');
+      expect(
+        (await screen.findAllByTitle(/Original reason/)).length,
+      ).toBeGreaterThan(0);
+      expect(screen.queryByTitle(/Bitte Endzeit prüfen/)).toBeNull();
+    });
+  });
+
   async function openNewCorrection() {
     renderWithProviders(<RequestsPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Neuer Antrag' }));
