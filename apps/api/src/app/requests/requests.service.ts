@@ -61,7 +61,7 @@ export interface ListRequestsFilter {
 }
 
 const employeeInclude = {
-  employee: { select: { firstName: true, lastName: true } },
+  employee: { select: { firstName: true, lastName: true, managerId: true } },
 } as const;
 const MAX_VACATION_SEARCH_DAYS = 1830;
 const DAY_MS = 86_400_000;
@@ -1472,21 +1472,30 @@ export class RequestsService {
   ): Promise<Prisma.RequestWhereInput> {
     const actor = await this.employees.getById(actorId);
     if (actor.role === 'HRAdmin') return {};
-    return {
-      OR: [
-        { employeeId: actorId },
-        { approverId: actorId },
-        { currentApproverId: actorId },
-        { substituteId: actorId },
-      ],
-    };
+    const OR: Prisma.RequestWhereInput[] = [
+      { employeeId: actorId },
+      { approverId: actorId },
+      { currentApproverId: actorId },
+      { substituteId: actorId },
+    ];
+    // Prompts have no approver. Match the current cockpit scope, not the
+    // historical actor: moving an employee must also move read access.
+    if (actor.role === 'Manager')
+      OR.push({ type: 'CorrectionPrompt', employee: { managerId: actorId } });
+    return { OR };
   }
 
   private async assertCanView(
-    request: Request,
+    request: RequestWithEmployee,
     actorId: string,
   ): Promise<void> {
     const actor = await this.employees.getById(actorId);
+    if (
+      actor.role === 'Manager' &&
+      request.type === 'CorrectionPrompt' &&
+      request.employee.managerId === actorId
+    )
+      return;
     if (
       actor.role !== 'HRAdmin' &&
       request.employeeId !== actorId &&

@@ -1377,6 +1377,32 @@ describe('Targeted TimeAdjustment corrections (#43)', () => {
       ]);
     });
 
+    it('matches prompt and event visibility to current cockpit scope without granting decisions', async () => {
+      const row = await entry();
+      const { body: parent } = await prompt(row).expect(201);
+      const get = (path: string) =>
+        ctx.http
+          .get('/api/requests' + path)
+          .set('Authorization', 'Bearer ' + manager.token);
+      expect((await get('?employeeId=' + owner.id).expect(200)).body).toEqual([
+        parent,
+      ]);
+      await get('/' + parent.id).expect(200);
+      expect(
+        (await get('/' + parent.id + '/events').expect(200)).body,
+      ).toMatchObject([{ kind: 'CorrectionRequested', actorId: manager.id }]);
+      await decide(parent.id).expect(403);
+      await ctx.prisma.employee.update({
+        where: { id: owner.id },
+        data: { managerId: hr.id },
+      });
+      expect((await get('?employeeId=' + owner.id).expect(200)).body).toEqual(
+        [],
+      );
+      await get('/' + parent.id).expect(403);
+      await get('/' + parent.id + '/events').expect(403);
+    });
+
     it('stores an optional chronological suggestion pair', async () => {
       const row = await entry();
       const request = (
