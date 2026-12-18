@@ -4375,7 +4375,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequestEventDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4396,6 +4406,40 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateVacationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["requests"]
+      }
+    },
+    "/api/requests/correction-prompts": {
+      "post": {
+        "operationId": "RequestsController_createCorrectionPrompt",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCorrectionPromptDto"
               }
             }
           }
@@ -8363,6 +8407,28 @@
           "pauseAction"
         ]
       },
+      "WorkingTimeCorrectionTargetDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "clockIn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clockOut": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["Available", "PendingEmployee", "AdjustmentPending"]
+          }
+        },
+        "required": ["revision", "clockIn", "clockOut", "state"]
+      },
       "WorkingTimeReportRowDto": {
         "type": "object",
         "properties": {
@@ -8439,6 +8505,14 @@
           "terminalRevision": {
             "type": "number",
             "minimum": 0
+          },
+          "correctionTarget": {
+            "description": "Original, unclipped booking and correction state for an eligible Team entry in the reviewer’s scope. The row id is the target time-entry id.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkingTimeCorrectionTargetDto"
+              }
+            ]
           }
         },
         "required": [
@@ -10451,7 +10525,7 @@
             "type": "object",
             "nullable": true,
             "additionalProperties": true,
-            "description": "Immutable server-captured original time-entry values, including id, revision, clockIn, clockOut and break-policy snapshot."
+            "description": "Server-captured original booking. Prompts include only id, revision, clockIn, clockOut and status; adjustments also retain their break-policy snapshot."
           },
           "id": {
             "type": "string",
@@ -10470,13 +10544,53 @@
           },
           "type": {
             "type": "string",
-            "enum": ["Vacation", "HomeOffice", "SpecialLeave", "TimeAdjustment"]
+            "enum": [
+              "Vacation",
+              "HomeOffice",
+              "SpecialLeave",
+              "TimeAdjustment",
+              "CorrectionPrompt"
+            ]
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "Submitted",
+              "Approved",
+              "Rejected",
+              "Cancelled",
+              "Answered"
+            ]
           },
           "workflowState": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "Draft",
+              "Submitted",
+              "PendingSubstitute",
+              "PendingManager",
+              "PendingHr",
+              "Approved",
+              "Rejected",
+              "Cancelled",
+              "PendingEmployee",
+              "Answered"
+            ]
+          },
+          "suggestedFrom": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "suggestedTo": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "correctionPromptId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
           },
           "from": {
             "type": "string",
@@ -10557,6 +10671,9 @@
           "type",
           "status",
           "workflowState",
+          "suggestedFrom",
+          "suggestedTo",
+          "correctionPromptId",
           "from",
           "to",
           "reason",
@@ -10592,6 +10709,50 @@
         },
         "required": ["items", "nextCursor"]
       },
+      "RequestEventDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Submitted",
+              "SubstituteAccepted",
+              "SubstituteDeclined",
+              "ManagerApproved",
+              "ManagerRejected",
+              "Returned",
+              "Resubmitted",
+              "HrConfirmed",
+              "HrRejected",
+              "Cancelled",
+              "CorrectionRequested",
+              "CorrectionAnswered"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["id", "requestId", "at", "actorId", "kind", "note"]
+      },
       "CreateRequestDto": {
         "type": "object",
         "properties": {
@@ -10604,6 +10765,12 @@
             "type": "number",
             "nullable": true,
             "minimum": 0
+          },
+          "correctionPromptId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "Pending CorrectionPrompt this TimeAdjustment answers. Only valid for TimeAdjustment; the target id and revision must match the prompt exactly."
           },
           "employeeId": {
             "type": "string",
@@ -10678,6 +10845,47 @@
           }
         },
         "required": ["employeeId", "from", "to"]
+      },
+      "CreateCorrectionPromptDto": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Direct report of the current manager, or another employee for HR."
+          },
+          "targetTimeEntryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Closed, non-voided target time entry of the employee."
+          },
+          "expectedTargetRevision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Non-blank reason; stored trimmed."
+          },
+          "suggestedFrom": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Optional non-binding suggestion; only valid together with suggestedTo."
+          },
+          "suggestedTo": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Optional non-binding suggestion end; must follow suggestedFrom."
+          }
+        },
+        "required": [
+          "employeeId",
+          "targetTimeEntryId",
+          "expectedTargetRevision",
+          "reason"
+        ]
       },
       "UpdateDraftRequestDto": {
         "type": "object",

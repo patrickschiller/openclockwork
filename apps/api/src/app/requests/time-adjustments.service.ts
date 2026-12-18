@@ -126,6 +126,80 @@ export class TimeAdjustmentsService {
     };
   }
 
+  /** Call after checking Team mode and taking the employee write lock. */
+  async requireTarget(
+    tx: Prisma.TransactionClient,
+    employeeId: string,
+    targetId: string,
+    revision: number,
+  ) {
+    const target = await tx.timeEntry.findUnique({ where: { id: targetId } });
+    if (!target || target.employeeId !== employeeId)
+      throw new ForbiddenException(
+        'Correction target does not belong to the specified employee',
+      );
+    if (
+      target.voidedAt ||
+      !target.clockOut ||
+      target.status === 'Open' ||
+      target.status === 'Rejected' ||
+      target.approvalMode === 'Solo'
+    )
+      throw new ConflictException(
+        'Target must be a closed, non-voided Team entry that is not rejected',
+      );
+    if (target.revision !== revision)
+      throw new ConflictException(
+        'Correction target changed; cancel and create a new request from its current version',
+      );
+    const employee = await tx.employee.findUniqueOrThrow({
+      where: { id: employeeId },
+      include: { manager: true },
+    });
+    if (
+      !employee.isActive ||
+      !employee.manager?.isActive ||
+      !isSupervisorRole(employee.manager.role) ||
+      employee.managerId === employeeId
+    )
+      throw new ConflictException(
+        'An active assigned manager is required; ask HR to correct the manager assignment',
+      );
+    return { ...target, clockOut: target.clockOut };
+  }
+
+  async assertInterval(
+    tx: Prisma.TransactionClient,
+    employeeId: string,
+    from: Date,
+    to: Date,
+    targetId: string | null,
+  ): Promise<void> {
+    if (targetId && to.getTime() > Date.now())
+      throw new BadRequestException(
+        'Corrected working time cannot be in the future',
+      );
+    if (!Number.isFinite(+from) || !Number.isFinite(+to) || to <= from)
+      throw new BadRequestException(
+        'TimeAdjustment "to" must be after a valid "from"',
+      );
+    const overlap = await tx.timeEntry.findFirst({
+      where: {
+        employeeId,
+        voidedAt: null,
+        status: { not: 'Rejected' },
+        ...(targetId ? { id: { not: targetId } } : {}),
+        clockIn: { lt: to },
+        OR: [{ clockOut: null }, { clockOut: { gt: from } }],
+      },
+      select: { id: true },
+    });
+    if (overlap)
+      throw new ConflictException(
+        'Time adjustment overlaps another time entry for this employee',
+      );
+  }
+
   async validate(
     tx: Prisma.TransactionClient,
     employeeId: string,
@@ -152,32 +226,14 @@ export class TimeAdjustmentsService {
       throw new BadRequestException(
         'The correction target and original revision are immutable; cancel and create a new request',
       );
-    let target: TimeEntry | null = null;
     let before: Prisma.InputJsonValue | typeof Prisma.DbNull = Prisma.DbNull;
-    if (targetId) {
-      target = await tx.timeEntry.findUnique({ where: { id: targetId } });
-      if (!target || target.employeeId !== employeeId)
-        throw new ForbiddenException(
-          'The correction target must be your own time entry',
-        );
-      if (
-        target.voidedAt ||
-        !target.clockOut ||
-        target.status === 'Open' ||
-        target.status === 'Rejected' ||
-        target.approvalMode === 'Solo'
-      )
-        throw new ConflictException(
-          'Target must be a closed, non-voided Team entry that is not rejected',
-        );
-      if (target.revision !== revision)
-        throw new ConflictException(
-          'Correction target changed; cancel and create a new request from its current version',
-        );
-      if (to.getTime() > Date.now())
-        throw new BadRequestException(
-          'Corrected working time cannot be in the future',
-        );
+    if (targetId && revision !== null) {
+      const target = await this.requireTarget(
+        tx,
+        employeeId,
+        targetId,
+        revision,
+      );
       if (original) {
         if (
           !original.targetTimeEntryBefore ||
@@ -189,39 +245,8 @@ export class TimeAdjustmentsService {
           );
         before = original.targetTimeEntryBefore as Prisma.InputJsonObject;
       } else before = await this.snapshot(tx, target);
-      const employee = await tx.employee.findUniqueOrThrow({
-        where: { id: employeeId },
-        include: { manager: true },
-      });
-      if (
-        !employee.isActive ||
-        !employee.manager?.isActive ||
-        !isSupervisorRole(employee.manager.role) ||
-        employee.managerId === employeeId
-      )
-        throw new ConflictException(
-          'An active assigned manager is required; ask HR to correct the manager assignment',
-        );
     }
-    if (!Number.isFinite(+from) || !Number.isFinite(+to) || to <= from)
-      throw new BadRequestException(
-        'TimeAdjustment "to" must be after a valid "from"',
-      );
-    const overlap = await tx.timeEntry.findFirst({
-      where: {
-        employeeId,
-        voidedAt: null,
-        status: { not: 'Rejected' },
-        ...(targetId ? { id: { not: targetId } } : {}),
-        clockIn: { lt: to },
-        OR: [{ clockOut: null }, { clockOut: { gt: from } }],
-      },
-      select: { id: true },
-    });
-    if (overlap)
-      throw new ConflictException(
-        'Time adjustment overlaps another time entry for this employee',
-      );
+    await this.assertInterval(tx, employeeId, from, to, targetId);
     const schedule = await this.schedules.resolveForEmployee(employeeId);
     return {
       targetTimeEntryId: targetId,

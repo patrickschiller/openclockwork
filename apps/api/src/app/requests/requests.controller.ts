@@ -26,6 +26,7 @@ import { RequestsService } from './requests.service';
 import {
   BulkApproveDto,
   BulkRejectDto,
+  CreateCorrectionPromptDto,
   CreateRequestDto,
   CreateVacationDto,
   ManagerApproveDto,
@@ -36,7 +37,7 @@ import {
   VacationSearchQueryDto,
   type BulkResult,
   RequestDto,
-  type RequestEventDto,
+  RequestEventDto,
 } from './requests.dto';
 
 @ApiTags('requests')
@@ -112,6 +113,7 @@ export class RequestsController {
   }
 
   @Get(':id/events')
+  @ApiOkResponse({ type: RequestEventDto, isArray: true })
   events(
     @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user: JwtUser,
@@ -135,6 +137,15 @@ export class RequestsController {
     @CurrentUser() user: JwtUser,
   ): Promise<RequestDto> {
     return this.service.createVacation({ ...dto, employeeId: user.id });
+  }
+
+  @Post('correction-prompts')
+  @ApiCreatedResponse({ type: RequestDto })
+  createCorrectionPrompt(
+    @Body() dto: CreateCorrectionPromptDto,
+    @CurrentUser() user: JwtUser,
+  ): Promise<RequestDto> {
+    return this.service.createCorrectionPrompt(dto, user);
   }
 
   @Patch(':id')

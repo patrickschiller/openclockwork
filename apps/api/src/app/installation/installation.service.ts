@@ -318,7 +318,10 @@ export class InstallationService {
       if (
         await tx.request.count({
           where: {
-            workflowState: { notIn: ['Approved', 'Rejected', 'Cancelled'] },
+            // Answered correction prompts are final history, not blockers.
+            workflowState: {
+              notIn: ['Approved', 'Rejected', 'Cancelled', 'Answered'],
+            },
           },
         })
       )

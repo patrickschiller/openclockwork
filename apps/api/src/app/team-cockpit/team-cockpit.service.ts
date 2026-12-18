@@ -343,12 +343,13 @@ export class TeamCockpitService {
                   employeeId,
                   OR: [
                     {
-                      type: 'TimeAdjustment',
+                      // TimeAdjustment and CorrectionPrompt are timed entries.
+                      type: { in: ['TimeAdjustment', 'CorrectionPrompt'] },
                       from: { lt: toLocal },
                       to: { gt: fromLocal },
                     },
                     {
-                      type: { not: 'TimeAdjustment' },
+                      type: { notIn: ['TimeAdjustment', 'CorrectionPrompt'] },
                       from: { lte: toUtc },
                       to: { gte: fromUtc },
                     },
@@ -445,31 +446,32 @@ export class TeamCockpitService {
               },
             };
           }),
-          ...requests.map((request) => ({
-            at: request.from,
-            item: {
-              ...common,
-              kind: 'Request' as const,
-              id: request.id,
-              from:
-                request.type === 'TimeAdjustment'
+          ...requests.map((request) => {
+            const timed =
+              request.type === 'TimeAdjustment' ||
+              request.type === 'CorrectionPrompt';
+            return {
+              at: request.from,
+              item: {
+                ...common,
+                kind: 'Request' as const,
+                id: request.id,
+                from: timed
                   ? request.from.toISOString()
                   : dateKey(request.from),
-              to:
-                request.type === 'TimeAdjustment'
-                  ? request.to.toISOString()
-                  : dateKey(request.to),
-              allDay: request.type !== 'TimeAdjustment',
-              classification: request.type,
-              status: request.workflowState,
-              workflowState: request.workflowState,
-              halfDayStart: request.halfDayStart,
-              halfDayEnd: request.halfDayEnd,
-              requiresApproval: request.requiresApproval,
-              reason: request.reason,
-              request: toRequestDto(request),
-            },
-          })),
+                to: timed ? request.to.toISOString() : dateKey(request.to),
+                allDay: !timed,
+                classification: request.type,
+                status: request.workflowState,
+                workflowState: request.workflowState,
+                halfDayStart: request.halfDayStart,
+                halfDayEnd: request.halfDayEnd,
+                requiresApproval: request.requiresApproval,
+                reason: request.reason,
+                request: toRequestDto(request),
+              },
+            };
+          }),
           ...absences.map((absence) => ({
             at: absence.from,
             item: {

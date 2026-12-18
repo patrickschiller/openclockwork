@@ -4,9 +4,11 @@ export type WorkflowState =
   | 'PendingSubstitute'
   | 'PendingManager'
   | 'PendingHr'
+  | 'PendingEmployee'
   | 'Approved'
   | 'Rejected'
-  | 'Cancelled';
+  | 'Cancelled'
+  | 'Answered';
 
 export type WorkflowEvent =
   | 'submit'
@@ -24,7 +26,9 @@ export class InvalidWorkflowTransitionError extends Error {
   readonly state: WorkflowState;
   readonly event: WorkflowEvent;
   constructor(state: WorkflowState, event: WorkflowEvent) {
-    super(`Invalid workflow transition: cannot apply "${event}" in state "${state}"`);
+    super(
+      `Invalid workflow transition: cannot apply "${event}" in state "${state}"`,
+    );
     this.name = 'InvalidWorkflowTransitionError';
     this.state = state;
     this.event = event;
@@ -36,7 +40,13 @@ export interface TransitionContext {
   approvedVacation?: { from: Date; today: string };
 }
 
-const FINAL_STATES: ReadonlySet<WorkflowState> = new Set(['Approved', 'Rejected', 'Cancelled']);
+const FINAL_STATES: ReadonlySet<WorkflowState> = new Set([
+  'Approved',
+  'Rejected',
+  'Cancelled',
+  // An answered correction prompt is final: it was answered, not cancelled.
+  'Answered',
+]);
 
 export function isFinal(state: WorkflowState): boolean {
   return FINAL_STATES.has(state);
@@ -81,19 +91,30 @@ export function nextState(
       if (event === 'hr_confirm') return 'Approved';
       if (event === 'hr_reject') return 'Rejected';
       break;
+    case 'PendingEmployee':
+      // A pending correction prompt can only be cancelled via the existing
+      // cancel path (handled above); it is never approved or returned.
+      break;
     case 'Approved':
     case 'Rejected':
     case 'Cancelled':
+    case 'Answered':
       break;
   }
   throw new InvalidWorkflowTransitionError(state, event);
 }
 
-export type RequestStatus = 'Submitted' | 'Approved' | 'Rejected' | 'Cancelled';
+export type RequestStatus =
+  | 'Submitted'
+  | 'Approved'
+  | 'Rejected'
+  | 'Cancelled'
+  | 'Answered';
 
 export function deriveStatus(state: WorkflowState): RequestStatus {
   if (state === 'Approved') return 'Approved';
   if (state === 'Rejected') return 'Rejected';
   if (state === 'Cancelled') return 'Cancelled';
+  if (state === 'Answered') return 'Answered';
   return 'Submitted';
 }

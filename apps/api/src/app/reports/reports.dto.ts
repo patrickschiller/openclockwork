@@ -83,6 +83,20 @@ export class WorkingTimeReportLocationDto {
   accuracyMeters!: number | null;
 }
 
+export class WorkingTimeCorrectionTargetDto {
+  @ApiProperty({ minimum: 0 })
+  revision!: number;
+
+  @ApiProperty({ format: 'date-time' })
+  clockIn!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  clockOut!: string;
+
+  @ApiProperty({ enum: ['Available', 'PendingEmployee', 'AdjustmentPending'] })
+  state!: 'Available' | 'PendingEmployee' | 'AdjustmentPending';
+}
+
 export class WorkingTimeReportRowDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -139,6 +153,13 @@ export class WorkingTimeReportRowDto {
 
   @ApiPropertyOptional({ minimum: 0 })
   terminalRevision?: number;
+
+  @ApiPropertyOptional({
+    type: WorkingTimeCorrectionTargetDto,
+    description:
+      'Original, unclipped booking and correction state for an eligible Team entry in the reviewer’s scope. The row id is the target time-entry id.',
+  })
+  correctionTarget?: WorkingTimeCorrectionTargetDto;
 }
 
 export class WorkingTimeReportTotalsDto {

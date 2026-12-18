@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import PDFDocument from 'pdfkit';
+import type { WorkingTimeReportDto } from '../../../api/src/app/reports/reports.dto';
 import { renderWorkingTimePdf } from '../../../api/src/app/reports/working-time-pdf';
 import {
   createTestApp,
@@ -190,6 +191,152 @@ describe('Project-independent working-time reports', () => {
       ),
     ).toEqual(new Set([manager.id, report.id]));
     expect(managerReport.body.totals.netMinutes).toBe(510);
+  });
+
+  it('exposes an unclipped correction target only for eligible bookings, never private request data', async () => {
+    const { hr, manager, report, foreign } = await fixture();
+    const managerToken = await login(ctx.http, manager.email);
+    const hrToken = await login(ctx.http, hr.email);
+    const overnight = {
+      clockIn: new Date('2026-08-10T20:00:00.000Z'),
+      clockOut: new Date('2026-08-11T03:00:00.000Z'),
+      status: 'Approved' as const,
+      revision: 3,
+      note: 'Private booking note',
+    };
+    const target = await ctx.prisma.timeEntry.create({
+      data: { ...overnight, employeeId: report.id },
+    });
+    await ctx.prisma.timeEntry.createMany({
+      data: [
+        { ...overnight, employeeId: manager.id },
+        { ...overnight, employeeId: foreign.id },
+        {
+          ...overnight,
+          employeeId: report.id,
+          clockIn: new Date('2026-08-11T06:00:00.000Z'),
+          clockOut: new Date('2026-08-11T08:00:00.000Z'),
+          approvalMode: 'Solo',
+        },
+      ],
+    });
+    const load = async (token: string): Promise<WorkingTimeReportDto> =>
+      (
+        await ctx.http
+          .get('/api/reports/working-times?from=2026-08-11&to=2026-08-11')
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200)
+      ).body;
+    const before = await load(managerToken);
+    for (const body of [before, await load(hrToken)]) {
+      const row = body.rows.find((item) => item.id === target.id)!;
+      expect(row.clockIn).toBe('2026-08-10T22:00:00.000Z');
+      expect(row.correctionTarget).toEqual({
+        clockIn: overnight.clockIn.toISOString(),
+        clockOut: overnight.clockOut.toISOString(),
+        revision: 3,
+        state: 'Available',
+      });
+      expect(body.rows.filter((item) => item.correctionTarget)).toHaveLength(1);
+      expect(JSON.stringify(body)).not.toContain(overnight.note);
+    }
+
+    const reason = 'Private correction prompt';
+    const prompt = await ctx.http
+      .post('/api/requests/correction-prompts')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({
+        employeeId: report.id,
+        targetTimeEntryId: target.id,
+        expectedTargetRevision: target.revision,
+        reason,
+        suggestedFrom: overnight.clockIn.toISOString(),
+        suggestedTo: '2026-08-11T03:15:00.000Z',
+      })
+      .expect(201);
+    const pending = await load(hrToken);
+    expect(
+      pending.rows.find((row) => row.id === target.id)?.correctionTarget?.state,
+    ).toBe('PendingEmployee');
+    expect(JSON.stringify(pending)).not.toContain(reason);
+    expect(JSON.stringify(pending)).not.toContain('2026-08-11T03:15:00.000Z');
+
+    const employeeToken = await login(ctx.http, report.email);
+    await ctx.http
+      .post('/api/requests')
+      .set('Authorization', `Bearer ${employeeToken}`)
+      .send({
+        employeeId: report.id,
+        type: 'TimeAdjustment',
+        from: overnight.clockIn.toISOString(),
+        to: '2026-08-11T03:10:00.000Z',
+        targetTimeEntryId: target.id,
+        expectedTargetRevision: target.revision,
+        correctionPromptId: prompt.body.id,
+      })
+      .expect(201);
+    const answered = await load(managerToken);
+    expect(
+      answered.rows.find((row) => row.id === target.id)?.correctionTarget
+        ?.state,
+    ).toBe('AdjustmentPending');
+    expect(answered.totals).toEqual(before.totals);
+  });
+
+  it('only offers prompts for current, reviewable revisions and active assignments', async () => {
+    const { hr, manager, report } = await fixture();
+    const token = await login(ctx.http, hr.email);
+    const target = await ctx.prisma.timeEntry.create({
+      data: {
+        employeeId: report.id,
+        clockIn: new Date('2026-03-10T07:00:00Z'),
+        clockOut: new Date('2026-03-10T15:00:00Z'),
+        status: 'Pending',
+        approvalMode: 'Team',
+      },
+    });
+    const loadTarget = async () => {
+      const { body } = await ctx.http
+        .get('/api/reports/working-times?from=2026-03-10&to=2026-03-10')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      const { rows } = body as WorkingTimeReportDto;
+      expect(rows).toHaveLength(1);
+      return rows[0].correctionTarget;
+    };
+    expect(await loadTarget()).toMatchObject({
+      state: 'Available',
+      revision: 0,
+    });
+    await ctx.http
+      .post('/api/requests/correction-prompts')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        employeeId: report.id,
+        targetTimeEntryId: target.id,
+        expectedTargetRevision: target.revision,
+        reason: 'Please check the start time',
+      })
+      .expect(201);
+    expect((await loadTarget())?.state).toBe('PendingEmployee');
+    await ctx.prisma.timeEntry.update({
+      where: { id: target.id },
+      data: { revision: { increment: 1 }, status: 'Approved' },
+    });
+    expect(await loadTarget()).toMatchObject({
+      state: 'Available',
+      revision: 1,
+    });
+    await ctx.prisma.employee.update({
+      where: { id: manager.id },
+      data: { isActive: false },
+    });
+    expect(await loadTarget()).toBeUndefined();
+    await ctx.prisma.employee.update({
+      where: { id: report.id },
+      data: { managerId: hr.id, isActive: false },
+    });
+    expect(await loadTarget()).toBeUndefined();
   });
 
   it('validates calendar dates, ordering, range length and roles', async () => {
