@@ -8,6 +8,11 @@ import {
 } from 'react';
 import { brandingDe, brandingEn, brandingSv } from './branding-i18n';
 import { shiftPlanDe, shiftPlanEn, shiftPlanSv } from './shift-plan-i18n';
+import {
+  activityQuantityDe,
+  activityQuantityEn,
+  activityQuantitySv,
+} from './activity-quantity-i18n';
 import { soloDe, soloEn, soloSv } from './solo-i18n';
 import {
   terminalPinDe,
@@ -67,6 +72,7 @@ const de: Catalog = {
   ...employeeDirectoryDe,
   ...brandingDe,
   ...shiftPlanDe,
+  ...activityQuantityDe,
   ...employeeProfileDe,
   ...workingTimeDe,
   ...correctionPromptDe,
@@ -943,6 +949,7 @@ const en: Catalog = {
   ...employeeDirectoryEn,
   ...brandingEn,
   ...shiftPlanEn,
+  ...activityQuantityEn,
   ...employeeProfileEn,
   ...workingTimeEn,
   ...correctionPromptEn,
@@ -1806,6 +1813,7 @@ const sv: Catalog = {
   ...employeeDirectorySv,
   ...brandingSv,
   ...shiftPlanSv,
+  ...activityQuantitySv,
   ...employeeProfileSv,
   ...workingTimeSv,
   ...correctionPromptSv,

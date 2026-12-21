@@ -170,6 +170,17 @@ export class TimeEntriesService {
     private readonly installation: InstallationService,
   ) {}
 
+  async get(id: string, user: JwtUser) {
+    const row = await this.prisma.timeEntry.findUnique({
+      where: { id },
+      include: ENTRY_INCLUDE,
+    });
+    if (!row || row.voidedAt)
+      throw new NotFoundException('Time entry not found');
+    await this.assertAccess(row.employeeId, user);
+    return (await this.withCaptureSummaries([row]))[0];
+  }
+
   async list(
     employeeId: string,
     user: JwtUser,
@@ -960,12 +971,15 @@ export class TimeEntriesService {
         );
         const targetProject = projectId ?? entry.projectId;
         if (!targetProject || entry.voidedAt) return [];
+        const settings = await this.installation.getSettings(tx);
+        const showUnit =
+          settings.mode === 'Team' && settings.quantityCaptureEnabled;
         return tx.activity.findMany({
           where: this.catalogActivityEligibility(
             entry.employeeId,
             targetProject,
           ),
-          select: { id: true, name: true },
+          select: { id: true, name: true, quantityUnit: showUnit },
           orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
         });
       },
@@ -989,12 +1003,13 @@ export class TimeEntriesService {
       dto.projectId === undefined &&
       dto.serviceOrderId === undefined &&
       dto.activity === undefined &&
+      dto.quantity === undefined &&
       dto.activityId === undefined &&
       dto.billable === undefined &&
       dto.note === undefined
     ) {
       throw new BadRequestException(
-        'At least one of projectId, serviceOrderId, activity, activityId, billable, or note must be provided',
+        'At least one of projectId, serviceOrderId, activity, activityId, quantity, billable, or note must be provided',
       );
     }
     const entry = await this.findOrThrow(id);
@@ -1015,7 +1030,7 @@ export class TimeEntriesService {
         nextProjectId !== entry.projectId ||
         nextServiceOrderId !== entry.serviceOrderId);
     const activityOnly =
-      dto.activityId !== undefined &&
+      (dto.activityId !== undefined || dto.quantity !== undefined) &&
       !replacesTarget &&
       dto.activity === undefined &&
       dto.note === undefined &&
@@ -1090,6 +1105,54 @@ export class TimeEntriesService {
           );
         }
       }
+      const activityId =
+        dto.activityId !== undefined
+          ? dto.activityId
+          : nextProjectId === current.projectId
+            ? current.activityId
+            : null;
+      const changedActivity =
+        activityId !== current.activityId ||
+        nextProjectId !== current.projectId;
+      if (changedActivity) {
+        // A quantity belongs to the old segment, never transfer it to a new activity.
+        data.quantity = null;
+        data.quantityUnit = null;
+      }
+      if (dto.quantity !== undefined) {
+        if (
+          isSolo ||
+          current.approvalMode === 'Solo' ||
+          !(await this.installation.getSettings(tx)).quantityCaptureEnabled
+        )
+          throw new BadRequestException('Quantity capture is disabled');
+        if (
+          !activityId ||
+          !nextProjectId ||
+          !current.clockOut ||
+          nextServiceOrderId
+        )
+          throw new BadRequestException(
+            'Quantity requires a closed activity segment',
+          );
+        const activity = await tx.activity.findUnique({
+          where: { projectId_id: { projectId: nextProjectId, id: activityId } },
+          select: { quantityUnit: true, isActive: true },
+        });
+        if (
+          !activity ||
+          (!changedActivity && !current.quantityUnit && !activity.isActive) ||
+          (!activity.quantityUnit && (changedActivity || !current.quantityUnit))
+        )
+          throw new BadRequestException(
+            'Activity is not configured for quantities',
+          );
+        // A correction of existing output keeps its original unit, even after a catalog change.
+        const unit =
+          (!changedActivity && current.quantityUnit) || activity.quantityUnit;
+        data.quantity = dto.quantity;
+        data.quantityUnit = dto.quantity === null ? null : unit;
+      }
       // Catalog-only corrections do not change the frame facts a manager or
       // HR already reviewed. Keep any current manager sign-off on this revision.
       const invalidatesFrameApproval =
@@ -1135,6 +1198,7 @@ export class TimeEntriesService {
       if (
         isSolo ||
         current.approvalMode === 'Solo' ||
+        dto.quantity !== undefined ||
         dto.activityId !== undefined ||
         (!current.clockOut &&
           current.employeeId !== user.id &&
@@ -1463,6 +1527,10 @@ export class TimeEntriesService {
                 : ('Approved' as const),
               ...booking,
               activityId: this.activityForProject(entry, booking.projectId),
+              ...(booking.projectId !== entry.projectId && {
+                quantity: null,
+                quantityUnit: null,
+              }),
               ...(clockOut.getTime() === end.getTime()
                 ? this.clockOutAudit(entry)
                 : this.clearClockOutAudit()),
@@ -1734,6 +1802,10 @@ export class TimeEntriesService {
           ...target,
           ...(dto.note !== undefined ? { note: dto.note } : {}),
           activityId: this.activityForProject(current, target.projectId),
+          ...(target.projectId !== current.projectId && {
+            quantity: null,
+            quantityUnit: null,
+          }),
           // A corrected block becomes an ordinary interval; the audit retains its date.
           bookingDate:
             current.source === 'DailyBlock' ? null : current.bookingDate,
@@ -2354,8 +2426,17 @@ export class TimeEntriesService {
     rows: TimeEntry[],
   ): Promise<TimeEntryDto[]> {
     const summaries = await loadCaptureSummaries(this.prisma, rows);
+    const settings = await this.installation.getSettings();
+    const enabled = settings.mode === 'Team' && settings.quantityCaptureEnabled;
     return rows.map((row) => ({
       ...toTimeEntryDto(row),
+      ...(enabled &&
+        row.activityId &&
+        row.clockOut &&
+        row.approvalMode !== 'Solo' && {
+          quantity: row.quantity,
+          quantityUnit: row.quantityUnit,
+        }),
       summary: summaries.get(row.id) ?? null,
     }));
   }

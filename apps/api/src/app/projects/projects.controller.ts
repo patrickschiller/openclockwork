@@ -35,7 +35,8 @@ import {
   BookableProjectDto,
   type ProjectAssignmentDto,
   ProjectDto,
-  type ProjectReportDto,
+  ProjectReportDto,
+  QuantitySettingsDto,
   ServiceOrderDto,
 } from './projects.dto';
 
@@ -76,6 +77,27 @@ export class ProjectsController {
     return this.projects.listBookable(employeeId, user);
   }
 
+  @Get('quantity-settings')
+  @ApiBearerAuth()
+  @UseGuards(RolesGuard)
+  @Roles('Manager', 'HRAdmin')
+  @ApiOkResponse({ type: QuantitySettingsDto })
+  quantities() {
+    return this.projects.quantitySettings();
+  }
+
+  @Put('quantity-settings')
+  @ApiBearerAuth()
+  @UseGuards(RolesGuard)
+  @Roles('Manager', 'HRAdmin')
+  @ApiOkResponse({ type: QuantitySettingsDto })
+  setQuantities(
+    @Body() data: QuantitySettingsDto,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.projects.setQuantitySettings(data.enabled, user);
+  }
+
   @Get(':id')
   @ApiBearerAuth()
   @ApiOkResponse({ type: ProjectDto })
@@ -86,11 +108,13 @@ export class ProjectsController {
   }
 
   @Get(':id/report')
+  @ApiOkResponse({ type: ProjectReportDto })
   @ApiBearerAuth()
   @UseGuards(RolesGuard)
   @Roles('Manager', 'HRAdmin')
   report(
     @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() actor: JwtUser,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ): Promise<ProjectReportDto> {
@@ -98,6 +122,7 @@ export class ProjectsController {
       id,
       from ? new Date(from) : undefined,
       to ? new Date(to) : undefined,
+      actor,
     );
   }
 

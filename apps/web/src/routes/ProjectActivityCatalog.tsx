@@ -17,6 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api, ApiError, type ProjectDto } from '../api/client';
+import { useQuantitySettings } from './QuantitySettings';
 import { useI18n } from '../app/i18n';
 
 export function ProjectActivityCatalog({
@@ -83,6 +84,14 @@ function ActivityCatalogContent({
   });
 
   const nameId = useId();
+  const unitId = useId();
+  const quantities = useQuantitySettings().data?.enabled;
+  const [unit, setUnit] = useState('');
+  const validUnit =
+    !quantities ||
+    !unit.trim() ||
+    /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .%()²³/_-]*$/u.test(unit.trim());
+  const unitPayload = quantities ? { quantityUnit: unit.trim() || null } : {};
   const nameInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -93,6 +102,7 @@ function ActivityCatalogContent({
 
   const clearForm = () => {
     setDraft('');
+    setUnit('');
     setEditingId(null);
   };
 
@@ -100,10 +110,16 @@ function ActivityCatalogContent({
     mutationFn: async (action: Change) => {
       switch (action.kind) {
         case 'create':
-          await api.createActivity(projectId, { name: action.name });
+          await api.createActivity(projectId, {
+            name: action.name,
+            ...unitPayload,
+          });
           break;
         case 'rename':
-          await api.updateActivity(projectId, action.id, { name: action.name });
+          await api.updateActivity(projectId, action.id, {
+            name: action.name,
+            ...unitPayload,
+          });
           break;
         case 'toggle':
           await api.updateActivity(projectId, action.id, {
@@ -202,7 +218,8 @@ function ActivityCatalogContent({
             className="flex flex-wrap items-end gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!name || change.isPending || editorBlocked) return;
+              if (!name || change.isPending || editorBlocked || !validUnit)
+                return;
               change.mutate(
                 editingId
                   ? { kind: 'rename', id: editingId, name }
@@ -223,9 +240,31 @@ function ActivityCatalogContent({
                 onChange={(event) => setDraft(event.target.value)}
               />
             </div>
+            {quantities && (
+              <div className="min-w-36 space-y-1">
+                <Label htmlFor={unitId}>{t('quantities.optionalUnit')}</Label>
+                <Input
+                  id={unitId}
+                  maxLength={32}
+                  value={unit}
+                  aria-invalid={!validUnit}
+                  disabled={editorBlocked || change.isPending}
+                  onChange={(event) => setUnit(event.target.value)}
+                />
+                <p className="max-w-56 text-xs text-muted-foreground">
+                  {t(
+                    validUnit
+                      ? 'quantities.unitHint'
+                      : 'quantities.unitInvalid',
+                  )}
+                </p>
+              </div>
+            )}
             <Button
               type="submit"
-              disabled={editorBlocked || !name || change.isPending}
+              disabled={
+                editorBlocked || !name || change.isPending || !validUnit
+              }
             >
               {t(editingId ? 'common.save' : 'projects.addActivity')}
             </Button>
@@ -262,6 +301,11 @@ function ActivityCatalogContent({
                         <span className="min-w-0 break-all">
                           {activity.name}
                         </span>
+                        {quantities && activity.quantityUnit && (
+                          <Badge variant="outline">
+                            {activity.quantityUnit}
+                          </Badge>
+                        )}
                         <Badge variant="secondary">
                           {t(
                             activity.isActive
@@ -311,6 +355,7 @@ function ActivityCatalogContent({
                           change.reset();
                           setEditingId(activity.id);
                           setDraft(activity.name);
+                          setUnit(activity.quantityUnit ?? '');
                         }}
                       >
                         <Pencil aria-hidden="true" />

@@ -99,6 +99,7 @@ export class InstallationService {
       (await tx.installationSettings.findUnique({ where: { id: 1 } })) ?? {
         id: 1,
         mode: 'Team' as const,
+        quantityCaptureEnabled: false,
         ownerEmployeeId: null,
         setupCompleted: true,
         revision: 0,
@@ -170,6 +171,8 @@ export class InstallationService {
       settings.mode === 'Solo' && settings.ownerEmployeeId === actorId;
     return {
       ...settings,
+      quantityCaptureEnabled:
+        settings.mode === 'Team' && settings.quantityCaptureEnabled,
       timeZone:
         process.env.TZ ||
         Intl.DateTimeFormat().resolvedOptions().timeZone ||

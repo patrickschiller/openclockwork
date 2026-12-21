@@ -335,6 +335,9 @@ model TimeEntry {
   /// Customer-facing description of the work performed (Tätigkeit).
   activity                          String?
   activityId                        String?                       @db.Uuid
+  /// Positive output on this segment only, with the original unit (not the live catalog).
+  quantity                          Int?
+  quantityUnit                      String?                       @db.VarChar(32)
   /// The composite relation keeps the catalog activity in the booked project.
   catalogActivity                   Activity?                     @relation(fields: [projectId, activityId], references: [projectId, id], onDelete: Restrict)
   /// Local calendar date for DailyBlock entries. Null for all other entry sources.
@@ -581,6 +584,8 @@ model Project {
 }
 
 model Activity {
+  /// Null disables the optional quantity prompt for this activity.
+  quantityUnit String? @db.VarChar(32)
   id            String      @id @default(uuid()) @db.Uuid
   projectId     String      @db.Uuid
   project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -649,6 +654,7 @@ model EmployeeLeaveAllowance {
 
 /// One operating mode per installation; upgrades explicitly retain Team mode.
 model InstallationSettings {
+  quantityCaptureEnabled Boolean @default(false)
   id              Int           @id @default(1)
   mode            OperatingMode @default(Team)
   ownerEmployeeId String?       @unique @db.Uuid
@@ -752,7 +758,7 @@ model InstallationEvent {
 model TerminalCredential {
   id            String   @id @default(uuid()) @db.Uuid
   employeeId    String   @unique @db.Uuid
-  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   method        String   @default("PIN") @db.VarChar(8)
   pinHash       String
   pepperVersion String   @db.VarChar(40)

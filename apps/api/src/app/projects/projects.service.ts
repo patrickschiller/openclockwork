@@ -17,6 +17,7 @@ import { calculateCaptureSummaries } from '../time-entries/capture-summary';
 import type { JwtUser } from '../auth/jwt.strategy';
 import {
   type ActivityDto,
+  type ProjectQuantityTotalDto,
   EMPTY_IST_STATS,
   toActivityDto,
   toProjectDto,
@@ -331,6 +332,41 @@ export class ProjectsService {
   }
 
   /** The management catalog includes inactive entries so they can be reactivated. */
+  async quantitySettings(tx: Prisma.TransactionClient = this.prisma) {
+    const settings = await this.installation.getSettings(tx);
+    return {
+      enabled: settings.mode === 'Team' && settings.quantityCaptureEnabled,
+    };
+  }
+
+  async setQuantitySettings(enabled: boolean, actor: JwtUser) {
+    const result = await this.mutate(actor, async (tx, solo) => {
+      if (solo) throw new ForbiddenException('Team mode required');
+      await tx.installationSettings.upsert({
+        where: { id: 1 },
+        create: {
+          id: 1,
+          setupCompleted: true,
+          quantityCaptureEnabled: enabled,
+        },
+        update: { quantityCaptureEnabled: enabled },
+      });
+      return { enabled };
+    });
+    this.events.broadcast('project:changed', { quantitySettingsChanged: true });
+    return result;
+  }
+
+  private async quantityConfiguration(
+    tx: Prisma.TransactionClient,
+    dto: UpsertActivityDto,
+  ) {
+    const { enabled } = await this.quantitySettings(tx);
+    if (!enabled && dto.quantityUnit !== undefined)
+      throw new BadRequestException('Quantity capture is disabled');
+    return enabled;
+  }
+
   async listActivities(projectId: string): Promise<ActivityDto[]> {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
@@ -342,7 +378,8 @@ export class ProjectsService {
       },
     });
     if (!project) throw new NotFoundException(`Project ${projectId} not found`);
-    return project.activities.map(toActivityDto);
+    const { enabled } = await this.quantitySettings();
+    return project.activities.map((a) => toActivityDto(a, enabled));
   }
 
   async createActivity(
@@ -365,18 +402,23 @@ export class ProjectsService {
             message: 'A project with service orders cannot add activities',
           });
         }
-        return tx.activity.create({
-          data: {
-            project: { connect: { id: projectId } },
-            name,
-            isActive: dto.isActive,
-            sortOrder: dto.sortOrder,
-          },
-          include: ACTIVITY_BOOKING_COUNT,
-        });
+        const enabled = await this.quantityConfiguration(tx, dto);
+        return toActivityDto(
+          await tx.activity.create({
+            data: {
+              project: { connect: { id: projectId } },
+              name,
+              isActive: dto.isActive,
+              sortOrder: dto.sortOrder,
+              quantityUnit: dto.quantityUnit,
+            },
+            include: ACTIVITY_BOOKING_COUNT,
+          }),
+          enabled,
+        );
       });
       this.broadcast(projectId);
-      return toActivityDto(activity);
+      return activity;
     } catch (err) {
       if (isUniqueViolation(err)) throw activityNameConflict(name);
       if (isPrismaError(err, 'P2025') || isPrismaError(err, 'P2003')) {
@@ -394,15 +436,24 @@ export class ProjectsService {
   ): Promise<ActivityDto> {
     const name = dto.name.trim();
     try {
-      const activity = await this.mutate(actor, (tx) =>
-        tx.activity.update({
-          where: { projectId_id: { projectId, id: activityId } },
-          data: { name, isActive: dto.isActive, sortOrder: dto.sortOrder },
-          include: ACTIVITY_BOOKING_COUNT,
-        }),
-      );
+      const activity = await this.mutate(actor, async (tx) => {
+        const enabled = await this.quantityConfiguration(tx, dto);
+        return toActivityDto(
+          await tx.activity.update({
+            where: { projectId_id: { projectId, id: activityId } },
+            data: {
+              name,
+              isActive: dto.isActive,
+              sortOrder: dto.sortOrder,
+              quantityUnit: dto.quantityUnit,
+            },
+            include: ACTIVITY_BOOKING_COUNT,
+          }),
+          enabled,
+        );
+      });
       this.broadcast(projectId);
-      return toActivityDto(activity);
+      return activity;
     } catch (err) {
       if (isUniqueViolation(err)) throw activityNameConflict(name);
       if (isPrismaError(err, 'P2025'))
@@ -618,9 +669,16 @@ export class ProjectsService {
   }
 
   /** Customer-facing activity report: closed, non-rejected project bookings. */
-  async report(id: string, from?: Date, to?: Date): Promise<ProjectReportDto> {
+  async report(
+    id: string,
+    from?: Date,
+    to?: Date,
+    actor?: JwtUser,
+  ): Promise<ProjectReportDto> {
     const project = await this.findOrThrow(id);
     const settings = await this.installation.getSettings();
+    const showQuantities =
+      settings.mode === 'Team' && settings.quantityCaptureEnabled;
     const where: Prisma.TimeEntryWhereInput = {
       projectId: id,
       employeeId:
@@ -644,7 +702,19 @@ export class ProjectsService {
         clockOut: true,
         captureGroupId: true,
         activity: true,
-        employee: { select: { firstName: true, lastName: true } },
+        employeeId: true,
+        activityId: true,
+        id: true,
+        quantity: showQuantities,
+        quantityUnit: showQuantities,
+        employee: {
+          select: {
+            firstName: true,
+            lastName: true,
+            managerId: true,
+            isActive: true,
+          },
+        },
         serviceOrder: { select: { orderNo: true, title: true } },
         // Historical bookings retain their catalog name after deactivation.
         catalogActivity: { select: { name: true } },
@@ -659,10 +729,45 @@ export class ProjectsService {
         ? ((e.clockOut as Date).getTime() - e.clockIn.getTime()) / 60_000
         : summarize(e.clockIn, e.clockOut as Date).grossMinutes,
       activity: e.catalogActivity?.name ?? e.activity,
+      ...(showQuantities && {
+        quantity: e.quantity,
+        ...(actor &&
+          e.activityId &&
+          e.employee.isActive &&
+          (actor.role === 'HRAdmin' ||
+            actor.id === e.employeeId ||
+            (actor.role === 'Manager' &&
+              actor.id === e.employee.managerId)) && { editableEntryId: e.id }),
+        quantityUnit: e.quantityUnit,
+      }),
     }));
+    const totals = new Map<string, ProjectQuantityTotalDto>();
+    if (showQuantities)
+      rows.forEach((row, index) => {
+        // Names can collide. Group on the underlying identities, never on a display label alone.
+        const e = entries[index];
+        const key = JSON.stringify([
+          e.employeeId,
+          e.activityId,
+          e.activityId ? null : e.activity,
+          e.quantityUnit,
+        ]);
+        const total = totals.get(key) ?? {
+          employeeName: row.employeeName,
+          activity: row.activity,
+          quantityUnit: e.quantityUnit,
+          quantity: null,
+          grossMinutes: 0,
+        };
+        total.grossMinutes += row.grossMinutes;
+        if (e.quantity !== null)
+          total.quantity = (total.quantity ?? 0) + e.quantity;
+        totals.set(key, total);
+      });
     return {
       projectCode: project.code,
       projectName: project.name,
+      ...(showQuantities && { quantityTotals: [...totals.values()] }),
       from: from ? from.toISOString() : null,
       to: to ? to.toISOString() : null,
       rows,

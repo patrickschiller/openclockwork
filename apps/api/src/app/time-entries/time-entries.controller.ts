@@ -276,6 +276,17 @@ export class TimeEntriesController {
     return this.entries.update(id, dto, user);
   }
 
+  @Get(':id')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiOkResponse({ type: TimeEntryDto })
+  get(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.entries.get(id, user);
+  }
+
   @Get(':id/activity-options')
   @ApiQuery({
     name: 'projectId',

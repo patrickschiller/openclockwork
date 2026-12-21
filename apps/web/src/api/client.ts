@@ -328,6 +328,8 @@ export interface TimeSummaryDto {
 }
 
 export interface TimeEntryDto {
+  quantity?: number | null;
+  quantityUnit?: string | null;
   id: string;
   employeeId: string;
   clockIn: string;
@@ -443,6 +445,7 @@ export interface SplitTimeEntryResult {
 }
 
 export interface UpdateTimeEntryPayload {
+  quantity?: number | null;
   revision?: number;
   projectId?: string | null;
   serviceOrderId?: string | null;
@@ -536,23 +539,9 @@ export interface ProjectAssignmentDto {
   projectId: string;
 }
 
-export interface ProjectReportRow {
-  date: string;
-  employeeName: string;
-  orderNo: string | null;
-  orderTitle: string | null;
-  grossMinutes: number;
-  activity: string | null;
-}
-
-export interface ProjectReportDto {
-  projectCode: string;
-  projectName: string;
-  from: string | null;
-  to: string | null;
-  rows: ProjectReportRow[];
-  totalGrossMinutes: number;
-}
+export type ProjectReportRow = components['schemas']['ProjectReportRow'];
+export type ProjectReportDto = components['schemas']['ProjectReportDto'];
+export type QuantitySettingsDto = components['schemas']['QuantitySettingsDto'];
 
 export interface WorkingTimeReportRowDto {
   id: string;
@@ -1432,6 +1421,8 @@ export const api = {
     request<EmployeeDto>(`/api/employees/${id}/reactivate`, { method: 'POST' }),
   account: (employeeId: string) =>
     request<AccountDto>(`/api/accounts/${employeeId}`),
+  timeEntry: (id: string) =>
+    request<TimeEntryDto>('/api/timeentries/' + encodeURIComponent(id)),
   timeEntries: (employeeId: string, from?: string, to?: string) => {
     const params = new URLSearchParams({ employeeId });
     if (from) params.set('from', from);
@@ -1557,6 +1548,13 @@ export const api = {
     }),
   deleteProject: (id: string) =>
     request<void>(`/api/projects/${id}`, { method: 'DELETE' }),
+  quantitySettings: () =>
+    request<QuantitySettingsDto>('/api/projects/quantity-settings'),
+  setQuantitySettings: (enabled: boolean) =>
+    request<QuantitySettingsDto>('/api/projects/quantity-settings', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
   projectActivities: (projectId: string) =>
     request<ActivityDto[]>(`/api/projects/${projectId}/activities`),
   createActivity: (projectId: string, payload: UpsertActivityPayload) =>

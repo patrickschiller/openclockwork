@@ -51,6 +51,7 @@ export class SoloPolicyResponse {
   coreTimes!: SoloCoreWindowResponse[];
 }
 export class InstallationStateResponse {
+  @ApiProperty() quantityCaptureEnabled!: boolean;
   @ApiProperty({ enum: ['Team', 'Solo'] }) mode!: 'Team' | 'Solo';
   @ApiProperty({ type: String, nullable: true }) ownerEmployeeId!:
     | string

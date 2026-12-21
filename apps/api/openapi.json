@@ -1873,6 +1873,62 @@
         "tags": ["projects"]
       }
     },
+    "/api/projects/quantity-settings": {
+      "get": {
+        "operationId": "ProjectsController_quantities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuantitySettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["projects"]
+      },
+      "put": {
+        "operationId": "ProjectsController_setQuantities",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuantitySettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuantitySettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["projects"]
+      }
+    },
     "/api/projects/{id}": {
       "get": {
         "operationId": "ProjectsController_get",
@@ -2002,7 +2058,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectReportDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3369,6 +3432,37 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntryDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["time-entries"]
+      },
+      "get": {
+        "operationId": "TimeEntriesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -6271,6 +6365,9 @@
       "InstallationStateResponse": {
         "type": "object",
         "properties": {
+          "quantityCaptureEnabled": {
+            "type": "boolean"
+          },
           "mode": {
             "type": "string",
             "enum": ["Team", "Solo"]
@@ -6302,6 +6399,7 @@
           }
         },
         "required": [
+          "quantityCaptureEnabled",
           "mode",
           "ownerEmployeeId",
           "setupCompleted",
@@ -8432,6 +8530,139 @@
           "serviceOrders"
         ]
       },
+      "QuantitySettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Installation-wide, opt-in and Team mode only."
+          }
+        },
+        "required": ["enabled"]
+      },
+      "ProjectReportRow": {
+        "type": "object",
+        "properties": {
+          "editableEntryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Link to the existing editor, only for authorized viewers with quantity capture enabled."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "grossMinutes": {
+            "type": "number"
+          },
+          "activity": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "integer",
+            "nullable": true
+          },
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "date",
+          "employeeName",
+          "orderNo",
+          "orderTitle",
+          "grossMinutes",
+          "activity"
+        ]
+      },
+      "ProjectQuantityTotalDto": {
+        "type": "object",
+        "properties": {
+          "employeeName": {
+            "type": "string"
+          },
+          "activity": {
+            "type": "string",
+            "nullable": true
+          },
+          "grossMinutes": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "integer",
+            "nullable": true
+          },
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "employeeName",
+          "activity",
+          "grossMinutes",
+          "quantity",
+          "quantityUnit"
+        ]
+      },
+      "ProjectReportDto": {
+        "type": "object",
+        "properties": {
+          "projectCode": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectReportRow"
+            }
+          },
+          "totalGrossMinutes": {
+            "type": "number"
+          },
+          "quantityTotals": {
+            "description": "Absent when capture is off. Grouped by employee and activity identity plus original unit. Missing quantities remain separate.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectQuantityTotalDto"
+            }
+          }
+        },
+        "required": [
+          "projectCode",
+          "projectName",
+          "from",
+          "to",
+          "rows",
+          "totalGrossMinutes"
+        ]
+      },
       "UpsertProjectDto": {
         "type": "object",
         "properties": {
@@ -8502,6 +8733,10 @@
       "ActivityDto": {
         "type": "object",
         "properties": {
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -8546,6 +8781,12 @@
       "UpsertActivityDto": {
         "type": "object",
         "properties": {
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 32,
+            "description": "Unit for an optional quantity prompt; null disables it, omission preserves the prior setting."
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -9391,6 +9632,14 @@
             "type": "string",
             "nullable": true
           },
+          "quantity": {
+            "type": "integer",
+            "nullable": true
+          },
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true
+          },
           "summary": {
             "nullable": true,
             "type": "object",
@@ -10081,6 +10330,13 @@
       "UpdateTimeEntryDto": {
         "type": "object",
         "properties": {
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "nullable": true,
+            "description": "Optional quantity on a closed catalog segment. Null clears it; omission preserves it."
+          },
           "note": {
             "type": "string",
             "nullable": true,
@@ -10120,6 +10376,10 @@
       "TimeEntryActivityOptionDto": {
         "type": "object",
         "properties": {
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"

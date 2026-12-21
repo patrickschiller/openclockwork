@@ -676,6 +676,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/projects/quantity-settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ProjectsController_quantities'];
+    put: operations['ProjectsController_setQuantities'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/projects/{id}': {
     parameters: {
       query?: never;
@@ -1119,7 +1135,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: operations['TimeEntriesController_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -2202,6 +2218,7 @@ export interface components {
       coreTimes: components['schemas']['SoloCoreWindowResponse'][];
     };
     InstallationStateResponse: {
+      quantityCaptureEnabled: boolean;
       /** @enum {string} */
       mode: 'Team' | 'Solo';
       ownerEmployeeId: string | null;
@@ -3017,6 +3034,45 @@ export interface components {
       defaultBillable: boolean;
       serviceOrders: components['schemas']['BookableServiceOrderDto'][];
     };
+    QuantitySettingsDto: {
+      /** @description Installation-wide, opt-in and Team mode only. */
+      enabled: boolean;
+    };
+    ProjectReportRow: {
+      /**
+       * Format: uuid
+       * @description Link to the existing editor, only for authorized viewers with quantity capture enabled.
+       */
+      editableEntryId?: string;
+      /** Format: date */
+      date: string;
+      employeeName: string;
+      orderNo: string | null;
+      orderTitle: string | null;
+      grossMinutes: number;
+      activity: string | null;
+      quantity?: number | null;
+      quantityUnit?: string | null;
+    };
+    ProjectQuantityTotalDto: {
+      employeeName: string;
+      activity: string | null;
+      grossMinutes: number;
+      quantity: number | null;
+      quantityUnit: string | null;
+    };
+    ProjectReportDto: {
+      projectCode: string;
+      projectName: string;
+      /** Format: date-time */
+      from: string | null;
+      /** Format: date-time */
+      to: string | null;
+      rows: components['schemas']['ProjectReportRow'][];
+      totalGrossMinutes: number;
+      /** @description Absent when capture is off. Grouped by employee and activity identity plus original unit. Missing quantities remain separate. */
+      quantityTotals?: components['schemas']['ProjectQuantityTotalDto'][];
+    };
     UpsertProjectDto: {
       /** @example PRJ-001 */
       code: string;
@@ -3041,6 +3097,7 @@ export interface components {
       defaultBillable?: Record<string, never> | null;
     };
     ActivityDto: {
+      quantityUnit?: string | null;
       /** Format: uuid */
       id: string;
       /** Format: uuid */
@@ -3056,6 +3113,8 @@ export interface components {
       updatedAt: string;
     };
     UpsertActivityDto: {
+      /** @description Unit for an optional quantity prompt; null disables it, omission preserves the prior setting. */
+      quantityUnit?: string | null;
       name: string;
       /** @description Defaults to true on creation; omitted values stay unchanged on update. */
       isActive?: boolean;
@@ -3321,6 +3380,8 @@ export interface components {
       /** Format: uuid */
       activityId: string | null;
       catalogActivityName: string | null;
+      quantity?: number | null;
+      quantityUnit?: string | null;
       summary: components['schemas']['TimeSummaryDto'] | null;
       terminalCapture?: components['schemas']['TerminalCaptureDto'];
     };
@@ -3555,6 +3616,8 @@ export interface components {
       occurredAt: string;
     };
     UpdateTimeEntryDto: {
+      /** @description Optional quantity on a closed catalog segment. Null clears it; omission preserves it. */
+      quantity?: number | null;
       note?: string | null;
       /** @description Required for Solo entries; prevents lost updates. */
       revision?: number;
@@ -3571,6 +3634,7 @@ export interface components {
       activityId?: string | null;
     };
     TimeEntryActivityOptionDto: {
+      quantityUnit?: string | null;
       /** Format: uuid */
       id: string;
       name: string;
@@ -5732,6 +5796,48 @@ export interface operations {
       };
     };
   };
+  ProjectsController_quantities: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['QuantitySettingsDto'];
+        };
+      };
+    };
+  };
+  ProjectsController_setQuantities: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['QuantitySettingsDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['QuantitySettingsDto'];
+        };
+      };
+    };
+  };
   ProjectsController_get: {
     parameters: {
       query?: never;
@@ -5815,7 +5921,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ProjectReportDto'];
+        };
       };
     };
   };
@@ -6586,6 +6694,27 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TimeEntryAuditDto'][];
+        };
+      };
+    };
+  };
+  TimeEntriesController_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TimeEntryDto'];
         };
       };
     };

@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   ArrayUnique,
+  Equals,
   IsArray,
   IsDateString,
   IsBoolean,
@@ -17,7 +18,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import type { Prisma, TimeEntry } from '@prisma/client';
 import {
   availableTerminalPause,
@@ -230,6 +231,25 @@ export class ClockOutDto {
  * and the structured activity can each be edited on their own.
  */
 export class UpdateTimeEntryDto {
+  // Reject an attempted unit override instead of silently stripping it.
+  @Equals(undefined)
+  quantityUnit?: never;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: 2147483647,
+    nullable: true,
+    description:
+      'Optional quantity on a closed catalog segment. Null clears it; omission preserves it.',
+  })
+  @Transform(({ obj }) => obj.quantity)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  quantity?: number | null;
+
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 2000 })
   @IsOptional()
   @IsString()
@@ -279,6 +299,10 @@ export class UpdateTimeEntryDto {
 }
 
 export class TimeEntryActivityOptionDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) quantityUnit?:
+    | string
+    | null;
+
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
@@ -598,6 +622,12 @@ export class TimeEntryDto {
 
   @ApiProperty({ type: String, nullable: true })
   catalogActivityName!: string | null;
+  @ApiPropertyOptional({ type: 'integer', nullable: true }) quantity?:
+    | number
+    | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) quantityUnit?:
+    | string
+    | null;
 
   @ApiProperty({ type: TimeSummaryDto, nullable: true })
   summary!: TimeSummary | null;
