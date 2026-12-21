@@ -57,13 +57,35 @@ server {
         add_header Cache-Control "no-cache";
         expires off;
     }
+    # Home-screen installers can read the original HTML before React runs.
+    # Serve the current public identity on the stable URLs as well. Keep the
+    # bundled assets available on an unconfigured installation or API outage.
     location = /manifest.webmanifest {
-        add_header Cache-Control "no-cache";
-        expires off;
+        proxy_pass ${API_UPSTREAM}/api/installation/branding/app.webmanifest;
+        proxy_ssl_server_name on;
+        proxy_intercept_errors on;
+        error_page 404 500 502 503 504 = @bundled_manifest;
     }
     location = /kiosk.webmanifest {
-        add_header Cache-Control "no-cache";
-        expires off;
+        proxy_pass ${API_UPSTREAM}/api/installation/branding/kiosk.webmanifest;
+        proxy_ssl_server_name on;
+        proxy_intercept_errors on;
+        error_page 404 500 502 503 504 = @bundled_manifest;
+    }
+    location @bundled_manifest {
+        types { application/manifest+json webmanifest; }
+        expires -1;
+        try_files $uri =404;
+    }
+    location = /apple-touch-icon.png {
+        proxy_pass ${API_UPSTREAM}/api/installation/branding/icon/192;
+        proxy_ssl_server_name on;
+        proxy_intercept_errors on;
+        error_page 404 500 502 503 504 = @bundled_touch_icon;
+    }
+    location @bundled_touch_icon {
+        expires -1;
+        try_files /apple-touch-icon.png =404;
     }
     location = /runtime-config.js {
         default_type application/javascript;
