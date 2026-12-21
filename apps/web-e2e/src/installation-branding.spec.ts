@@ -45,3 +45,44 @@ test('home-screen installers receive current branding before React starts', asyn
     /(?:manifest|kiosk)\.webmanifest|apple-touch-icon\.png/,
   );
 });
+
+test.describe('Desktop and home-screen icon discovery', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('exposes matching PNGs without JavaScript and keeps install icons out of the app cache', async ({
+    page,
+    request,
+  }) => {
+    const current = await request.get(
+      '/api/installation/branding/app.webmanifest',
+    );
+    expect(current.ok()).toBe(true);
+    const { icons } = (await current.json()) as {
+      icons: { sizes: string; src: string }[];
+    };
+    for (const route of ['/login', '/kiosk']) {
+      await page.goto(route);
+      const links = page.locator('link[rel~="icon"]');
+      await expect(links).toHaveCount(2);
+      for (const size of ['192x192', '512x512']) {
+        const link = links.and(page.locator('[sizes="' + size + '"]'));
+        await expect(link).toHaveAttribute('type', 'image/png');
+        const href = '/pwa-' + size.split('x')[0] + '.png?brand';
+        await expect(link).toHaveAttribute('href', href);
+        const source = icons.find((icon) => icon.sizes === size)?.src;
+        expect(source).toBeTruthy();
+        const icon = await request.get(href);
+        expect(icon.headers()['content-type']).toContain('image/png');
+        expect(icon.headers()['cache-control']).toContain('no-cache');
+        expect(icon.headers()['cache-control']).not.toContain('immutable');
+        expect(await icon.body()).toEqual(
+          await (await request.get(source ?? '')).body(),
+        );
+      }
+    }
+    const worker = await request.get('/sw.js');
+    expect(await worker.text()).not.toMatch(
+      /favicon\.ico|icon\.svg|pwa-(192|512)\.png/,
+    );
+  });
+});

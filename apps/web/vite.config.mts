@@ -61,13 +61,17 @@ export default defineConfig(() => ({
       // Serve both manifests at runtime. A generated manifest would be
       // automatically precached even when excluded by workbox.globIgnores.
       manifest: false,
-      includeAssets: ['favicon.ico', 'icon.svg', 'pwa-192.png', 'pwa-512.png'],
       workbox: {
         globIgnores: [
           '**/runtime-config.js',
           '**/kiosk.html',
           '**/*.webmanifest',
-          '**/apple-touch-icon.png',
+          // Installers can use any of these without running React. They
+          // belong to the installation, not the version of the app shell.
+          '**/apple-touch-icon*.png',
+          '**/favicon.ico',
+          '**/icon.svg',
+          '**/pwa-*.png',
         ],
         // Kiosk challenges and scans are intentionally network-only. A stale
         // service-worker response must never resurrect an expired QR code.

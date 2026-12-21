@@ -120,14 +120,16 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
       if (brand.accent)
         replace('meta[name="theme-color"]', 'content', brand.accent);
       if (brand.hasLogo) {
-        replace(
-          'link[rel="apple-touch-icon"],link[rel="icon"],link[rel="alternate icon"]',
-          'href',
-          iconUrl(brand),
-        );
-        document
-          .querySelector('link[rel="icon"]')
-          ?.setAttribute('type', 'image/png');
+        // Keep the advertised size and PNG type correct for each candidate.
+        // The build-time links also work for installers that never run JS.
+        for (const size of [192, 512]) {
+          replace(
+            `link[rel="icon"][sizes="${size}x${size}"]`,
+            'href',
+            iconUrl(brand, size),
+          );
+        }
+        replace('link[rel="apple-touch-icon"]', 'href', iconUrl(brand));
       }
     }
     return () => {
@@ -137,10 +139,6 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
       original.forEach((value, el) =>
         el.setAttribute(el.tagName === 'LINK' ? 'href' : 'content', value),
       );
-      if (brand.hasLogo)
-        document
-          .querySelector('link[rel="icon"]')
-          ?.setAttribute('type', 'image/svg+xml');
     };
   }, [brand, kiosk]);
   return (
