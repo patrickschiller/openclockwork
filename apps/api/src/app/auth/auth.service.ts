@@ -71,7 +71,12 @@ export class AuthService {
     const actorAllowed =
       employee?.isActive &&
       (settings.mode !== 'Solo' || settings.ownerEmployeeId === employee.id);
-    if (!actorAllowed || !passwordMatches) {
+    if (
+      !actorAllowed ||
+      !employee.email ||
+      !employee.passwordHash ||
+      !passwordMatches
+    ) {
       throw new UnauthorizedException('Invalid credentials');
     }
     await this.completeSuccessfulLogin(limitKeys);
@@ -120,6 +125,7 @@ export class AuthService {
     });
     if (
       !employee?.isActive ||
+      !employee.passwordHash ||
       !(await bcrypt.compare(currentPassword, employee.passwordHash))
     )
       throw new UnauthorizedException('Current password is incorrect');
@@ -185,12 +191,14 @@ export class AuthService {
 
   private toProfile(employee: {
     id: string;
-    email: string;
+    email: string | null;
     firstName: string;
     lastName: string;
     role: string;
     themePreference: ThemePreference;
   }): EmployeeProfile {
+    if (!employee.email)
+      throw new UnauthorizedException('Account has no personal login');
     return {
       id: employee.id,
       email: employee.email,
@@ -230,7 +238,12 @@ export class AuthService {
         session.refreshTokenHash === presentedHash;
       const employeeMatches =
         employee?.isActive && (payload.ver ?? 0) === employee.authVersion;
-      if (!sessionMatches || !employeeMatches) {
+      if (
+        !sessionMatches ||
+        !employeeMatches ||
+        !employee.email ||
+        !employee.passwordHash
+      ) {
         // A validly signed token for an existing family that is no longer the
         // current token is a replay. Revoke the family so the token minted by
         // the winning rotation cannot be used either.

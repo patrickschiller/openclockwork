@@ -996,6 +996,80 @@
         "tags": ["employees"]
       }
     },
+    "/api/employees/{id}/login": {
+      "put": {
+        "operationId": "EmployeesController_grantLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantEmployeeLoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["employees"]
+      },
+      "delete": {
+        "operationId": "EmployeesController_revokeLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["employees"]
+      }
+    },
     "/api/employees/{id}/password": {
       "post": {
         "operationId": "EmployeesController_setPassword",
@@ -6581,7 +6655,9 @@
           },
           "email": {
             "type": "string",
-            "format": "email"
+            "format": "email",
+            "nullable": true,
+            "description": "Null for a PIN-only employee without a personal login."
           },
           "role": {
             "type": "string"
@@ -6706,7 +6782,9 @@
           },
           "email": {
             "type": "string",
-            "format": "email"
+            "format": "email",
+            "nullable": true,
+            "description": "Null for a PIN-only employee without a personal login."
           },
           "role": {
             "type": "string"
@@ -6824,8 +6902,10 @@
           },
           "email": {
             "type": "string",
+            "format": "email",
             "example": "anna.mueller@openclockwork.test",
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Supply with a password or omit both for an Employee without login."
           },
           "password": {
             "type": "string",
@@ -6963,8 +7043,6 @@
           "personalNo",
           "firstName",
           "lastName",
-          "email",
-          "password",
           "role",
           "timeModel",
           "weeklyHours",
@@ -7110,6 +7188,22 @@
             "type": "boolean"
           }
         }
+      },
+      "GrantEmployeeLoginDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 120
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 200
+          }
+        },
+        "required": ["password", "email"]
       },
       "SetPasswordDto": {
         "type": "object",

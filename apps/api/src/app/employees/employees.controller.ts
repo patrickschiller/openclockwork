@@ -26,6 +26,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { EmployeesService } from './employees.service';
 import {
   CreateEmployeeDto,
+  GrantEmployeeLoginDto,
   EmployeeDetailDto,
   EmployeeDirectoryDto,
   SetPasswordDto,
@@ -86,6 +87,29 @@ export class EmployeesController {
     @CurrentUser() user: JwtUser,
   ): Promise<EmployeeDto> {
     return this.employees.update(id, dto, user.id);
+  }
+
+  @Put(':id/login')
+  @ApiOkResponse({ type: EmployeeDto })
+  @UseGuards(RolesGuard)
+  @Roles('HRAdmin')
+  grantLogin(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: GrantEmployeeLoginDto,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.employees.changeLogin(id, dto, user);
+  }
+
+  @Delete(':id/login')
+  @ApiOkResponse({ type: EmployeeDto })
+  @UseGuards(RolesGuard)
+  @Roles('HRAdmin')
+  revokeLogin(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.employees.changeLogin(id, null, user);
   }
 
   @Post(':id/password')

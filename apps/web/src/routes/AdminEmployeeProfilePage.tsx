@@ -180,23 +180,24 @@ export function AdminEmployeeCreatePage() {
   const [master, setMaster] = useState(masterDataDraft);
   const [workingTime, setWorkingTime] = useState(workingTimeDraft);
   const [role, setRole] = useState<EmployeeRole>('Employee');
+  const [hasLogin, setHasLogin] = useState(true);
   const [password, setPassword] = useState('');
 
   const save = useMutation({
     mutationFn: () =>
       api.createEmployee({
-        ...masterDataPayload(master),
+        ...masterDataPayload(master, hasLogin),
         ...(master.birthDateEdit && { birthDate: master.birthDateEdit }),
         ...workingTimePayload(workingTime, schedules.data ?? []),
-        role,
-        password,
+        role: hasLogin ? role : 'Employee',
+        ...(hasLogin && { password }),
       }),
     onSuccess: (created) => refreshEmployee(queryClient, created),
   });
   const valid =
-    isMasterDataValid(master) &&
+    isMasterDataValid(master, hasLogin) &&
     isWorkingTimeValid(workingTime) &&
-    password.length >= 8;
+    (!hasLogin || password.length >= 8);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!valid || save.isPending) return;
@@ -219,7 +220,29 @@ export function AdminEmployeeCreatePage() {
       <form className="space-y-4" onSubmit={submit}>
         <ProfileSection title={t('employeeProfile.masterData')}>
           <fieldset disabled={save.isPending} className="min-w-0 space-y-3">
+            <label className="flex items-start gap-3 rounded-md border p-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 shrink-0"
+                checked={!hasLogin}
+                onChange={(event) => {
+                  setHasLogin(!event.target.checked);
+                  setPassword('');
+                  if (event.target.checked) {
+                    setRole('Employee');
+                    setMaster((current) => ({ ...current, email: '' }));
+                  }
+                }}
+              />
+              <span>
+                <strong className="block">
+                  {t('employeeProfile.pinOnly')}
+                </strong>
+                {t('employeeProfile.pinOnlyHint')}
+              </span>
+            </label>
             <EmployeeMasterDataFields
+              hasLogin={hasLogin}
               draft={master}
               setDraft={setMaster}
               managerOptions={managers.data}
@@ -235,6 +258,7 @@ export function AdminEmployeeCreatePage() {
         <ProfileSection title={t('employeeProfile.workingTime')}>
           <fieldset disabled={save.isPending} className="min-w-0 space-y-3">
             <EmployeeWorkingTimeFields
+              hasLogin={hasLogin}
               draft={workingTime}
               setDraft={setWorkingTime}
               schedules={schedules.data}
@@ -252,13 +276,21 @@ export function AdminEmployeeCreatePage() {
             disabled={save.isPending}
             className="grid min-w-0 gap-3 sm:grid-cols-2"
           >
-            <EmployeeRoleField value={role} onChange={setRole} />
-            <EmployeeField
-              label={t('employees.initialPassword')}
-              value={password}
-              onChange={setPassword}
-              type="password"
-            />
+            {hasLogin ? (
+              <>
+                <EmployeeRoleField value={role} onChange={setRole} />
+                <EmployeeField
+                  label={t('employees.initialPassword')}
+                  value={password}
+                  onChange={setPassword}
+                  type="password"
+                />
+              </>
+            ) : (
+              <p className="text-sm sm:col-span-2">
+                {t('employeeProfile.pinNext')}
+              </p>
+            )}
           </fieldset>
         </ProfileSection>
         <FormFeedback error={save.error} />
@@ -322,7 +354,11 @@ function EmployeeProfile({ id }: { id: string }) {
               </p>
             </header>
             <ProfileSection title={t('employeeProfile.masterData')}>
-              <MasterDataForm employee={employee} managers={managers.data} />
+              <MasterDataForm
+                key={employee.email ?? employee.id}
+                employee={employee}
+                managers={managers.data}
+              />
               {managers.isError && (
                 <LoadOptionsError
                   message={t('employeeProfile.managersLoadFailed')}
@@ -331,7 +367,11 @@ function EmployeeProfile({ id }: { id: string }) {
               )}
             </ProfileSection>
             <ProfileSection title={t('employeeProfile.workingTime')}>
-              <WorkingTimeForm employee={employee} schedules={schedules.data} />
+              <WorkingTimeForm
+                key={employee.email ?? employee.id}
+                employee={employee}
+                schedules={schedules.data}
+              />
               {schedules.isError && (
                 <LoadOptionsError
                   message={t('employeeProfile.schedulesLoadFailed')}
@@ -385,11 +425,11 @@ function MasterDataForm({
       setDraft(masterDataDraft(updated));
     },
   });
-  const valid = isMasterDataValid(draft);
+  const valid = isMasterDataValid(draft, !!employee.email);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!valid || save.isPending) return;
-    const { managerId, ...master } = masterDataPayload(draft);
+    const { managerId, ...master } = masterDataPayload(draft, !!employee.email);
     save.mutate({
       ...master,
       ...(managerId !== (employee.managerId ?? null) && { managerId }),
@@ -410,6 +450,7 @@ function MasterDataForm({
     >
       <fieldset disabled={save.isPending} className="min-w-0">
         <EmployeeMasterDataFields
+          hasLogin={!!employee.email}
           draft={draft}
           setDraft={setDraft}
           managerOptions={managers}
@@ -461,6 +502,7 @@ function WorkingTimeForm({
     >
       <fieldset disabled={save.isPending} className="min-w-0">
         <EmployeeWorkingTimeFields
+          hasLogin={!!employee.email}
           draft={draft}
           setDraft={setDraft}
           schedules={schedules}
@@ -528,7 +570,10 @@ function AccountAccess({ employee }: { employee: EmployeeDto }) {
             saveRole.mutate(roleDraft);
         }}
       >
-        <fieldset disabled={saveRole.isPending} className="min-w-0 sm:max-w-xs">
+        <fieldset
+          disabled={saveRole.isPending || !employee.email}
+          className="min-w-0 sm:max-w-xs"
+        >
           <EmployeeRoleField
             value={roleDraft ?? employee.role}
             onChange={setRoleDraft}
@@ -539,20 +584,31 @@ function AccountAccess({ employee }: { employee: EmployeeDto }) {
           variant="outline"
           type="submit"
           disabled={
-            !roleDraft || roleDraft === employee.role || saveRole.isPending
+            !employee.email ||
+            !roleDraft ||
+            roleDraft === employee.role ||
+            saveRole.isPending
           }
         >
           {t(saveRole.isPending ? 'common.saving' : 'employeeProfile.saveRole')}
         </Button>
       </form>
+      {employee.role === 'Employee' && (
+        <PersonalLogin
+          key={employee.email ?? employee.id}
+          employee={employee}
+        />
+      )}
       <div className="flex flex-wrap gap-2 border-t pt-4">
-        <Button
-          variant="outline"
-          ref={passwordButton}
-          onClick={() => setDialog('password')}
-        >
-          {t('employees.password')}
-        </Button>
+        {employee.email && (
+          <Button
+            variant="outline"
+            ref={passwordButton}
+            onClick={() => setDialog('password')}
+          >
+            {t('employees.password')}
+          </Button>
+        )}
         <Button
           variant="outline"
           ref={pinButton}
@@ -660,6 +716,120 @@ function AccountAccess({ employee }: { employee: EmployeeDto }) {
   );
 }
 
+function PersonalLogin({ employee }: { employee: EmployeeDto }) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const granting = !employee.email;
+  const action = t(
+    granting ? 'employeeProfile.grant' : 'employeeProfile.revoke',
+  );
+  const valid =
+    !granting ||
+    (/.+@.+\..+/.test(email.trim()) &&
+      password.length >= 8 &&
+      password.length <= 120);
+  const change = useMutation({
+    mutationFn: () =>
+      api.changeEmployeeLogin(
+        employee.id,
+        granting ? { email: email.trim(), password } : null,
+      ),
+    onSuccess: async (updated) => {
+      setPassword('');
+      setOpen(false);
+      await refreshEmployee(client, updated);
+    },
+  });
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+      <p className="text-sm">
+        {employee.email ?? t('employeeProfile.pinOnly')}
+      </p>
+      <Dialog
+        open={open}
+        onOpenChange={(value) => {
+          if (change.isPending) return;
+          change.reset();
+          setPassword('');
+          setEmail('');
+          setOpen(value);
+        }}
+      >
+        <DialogTrigger asChild>
+          <Button variant="outline">{action}</Button>
+        </DialogTrigger>
+        <DialogContent className="w-[calc(100%-1rem)] max-w-md">
+          <DialogHeader>
+            <DialogTitle>{action}</DialogTitle>
+            <DialogDescription>
+              {t(
+                granting
+                  ? 'employeeProfile.grantHint'
+                  : 'employeeProfile.revokeHint',
+                { name: employee.firstName + ' ' + employee.lastName },
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (valid && !change.isPending) change.mutate();
+            }}
+          >
+            {granting && (
+              <>
+                <EmployeeField
+                  label={t('common.email')}
+                  type="email"
+                  value={email}
+                  onChange={setEmail}
+                />
+                <EmployeeField
+                  label={t('employees.initialPassword')}
+                  type="password"
+                  value={password}
+                  onChange={setPassword}
+                />
+              </>
+            )}
+            {change.isError && (
+              <Alert variant="destructive">
+                <AlertDescription>
+                  {t('employeeProfile.loginFailed')}
+                </AlertDescription>
+              </Alert>
+            )}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={change.isPending}
+                onClick={() => {
+                  setOpen(false);
+                  setPassword('');
+                }}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                variant={granting ? 'default' : 'destructive'}
+                disabled={!valid || change.isPending}
+              >
+                {action}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 function PasswordDialog({
   employee,
   onClose,
@@ -688,7 +858,7 @@ function PasswordDialog({
           <DialogDescription>
             {t('employees.passwordFor', {
               name: `${employee.firstName} ${employee.lastName}`,
-              email: employee.email,
+              email: employee.email ?? '',
             })}
           </DialogDescription>
         </DialogHeader>

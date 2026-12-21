@@ -16,6 +16,7 @@ import { isSupervisorRole } from './supervisor-role';
 import {
   toEmployeeDto,
   type CreateEmployeeDto,
+  type GrantEmployeeLoginDto,
   type EmployeeDetailDto,
   type EmployeeDirectoryDto,
   type EmployeeDto,
@@ -119,7 +120,13 @@ export class EmployeesService {
       await this.assertManagerEligible(dto.managerId);
     }
     assertValidBirthDate(dto.birthDate ?? null);
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    if ((dto.email === undefined) !== (dto.password === undefined))
+      throw new BadRequestException('Supply email and password together');
+    if (!dto.email && dto.role !== 'Employee')
+      throw new BadRequestException('Supervisors require a personal login');
+    const passwordHash = dto.password
+      ? await bcrypt.hash(dto.password, BCRYPT_ROUNDS)
+      : null;
     try {
       const created = await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(7261500)`;
@@ -135,14 +142,16 @@ export class EmployeesService {
             personalNo: dto.personalNo,
             firstName: dto.firstName,
             lastName: dto.lastName,
-            email: dto.email.toLowerCase(),
+            email: dto.email?.toLowerCase() ?? null,
             passwordHash,
             role: dto.role,
             timeModel: dto.timeModel,
             weeklyHours: dto.weeklyHours,
             annualLeaveDays: dto.annualLeaveDays,
             startDate: new Date(dto.startDate),
-            birthDate: dto.birthDate ? new Date(`${dto.birthDate}T00:00:00.000Z`) : null,
+            birthDate: dto.birthDate
+              ? new Date(`${dto.birthDate}T00:00:00.000Z`)
+              : null,
             overtimeOpeningBalanceMinutes:
               dto.overtimeOpeningBalanceMinutes ?? 0,
             ...holidaySettings(dto),
@@ -206,7 +215,9 @@ export class EmployeesService {
     if (dto.birthDate !== undefined) {
       assertValidBirthDate(dto.birthDate);
       data.birthDate =
-        dto.birthDate === null ? null : new Date(`${dto.birthDate}T00:00:00.000Z`);
+        dto.birthDate === null
+          ? null
+          : new Date(`${dto.birthDate}T00:00:00.000Z`);
     }
     if (dto.overtimeOpeningBalanceMinutes !== undefined) {
       data.overtimeOpeningBalanceMinutes = dto.overtimeOpeningBalanceMinutes;
@@ -251,6 +262,15 @@ export class EmployeesService {
         const lockedCurrent = await tx.employee.findUniqueOrThrow({
           where: { id },
         });
+        if (
+          lockedCurrent.email === null &&
+          (dto.email !== undefined ||
+            (dto.role !== undefined && dto.role !== 'Employee'))
+        ) {
+          throw new BadRequestException(
+            'Grant a login before assigning an email or a supervisor role',
+          );
+        }
         if (
           lockedCurrent.role === 'HRAdmin' &&
           lockedCurrent.isActive &&
@@ -310,13 +330,64 @@ export class EmployeesService {
     }
   }
 
+  async changeLogin(
+    id: string,
+    credentials: GrantEmployeeLoginDto | null,
+    actor: JwtUser,
+  ): Promise<EmployeeDto> {
+    const passwordHash = credentials
+      ? await bcrypt.hash(credentials.password, BCRYPT_ROUNDS)
+      : null;
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(7261500)`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`auth-employee:${id}`}, 0))`;
+        const settings = await tx.installationSettings.findUnique({
+          where: { id: 1 },
+        });
+        const hr = await tx.employee.findUnique({ where: { id: actor.id } });
+        if (
+          settings?.mode === 'Solo' ||
+          !hr?.isActive ||
+          hr.role !== 'HRAdmin' ||
+          hr.authVersion !== (actor.authVersion ?? 0)
+        )
+          throw new ForbiddenException('Team HR access required');
+        const employee = await tx.employee.findUnique({ where: { id } });
+        if (!employee) throw new NotFoundException('Employee not found');
+        if (employee.role !== 'Employee')
+          throw new ForbiddenException('Supervisors require a personal login');
+        if (Boolean(credentials) === Boolean(employee.email))
+          throw new ConflictException('Login state has changed');
+        const updated = await tx.employee.update({
+          where: { id },
+          include: { workSchedule: true },
+          data: {
+            email: credentials?.email.toLowerCase() ?? null,
+            passwordHash,
+            authVersion: { increment: 1 },
+          },
+        });
+        await tx.authSession.updateMany({
+          where: { employeeId: id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        return toEmployeeDto(updated);
+      });
+    } catch (error) {
+      throw mapPrismaConflict(error);
+    }
+  }
+
   async setPassword(id: string, password: string): Promise<void> {
     await this.getById(id);
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    await this.prisma.employee.update({
-      where: { id },
+    const changed = await this.prisma.employee.updateMany({
+      where: { id, email: { not: null } },
       data: { passwordHash, authVersion: { increment: 1 } },
     });
+    if (!changed.count)
+      throw new BadRequestException('Grant a personal login first');
   }
 
   async deactivate(id: string, actorId?: string): Promise<EmployeeDto> {

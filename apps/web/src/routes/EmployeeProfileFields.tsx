@@ -59,19 +59,22 @@ export function workingTimeDraft(employee?: EmployeeDto) {
 type MasterDataDraft = ReturnType<typeof masterDataDraft>;
 type WorkingTimeDraft = ReturnType<typeof workingTimeDraft>;
 
-export function masterDataPayload({
-  managerId,
-  personalNo,
-  firstName,
-  lastName,
-  email,
-  startDate,
-}: MasterDataDraft) {
+export function masterDataPayload(
+  {
+    managerId,
+    personalNo,
+    firstName,
+    lastName,
+    email,
+    startDate,
+  }: MasterDataDraft,
+  hasLogin = true,
+) {
   return {
     personalNo: personalNo.trim(),
     firstName: firstName.trim(),
     lastName: lastName.trim(),
-    email: email.trim(),
+    ...(hasLogin && { email: email.trim() }),
     startDate,
     managerId: managerId || null,
   };
@@ -92,12 +95,12 @@ function validHolidayDates(value: string) {
   });
 }
 
-export function isMasterDataValid(draft: MasterDataDraft) {
+export function isMasterDataValid(draft: MasterDataDraft, hasLogin = true) {
   return (
     draft.personalNo.trim().length > 0 &&
     draft.firstName.trim().length > 0 &&
     draft.lastName.trim().length > 0 &&
-    /.+@.+\..+/.test(draft.email)
+    (!hasLogin || /.+@.+\..+/.test(draft.email))
   );
 }
 
@@ -136,7 +139,9 @@ export function workingTimePayload(
     holidayCalendar: draft.holidayCalendar,
     holidayDates: getHolidayDates(draft.holidayDatesText),
     workScheduleId: draft.workScheduleId || null,
-    allowWebTimeBooking: draft.allowWebTimeBooking,
+    ...(employee?.email !== null && {
+      allowWebTimeBooking: draft.allowWebTimeBooking,
+    }),
     allowDailyBlockBooking: draft.allowDailyBlockBooking,
     ...(terminalRules && { terminalExactStart: draft.terminalExactStart }),
     ...((terminalRules || scheduleChanged) && {
@@ -250,12 +255,14 @@ export function EmployeeRoleField({
 }
 
 export function EmployeeMasterDataFields({
+  hasLogin = true,
   draft,
   setDraft,
   managerOptions,
   employeeId,
   storedBirthDate,
 }: {
+  hasLogin?: boolean;
   draft: MasterDataDraft;
   setDraft: Dispatch<SetStateAction<MasterDataDraft>>;
   managerOptions?: EmployeeDto[];
@@ -299,12 +306,14 @@ export function EmployeeMasterDataFields({
           setDraft((current) => ({ ...current, personalNo }))
         }
       />
-      <EmployeeField
-        label={t('common.email')}
-        value={draft.email}
-        onChange={(email) => setDraft((current) => ({ ...current, email }))}
-        type="email"
-      />
+      {hasLogin && (
+        <EmployeeField
+          label={t('common.email')}
+          value={draft.email}
+          onChange={(email) => setDraft((current) => ({ ...current, email }))}
+          type="email"
+        />
+      )}
       <EmployeeField
         label={t('employees.startDate')}
         value={draft.startDate}
@@ -347,11 +356,13 @@ export function EmployeeMasterDataFields({
 }
 
 export function EmployeeWorkingTimeFields({
+  hasLogin = true,
   draft,
   setDraft,
   schedules,
   scheduleName,
 }: {
+  hasLogin?: boolean;
   draft: WorkingTimeDraft;
   setDraft: Dispatch<SetStateAction<WorkingTimeDraft>>;
   schedules?: WorkScheduleDto[];
@@ -521,7 +532,8 @@ export function EmployeeWorkingTimeFields({
         <input
           type="checkbox"
           className="mt-0.5 h-4 w-4 shrink-0"
-          checked={draft.allowWebTimeBooking}
+          disabled={!hasLogin}
+          checked={hasLogin && draft.allowWebTimeBooking}
           onChange={(event) =>
             setDraft({ ...draft, allowWebTimeBooking: event.target.checked })
           }

@@ -81,6 +81,8 @@ describe('Local Solo owner password recovery', () => {
       where: { id: owner.id },
     });
     expect(after.authVersion).toBe(owner.authVersion + 1);
+    if (!after.passwordHash)
+      throw new Error('Recovered owner needs a password');
     expect(await bcrypt.compare(recovered.password, after.passwordHash)).toBe(
       true,
     );
@@ -192,6 +194,8 @@ describe('Local Solo owner password recovery', () => {
     const after = await ctx.prisma.employee.findUniqueOrThrow({
       where: { id: owner.id },
     });
+    if (!after.passwordHash)
+      throw new Error('Recovered owner needs a password');
     expect(await bcrypt.compare(password, after.passwordHash)).toBe(true);
     expect(result.stderr).not.toMatch(
       /Owner password recovery (failed|refused)/,

@@ -122,8 +122,8 @@ model Employee {
   personalNo                    String                        @unique
   firstName                     String
   lastName                      String
-  email                         String                        @unique
-  passwordHash                  String
+  email                         String?                       @unique
+  passwordHash                  String?
   authVersion                   Int                           @default(0)
   role                          Role                          @default(Employee)
   timeModel                     TimeModel

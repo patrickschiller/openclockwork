@@ -53,7 +53,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: payload.sub },
     });
-    if (!employee?.isActive || (payload.ver ?? 0) !== employee.authVersion)
+    if (
+      !employee?.isActive ||
+      !employee.email ||
+      (payload.ver ?? 0) !== employee.authVersion
+    )
       throw new UnauthorizedException('Session no longer valid');
     if (payload.sid) {
       const session = await this.prisma.authSession.findFirst({

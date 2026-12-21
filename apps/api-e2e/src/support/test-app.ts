@@ -131,7 +131,7 @@ export async function seedEmployee(
   const defaultStart = new Date(
     Date.UTC(new Date().getUTCFullYear() - 3, 0, 1),
   );
-  return prisma.employee.create({
+  const employee = await prisma.employee.create({
     data: {
       personalNo: input.personalNo,
       firstName: input.firstName,
@@ -157,6 +157,15 @@ export async function seedEmployee(
       workScheduleId: input.workScheduleId ?? null,
     },
   });
+  // This fixture always provisions an interactive account. Keep this
+  // guarantee explicit even though terminal-only records can now lack both.
+  if (!employee.email || !employee.passwordHash)
+    throw new Error('Expected a seeded employee with credentials');
+  return {
+    ...employee,
+    email: employee.email,
+    passwordHash: employee.passwordHash,
+  };
 }
 
 export async function seedLeaveAllowance(

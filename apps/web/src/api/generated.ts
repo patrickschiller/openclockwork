@@ -372,6 +372,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/employees/{id}/login': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['EmployeesController_grantLogin'];
+    post?: never;
+    delete: operations['EmployeesController_revokeLogin'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/employees/{id}/password': {
     parameters: {
       query?: never;
@@ -2276,8 +2292,11 @@ export interface components {
       personalNo: string;
       firstName: string;
       lastName: string;
-      /** Format: email */
-      email: string;
+      /**
+       * Format: email
+       * @description Null for a PIN-only employee without a personal login.
+       */
+      email: string | null;
       role: string;
       timeModel: string;
       weeklyHours: number;
@@ -2312,8 +2331,11 @@ export interface components {
       personalNo: string;
       firstName: string;
       lastName: string;
-      /** Format: email */
-      email: string;
+      /**
+       * Format: email
+       * @description Null for a PIN-only employee without a personal login.
+       */
+      email: string | null;
       role: string;
       timeModel: string;
       weeklyHours: number;
@@ -2348,10 +2370,14 @@ export interface components {
       firstName: string;
       /** @example Mueller */
       lastName: string;
-      /** @example anna.mueller@openclockwork.test */
-      email: string;
+      /**
+       * Format: email
+       * @description Supply with a password or omit both for an Employee without login.
+       * @example anna.mueller@openclockwork.test
+       */
+      email?: string;
       /** @description Initial password — bcrypt-hashed on the server. */
-      password: string;
+      password?: string;
       /**
        * @example Employee
        * @enum {string}
@@ -2544,6 +2570,11 @@ export interface components {
       /** Format: uuid */
       workScheduleId?: Record<string, never> | null;
       isActive?: boolean;
+    };
+    GrantEmployeeLoginDto: {
+      password: string;
+      /** Format: email */
+      email: string;
     };
     SetPasswordDto: {
       password: string;
@@ -4893,6 +4924,52 @@ export interface operations {
     };
   };
   EmployeesController_deactivate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
+      };
+    };
+  };
+  EmployeesController_grantLogin: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GrantEmployeeLoginDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
+      };
+    };
+  };
+  EmployeesController_revokeLogin: {
     parameters: {
       query?: never;
       header?: never;

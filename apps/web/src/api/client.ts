@@ -202,7 +202,7 @@ export interface EmployeeDto {
   personalNo: string;
   firstName: string;
   lastName: string;
-  email: string;
+  email: string | null;
   role: EmployeeRole;
   timeModel: TimeModel;
   weeklyHours: number;
@@ -275,8 +275,8 @@ export interface CreateEmployeePayload {
   personalNo: string;
   firstName: string;
   lastName: string;
-  email: string;
-  password: string;
+  email?: string;
+  password?: string;
   role: EmployeeRole;
   timeModel: TimeModel;
   weeklyHours: number;
@@ -1387,6 +1387,16 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
+    ),
+  changeEmployeeLogin: (
+    id: string,
+    credentials: { email: string; password: string } | null,
+  ) =>
+    request<EmployeeDto>(
+      '/api/employees/' + encodeURIComponent(id) + '/login',
+      credentials
+        ? { method: 'PUT', body: JSON.stringify(credentials) }
+        : { method: 'DELETE' },
     ),
   setEmployeePassword: (id: string, password: string) =>
     request<void>(`/api/employees/${id}/password`, {

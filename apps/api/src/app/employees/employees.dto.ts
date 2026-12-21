@@ -70,7 +70,13 @@ export class EmployeeDto {
   @ApiProperty() personalNo!: string;
   @ApiProperty() firstName!: string;
   @ApiProperty() lastName!: string;
-  @ApiProperty({ format: 'email' }) email!: string;
+  @ApiProperty({
+    type: String,
+    format: 'email',
+    nullable: true,
+    description: 'Null for a PIN-only employee without a personal login.',
+  })
+  email!: string | null;
   @ApiProperty() role!: string;
   @ApiProperty() timeModel!: string;
   @ApiProperty() weeklyHours!: number;
@@ -135,7 +141,7 @@ export function toEmployeeDto(e: EmployeeWithSchedule | Employee): EmployeeDto {
     bundesland: e.bundesland,
     holidayCalendar: e.holidayCalendar,
     holidayDates: e.holidayDates,
-    allowWebTimeBooking: e.allowWebTimeBooking,
+    allowWebTimeBooking: e.email !== null && e.allowWebTimeBooking,
     allowDailyBlockBooking: e.allowDailyBlockBooking,
     terminalExactStart: e.terminalExactStart,
     terminalScheduledStart: e.terminalScheduledStart,
@@ -162,20 +168,28 @@ export class CreateEmployeeDto {
   @MaxLength(120)
   lastName!: string;
 
-  @ApiProperty({ example: 'anna.mueller@openclockwork.test', maxLength: 200 })
+  @ApiPropertyOptional({
+    format: 'email',
+    example: 'anna.mueller@openclockwork.test',
+    maxLength: 200,
+    description:
+      'Supply with a password or omit both for an Employee without login.',
+  })
+  @ValidateIf((_object, value) => value !== undefined)
   @IsEmail()
   @MaxLength(200)
-  email!: string;
+  email?: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     minLength: 8,
     maxLength: 120,
     description: 'Initial password — bcrypt-hashed on the server.',
   })
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MinLength(8)
   @MaxLength(120)
-  password!: string;
+  password?: string;
 
   @ApiProperty({ enum: ROLES, example: 'Employee' })
   @IsEnum(ROLES)
@@ -318,7 +332,7 @@ export class UpdateEmployeeDto {
   lastName?: string;
 
   @ApiPropertyOptional({ maxLength: 200 })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsEmail()
   @MaxLength(200)
   email?: string;
@@ -447,4 +461,11 @@ export class SetPasswordDto {
   @MinLength(8)
   @MaxLength(120)
   password!: string;
+}
+
+export class GrantEmployeeLoginDto extends SetPasswordDto {
+  @ApiProperty({ format: 'email', maxLength: 200 })
+  @IsEmail()
+  @MaxLength(200)
+  email!: string;
 }

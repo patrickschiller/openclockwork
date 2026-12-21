@@ -30,6 +30,7 @@ const createContractPeriod = vi.fn();
 const workSchedules = vi.fn();
 const deactivateEmployee = vi.fn();
 const reactivateEmployee = vi.fn();
+const changeEmployeeLogin = vi.fn();
 const setEmployeePassword = vi.fn();
 vi.mock('../api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/client')>()),
@@ -43,6 +44,7 @@ vi.mock('../api/client', async (importOriginal) => ({
     updateEmployee: (...args: unknown[]) => updateEmployee(...args),
     deactivateEmployee: (...args: unknown[]) => deactivateEmployee(...args),
     reactivateEmployee: (...args: unknown[]) => reactivateEmployee(...args),
+    changeEmployeeLogin: (...args: unknown[]) => changeEmployeeLogin(...args),
     setEmployeePassword: (...args: unknown[]) => setEmployeePassword(...args),
   },
 }));
@@ -499,4 +501,55 @@ it('lets HR cancel deactivation, reports rejection, and updates status on a succ
       screen.getByRole('button', { name: 'Reaktivieren' }),
     ),
   );
+});
+
+it('creates a PIN-only employee without sending hidden login fields', async () => {
+  renderProfile('/admin/employees/new');
+  fillCreateForm();
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: /Ohne persönlichen Login/ }),
+  );
+  expect(screen.queryByLabelText('E-Mail')).toBeNull();
+  expect(screen.queryByLabelText(/Initial-Passwort/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  await waitFor(() => expect(createEmployee).toHaveBeenCalledTimes(1));
+  const [record] = createEmployee.mock.calls[0];
+  expect(record).not.toHaveProperty('email');
+  expect(record).not.toHaveProperty('password');
+  expect(record.role).toBe('Employee');
+});
+
+it('keeps PIN management and profile edits available and explicitly grants and revokes login', async () => {
+  currentRecord.email = null;
+  changeEmployeeLogin
+    .mockReset()
+    .mockImplementation(async (_id, credentials) => {
+      currentRecord.email = credentials?.email ?? null;
+      return employeeProjection();
+    });
+  renderProfile();
+  const enable = await screen.findByRole('button', {
+    name: 'Login freischalten',
+  });
+  expect(screen.queryByLabelText('E-Mail')).toBeNull();
+  change('Vorname', 'Alice');
+  await saveMasterData();
+  expect(updateEmployee.mock.calls[0][1]).not.toHaveProperty('email');
+  fireEvent.click(enable);
+  const grant = within(screen.getByRole('dialog'));
+  change('E-Mail', 'new@example.test');
+  change('Initial-Passwort (≥ 8 Zeichen)', 'synthetic-login');
+  fireEvent.click(grant.getByRole('button', { name: 'Login freischalten' }));
+  const revoke = await screen.findByRole('button', { name: 'Login entziehen' });
+  expect(readValue(screen.getByLabelText('E-Mail'))).toBe('new@example.test');
+  fireEvent.click(revoke);
+  expect(changeEmployeeLogin).toHaveBeenCalledTimes(1);
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Login entziehen',
+    }),
+  );
+  await screen.findByRole('button', { name: 'Login freischalten' });
+  expect(changeEmployeeLogin).toHaveBeenLastCalledWith(employee.id, null);
+  expect(screen.queryByLabelText('E-Mail')).toBeNull();
 });
