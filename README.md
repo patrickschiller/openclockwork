@@ -14,11 +14,17 @@
   <a href="https://github.com/patrickschiller/openclockwork/releases/latest"><img src="https://img.shields.io/github/v/release/patrickschiller/openclockwork" alt="Latest GitHub release"></a>
 </p>
 
-OpenClockwork 2.8.0 provides two operating modes in one open-source application.
+OpenClockwork 2.9.0 provides two operating modes in one open-source application.
 **Solo** helps an independent professional track personal work, organise customer
 projects, and produce timesheets without inventing an HR department. **Team**
 supports employee attendance, work schedules, leave, approvals, and tablet
 terminals. Both use the same self-hosted PostgreSQL, API, and responsive PWA.
+
+**New in 2.9.0.** Prepare weekly shift plans by hand or CSV, register
+PIN-only employees without credentials and optionally track output per
+activity. Operators can customise the installation's name, logo, accent
+colour and support link without a fork.
+[Feature guide](docs/TEAM_290.md) · [2.9.0 release notes](RELEASE_NOTES.md#openclockwork-v290)
 
 **New in 2.8.0.** Managers and HR can [ask an employee to review a
 booking](docs/TEAM_MODE.md#request-a-booking-correction) from **Working times**.
@@ -237,9 +243,10 @@ by default. HR administrators must explicitly include them in the on-screen
 report and CSV export; operators remain responsible for a lawful purpose,
 appropriate access, and retention periods for this personal data.
 
-For an upgrade from 2.7.2, back up PostgreSQL and attachments, deploy matching
-2.8.0 API and web images, and verify that the correction-request migration
-completed. [2.8.0 upgrade procedure](UPGRADING.md#required-for-280)
+For an upgrade from 2.8.0, back up PostgreSQL and attachments, deploy matching
+2.9.0 API and web images and verify the four migrations. Check integrations
+that expect every employee to have an email address.
+[2.9.0 upgrade procedure](UPGRADING.md#required-for-290)
 
 The PWA is online-first. A running timer remains server state while a device is
 offline; new writes require server confirmation and are not queued as offline
@@ -423,7 +430,7 @@ openssl rand -hex 32
 
 Open `.env.prod` in an editor and replace every `change-me` value:
 
-- Set `OPENCLOCKWORK_VERSION=2.8.0` for this release. Use the same explicit
+- Set `OPENCLOCKWORK_VERSION=2.9.0` for this release. Use the same explicit
   version for the API and web images; never deploy `latest`.
 - Put the first command's output into `POSTGRES_PASSWORD` and replace
   `change-me-database-password` inside `DATABASE_URL` with that exact same
@@ -609,6 +616,7 @@ checks.
 - [Roadmap and release priorities](ROADMAP.md)
 - [iPad terminal setup and operations (German)](docs/IPAD_TERMINAL_SETUP.de.md)
 - [PIN and authentication audit operations (German)](docs/TERMINAL_AUTH_OPERATIONS.de.md)
+- [2.9.0 release notes](RELEASE_NOTES.md#openclockwork-v290)
 - [2.8.0 release notes](RELEASE_NOTES.md#openclockwork-v280)
 - [Upgrade procedure](UPGRADING.md)
 - [Release process](RELEASING.md)

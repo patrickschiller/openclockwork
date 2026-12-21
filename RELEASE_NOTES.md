@@ -1,3 +1,41 @@
+# OpenClockwork v2.9.0
+
+## Weekly shift plans, optional accounts, branding and activity quantities
+
+- HR can prepare and activate a weekly schedule, manually or from a CSV.
+  A published assignment overrides the usual schedule only on its effective
+  dates. Changes during the week preserve completed days.
+  [Issue #92](https://github.com/patrickschiller/openclockwork/issues/92)
+- Team employees can record time by PIN without an email address or password.
+  HR can add or remove web access without recreating the employee. Removing it
+  invalidates existing sessions. QR scanning still requires a login.
+  [Issue #65](https://github.com/patrickschiller/openclockwork/issues/65)
+- Set your own installation name, logo, accent colour and operator support
+  link. Login, navigation, the PWA, terminals and HR working-time PDFs use
+  the same settings. OpenClockwork attribution is retained.
+  [Issue #57](https://github.com/patrickschiller/openclockwork/issues/57)
+- Optional output quantities use the unit recorded on the original activity
+  segment. Correct them without changing attendance or approvals and review
+  customer report and CSV totals by person, activity and unit. This is off
+  by default; review employee participation, access and retention before use.
+  [Issue #84](https://github.com/patrickschiller/openclockwork/issues/84)
+- The new controls are available in German, English and Swedish.
+  [Feature guide](docs/TEAM_290.md)
+
+## Upgrading from 2.8.0
+
+Back up PostgreSQL and attachments and deploy matching API and web images.
+Four migrations preserve existing credentials and schedules. Integrations
+must accept a null employee email and must not assume every worker can
+authenticate. No existing installation is opted into quantity capture.
+Refresh open tabs and installed PWAs.
+[Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.9.0/UPGRADING.md#required-for-290)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.9.0`
+- `ghcr.io/patrickschiller/openclockwork-web:2.9.0`
+
 # OpenClockwork v2.8.0
 
 ## Booking corrections and Swedish translation

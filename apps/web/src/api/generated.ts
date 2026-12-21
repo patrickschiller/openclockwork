@@ -2447,7 +2447,7 @@ export interface components {
       status: string;
       /** @example openclockwork-api */
       service: string;
-      /** @example 2.8.0 */
+      /** @example 2.9.0 */
       version: string;
       /** Format: date-time */
       utcTimestamp: string;

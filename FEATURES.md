@@ -1,9 +1,14 @@
 # OpenClockwork Features
 
-OpenClockwork 2.8.0 provides **Solo** personal work tracking and **Team** time and
+OpenClockwork 2.9.0 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
 data, and configuration under the operator's control, with German, English,
 and Swedish UI.
+
+[New in 2.9.0](docs/TEAM_290.md): HR weekly shift plans with import, Team
+employees without a web login, optional activity quantities with separate
+unit totals, and installation-wide operator branding. Quantity capture stays
+off until a manager or HR explicitly enables it.
 
 Team employee administration now has a searchable directory and dedicated HR
 profiles. From an employee's profile, HR can assign a work schedule, review
