@@ -483,6 +483,53 @@ it.each([
   },
 );
 
+it('puts clock-in with the chosen activity before the no-booking preset', async () => {
+  activityState.mockResolvedValueOnce(catalog);
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await openWarehouse();
+  const choice = await screen.findByRole('button', { name: 'Sortieren Lager' });
+  fireEvent.click(choice);
+  const start = screen.getByRole('button', {
+    name: 'Jetzt einstempeln',
+    description: 'LAGER-A · Sortieren',
+  });
+  const preset = screen.getByRole('button', {
+    name: 'Tätigkeitswahl übernehmen',
+    description: 'Nur vormerken – ohne Einstempeln',
+  });
+  const buttons = screen.getAllByRole('button');
+  expect(buttons.indexOf(choice)).toBeLessThan(buttons.indexOf(start));
+  expect(buttons.indexOf(start)).toBeLessThan(buttons.indexOf(preset));
+  expect(book).not.toHaveBeenCalled();
+  fireEvent.click(start);
+  await screen.findByText('Einstempeln bestätigt');
+  expect(book).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    { grant: 'secret-grant', action: 'clock-in', activityId: 'sorting' },
+    expect.any(AbortSignal),
+  );
+  expect(selectActivity).not.toHaveBeenCalled();
+});
+
+it('makes a preset-only receipt distinguishable from a clock-in', async () => {
+  activityState.mockResolvedValueOnce(catalog);
+  selectActivity.mockResolvedValueOnce({ outcome: 'remembered' });
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await openWarehouse();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Sortieren Lager' }),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Tätigkeitswahl übernehmen' }),
+  );
+  await screen.findByText(/Nicht eingestempelt.*Jetzt einstempeln/);
+  expect(book).not.toHaveBeenCalled();
+  expect(screen.queryByText('Einstempeln bestätigt')).toBeNull();
+  expect(screen.queryByText('Sortieren')).toBeNull();
+});
+
 it('can remember an explicitly chosen activity without clocking in', async () => {
   activityState.mockResolvedValueOnce(catalog);
   selectActivity.mockResolvedValueOnce({ outcome: 'remembered' });

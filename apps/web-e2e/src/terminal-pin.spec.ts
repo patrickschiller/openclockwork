@@ -367,6 +367,44 @@ test('Terminal PIN: paired PIN-only terminal explicitly clocks in and out withou
 test.describe('Terminal PIN with the activity picker enabled', () => {
   test.use({ catalogMode: 'single' });
 
+  test('shows the clock-in action on a portrait screen and distinguishes a preset from a booking', async ({
+    page,
+    terminal,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const project = required(terminal.projects[0], 'synthetic project');
+    const [activity] = project.activities;
+    await pair(page, terminal);
+    await identify(page, terminal);
+    await projectButton(page, project).click();
+    await page.getByRole('button', { name: /^Synthetic picking/ }).click();
+    const clockIn = page.getByRole('button', { name: 'Jetzt einstempeln' });
+    const preset = page.getByRole('button', {
+      name: 'Tätigkeitswahl übernehmen',
+    });
+    await expect(clockIn).toBeInViewport({ ratio: 1 });
+    await expect(clockIn).toContainText(activity.name);
+    await expect(preset).toContainText('Nur vormerken – ohne Einstempeln');
+    await preset.click();
+    await expect(page.getByText(/Nicht eingestempelt/)).toBeVisible();
+    expect(await terminal.listEntries()).toEqual([]);
+    await page.getByRole('button', { name: 'Vorgang beenden' }).click();
+    await identify(page, terminal);
+    await projectButton(page, project).click();
+    await expect(clockIn).toContainText(activity.name);
+    await book(page, clockIn, 'clock-in');
+    expect(await terminal.listEntries()).toEqual([
+      expect.objectContaining({ activityId: activity.id, clockOut: null }),
+    ]);
+    await page.getByRole('button', { name: 'Vorgang beenden' }).click();
+    await identify(page, terminal);
+    await book(
+      page,
+      page.getByRole('button', { name: 'Jetzt ausstempeln' }),
+      'clock-out',
+    );
+  });
+
   test('switches activity within one attendance and still clocks out with one tap', async ({
     page,
     terminal,

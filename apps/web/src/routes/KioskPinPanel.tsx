@@ -209,6 +209,8 @@ export function KioskPinPanel({
   const personalInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const startButton = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const primaryAction = useRef<HTMLButtonElement>(null);
 
   const setPhase = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -696,10 +698,30 @@ export function KioskPinPanel({
   const selection =
     activityOptions?.state === 'ready' ? activityOptions.selection : null;
   const selectedActivityId = selection?.activityId ?? null;
+  const selectedActivity = selection?.project.activities.find(
+    ({ id }) => id === selectedActivityId,
+  );
+  // Keep the one-tap clock-out in its usual place. After opening a project,
+  // put clock-in immediately after the choices, before the optional preset.
+  const clockInWithPicker = clockIn && !!selection;
   const pauseAction = identity?.pauseAction;
+  useEffect(() => {
+    // On portrait kiosks the branding panel precedes the controls. Reveal
+    // the next action without moving keyboard focus or submitting anything.
+    if (phase === 'quantity' || (phase === 'confirming' && selection)) {
+      panel.current?.scrollIntoView?.({ block: 'nearest' });
+      if (phase === 'confirming' && selection?.chosen)
+        primaryAction.current?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [phase, selection]);
   const bookingButton = identity && (
     <Button
-      className="min-h-14 w-full text-base"
+      ref={clockIn ? primaryAction : undefined}
+      className="h-auto min-h-14 w-full flex-col gap-0 whitespace-normal text-base"
+      aria-labelledby="kiosk-booking-label"
+      aria-describedby={
+        clockInWithPicker ? 'kiosk-booking-selection' : undefined
+      }
       disabled={!online}
       onClick={() =>
         void submit({
@@ -709,12 +731,25 @@ export function KioskPinPanel({
         })
       }
     >
-      {t(clockIn ? 'terminalPin.clockIn' : 'terminalPin.clockOut')}
+      <span id="kiosk-booking-label">
+        {t(clockIn ? 'terminalPin.clockIn' : 'terminalPin.clockOut')}
+      </span>
+      {clockInWithPicker && (
+        <span
+          id="kiosk-booking-selection"
+          className="max-w-full break-words text-sm font-normal"
+        >
+          {selectedActivity
+            ? selection.project.code + ' · ' + selectedActivity.name
+            : t('terminalPin.activityNone')}
+        </span>
+      )}
     </Button>
   );
 
   return (
     <div
+      ref={panel}
       className="w-full max-w-md space-y-4 rounded-2xl border bg-white p-5 text-slate-950"
       onPointerDown={() => {
         activityAt.current = Date.now();
@@ -797,7 +832,7 @@ export function KioskPinPanel({
           <p className="text-sm text-slate-600">
             {t('terminalPin.confirmHint')}
           </p>
-          {bookingButton}
+          {!clockInWithPicker && bookingButton}
           {pauseAction && (
             <Button
               className="min-h-14 w-full text-base"
@@ -852,11 +887,15 @@ export function KioskPinPanel({
               }
             />
           )}
+          {clockInWithPicker && bookingButton}
           {selection?.chosen && selectedActivityId && (
-            <div className="space-y-2">
+            <div className={clockIn ? 'border-t pt-3' : undefined}>
               <Button
-                className="min-h-14 w-full text-base"
-                variant="outline"
+                ref={clockIn ? undefined : primaryAction}
+                className="h-auto min-h-14 w-full flex-col gap-1 whitespace-normal text-base"
+                variant={clockIn ? 'outline' : 'default'}
+                aria-labelledby="kiosk-activity-label"
+                aria-describedby={clockIn ? 'kiosk-preset-hint' : undefined}
                 disabled={!online}
                 onClick={() =>
                   void submit({
@@ -865,15 +904,22 @@ export function KioskPinPanel({
                   })
                 }
               >
-                {t(
-                  clockIn
-                    ? 'terminalPin.activityApply'
-                    : 'terminalPin.activitySwitch',
+                <span id="kiosk-activity-label">
+                  {t(
+                    clockIn
+                      ? 'terminalPin.activityApply'
+                      : 'terminalPin.activitySwitch',
+                  )}
+                </span>
+                {clockIn && (
+                  <span
+                    className="text-sm font-semibold text-slate-700"
+                    id="kiosk-preset-hint"
+                  >
+                    {t('terminalPin.activityApplyHint')}
+                  </span>
                 )}
               </Button>
-              <p className="text-sm text-slate-600">
-                {t('terminalPin.activityApplyHint')}
-              </p>
             </div>
           )}
         </div>
@@ -904,6 +950,9 @@ export function KioskPinPanel({
                     : `terminalBreaks.success.${result.receipt.action}`,
             )}
           </p>
+          {result.kind === 'activity' && result.outcome === 'remembered' && (
+            <p className="font-medium">{t('terminalPin.notClockedIn')}</p>
+          )}
           {result.kind === 'booking' && phase !== 'quantity' && (
             <p className="text-sm">
               {t('terminalPin.successTime', {
