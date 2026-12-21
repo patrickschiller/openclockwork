@@ -317,6 +317,96 @@ describe('AdminProjectsPage', () => {
     });
   });
 
+  it('filters cards by code or name without changing the assignment matrix', async () => {
+    const { AdminProjectsPage } = await import('./AdminProjectsPage');
+    renderWithProviders(<AdminProjectsPage />);
+    const input = screen.getByRole('searchbox', {
+      name: 'Projekt nach Code oder Name suchen',
+    });
+    await screen.findByText('Website Relaunch');
+    fireEvent.change(input, { target: { value: '  prj-002 ' } });
+    expect(screen.queryByText('Website Relaunch')).toBeNull();
+    expect(screen.getByText('ERP-Einführung')).toBeDefined();
+    expect(
+      screen.getByRole('checkbox', { name: /Anna Müller.*PRJ-001/ }),
+    ).toBeDefined();
+    fireEvent.change(input, { target: { value: 'relaunch' } });
+    expect(screen.getByText('Website Relaunch')).toBeDefined();
+    expect(screen.queryByText('ERP-Einführung')).toBeNull();
+  });
+
+  it('opens the project report directly with a local, inclusive date range', async () => {
+    const { AdminProjectsPage } = await import('./AdminProjectsPage');
+    renderWithProviders(<AdminProjectsPage />, {
+      initialPath:
+        '/admin/projects#report=PRJ-001&from=2026-07-01&to=2026-07-04',
+    });
+    const dialog = within(await screen.findByRole('dialog'));
+    await dialog.findByRole('table');
+    expect(projectReportMock).toHaveBeenCalledExactlyOnceWith(
+      'p-1',
+      new Date(2026, 6, 1).toISOString(),
+      new Date(2026, 6, 4, 23, 59, 59, 999).toISOString(),
+    );
+    fireEvent.click(dialog.getByRole('button', { name: 'Schließen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it.each(['PRJ-999', 'p-1'])(
+    'does not fetch an unknown project code %s from a link',
+    async (code) => {
+      const { AdminProjectsPage } = await import('./AdminProjectsPage');
+      renderWithProviders(<AdminProjectsPage />, {
+        initialPath: '/admin/projects#report=' + code,
+      });
+      await screen.findByText('Website Relaunch');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(projectReportMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('never loads a linked report for an employee without project access', async () => {
+    role = 'Employee';
+    const { AdminProjectsPage } = await import('./AdminProjectsPage');
+    renderWithProviders(<AdminProjectsPage />, {
+      initialPath: '/admin/projects#report=PRJ-001',
+    });
+    expect(screen.getByRole('alert')).toBeDefined();
+    expect(projectReportMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['from=2026-02-31', 'to=bad', 'from=2026-07-05&to=2026-07-04'])(
+    'does not fall back to an unfiltered report for an invalid range (%s)',
+    async (range) => {
+      const { AdminProjectsPage } = await import('./AdminProjectsPage');
+      renderWithProviders(<AdminProjectsPage />, {
+        initialPath: '/admin/projects#report=PRJ-001&' + range,
+      });
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(dialog.getByRole('alert').textContent).toContain(
+        'gültigen Zeitraum',
+      );
+      expect(projectReportMock).not.toHaveBeenCalled();
+      expect(
+        (dialog.getByRole('button', { name: /CSV/ }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(true);
+    },
+  );
+
+  it('does not confuse an unavailable report with a valid empty result', async () => {
+    projectReportMock.mockRejectedValueOnce(new Error('offline'));
+    const { AdminProjectsPage } = await import('./AdminProjectsPage');
+    renderWithProviders(<AdminProjectsPage />, {
+      initialPath: '/admin/projects#report=PRJ-001',
+    });
+    const dialog = within(await screen.findByRole('dialog'));
+    expect((await dialog.findByRole('alert')).textContent).toContain(
+      'nicht geladen',
+    );
+    expect(dialog.queryByText(/Keine Buchungen/)).toBeNull();
+  });
+
   it('shows catalog and legacy activity labels in the existing customer report column', async () => {
     const { AdminProjectsPage } = await import('./AdminProjectsPage');
     renderWithProviders(<AdminProjectsPage />);

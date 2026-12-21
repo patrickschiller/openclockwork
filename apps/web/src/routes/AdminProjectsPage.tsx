@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileBarChart, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -120,6 +121,8 @@ function PlanBar({
 export function AdminProjectsPage() {
   const user = useCurrentUser();
   const { t } = useI18n();
+  const { hash, search } = useLocation();
+  const navigate = useNavigate();
   const isAuthorized = user.role === 'Manager' || user.role === 'HRAdmin';
 
   const qc = useQueryClient();
@@ -143,7 +146,23 @@ export function AdminProjectsPage() {
     id: string | null;
     draft: ProjectDraft;
   } | null>(null);
-  const [reportProject, setReportProject] = useState<ProjectDto | null>(null);
+  const [filter, setFilter] = useState('');
+  const query = filter.trim().toLowerCase();
+  const matchingProjects = projects.data?.filter(
+    (p) => !query || (p.code + ' ' + p.name).toLowerCase().includes(query),
+  );
+  // Fragments stay out of HTTP request logs. A link may only select an
+  // existing, visible project; never pass a URL-supplied ID to the API.
+  const params = new URLSearchParams(hash.slice(1));
+  const code = params.get('report');
+  const reportProject = projects.data?.find((p) => p.code === code);
+  const setReport = (project?: ProjectDto) => {
+    const next = project ? new URLSearchParams({ report: project.code }) : null;
+    navigate(
+      { search, hash: next ? '#' + next.toString() : '' },
+      { replace: true },
+    );
+  };
 
   if (!isAuthorized) {
     return (
@@ -172,20 +191,30 @@ export function AdminProjectsPage() {
       </div>
 
       <QuantitySettings />
+      <div className="space-y-1">
+        <Label htmlFor="project-filter">{t('projects.filter')}</Label>
+        <Input
+          id="project-filter"
+          type="search"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+        />
+      </div>
+      {projects.isError && <p role="alert">{t('projects.loadFailed')}</p>}
       <div className="grid gap-4">
-        {projects.data?.map((p) => (
+        {matchingProjects?.map((p) => (
           <ProjectCard
             key={p.id}
             project={p}
             onEdit={() => setEditing({ id: p.id, draft: fromProject(p) })}
-            onReport={() => setReportProject(p)}
+            onReport={() => setReport(p)}
             onChanged={() => qc.invalidateQueries({ queryKey: ['projects'] })}
           />
         ))}
-        {projects.data && projects.data.length === 0 && (
+        {matchingProjects?.length === 0 && (
           <Card>
             <CardContent className="py-8 text-center text-sm text-muted-foreground">
-              {t('projects.none')}
+              {t(query ? 'projects.noMatch' : 'projects.none')}
             </CardContent>
           </Card>
         )}
@@ -209,8 +238,11 @@ export function AdminProjectsPage() {
       )}
       {reportProject && (
         <ProjectReportDialog
+          key={hash}
           project={reportProject}
-          onClose={() => setReportProject(null)}
+          initialFrom={params.get('from') ?? ''}
+          initialTo={params.get('to') ?? ''}
+          onClose={() => setReport()}
         />
       )}
     </div>
@@ -276,7 +308,7 @@ function ProjectCard({
 
         <div className="flex flex-wrap justify-end gap-2">
           <ProjectActivityCatalog project={project} />
-          <Button variant="ghost" size="sm" onClick={onReport}>
+          <Button variant="outline" size="sm" onClick={onReport}>
             <FileBarChart className="mr-1 h-4 w-4" /> {t('projects.report')}
           </Button>
           <Button variant="ghost" size="sm" onClick={onEdit}>
@@ -896,28 +928,50 @@ export function reportToCsv(
   );
 }
 
+function validReportDate(value: string) {
+  if (!value) return true;
+  const date = new Date(value + 'T00:00:00Z');
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+  );
+}
+
 function ProjectReportDialog({
   project,
+  initialFrom,
+  initialTo,
   onClose,
 }: {
   project: ProjectDto;
+  initialFrom: string;
+  initialTo: string;
   onClose: () => void;
 }) {
   const { t, languageTag, formatDate } = useI18n();
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState(initialTo);
 
-  const fromIso = from ? new Date(`${from}T00:00:00`).toISOString() : undefined;
-  const toIso = to ? new Date(`${to}T23:59:59`).toISOString() : undefined;
+  const validRange =
+    validReportDate(from) &&
+    validReportDate(to) &&
+    (!from || !to || from <= to);
+  const fromIso =
+    validRange && from ? new Date(`${from}T00:00:00`).toISOString() : undefined;
+  const toIso =
+    validRange && to ? new Date(`${to}T23:59:59.999`).toISOString() : undefined;
   const report = useQuery({
     queryKey: ['project-report', project.id, fromIso ?? null, toIso ?? null],
     queryFn: () => api.projectReport(project.id, fromIso, toIso),
+    enabled: validRange,
   });
 
   const [exportFailed, setExportFailed] = useState(false);
   const compact = useCompactTouchscreen();
   const [editing, setEditing] = useState<string | null>(null);
-  const allowEdit = !!report.data?.quantityTotals && !report.isError;
+  const allowEdit =
+    validRange && !!report.data?.quantityTotals && !report.isError;
   const entry = useQuery({
     queryKey: ['time-entries', 'detail', editing],
     queryFn: () => api.timeEntry(editing ?? ''),
@@ -933,6 +987,7 @@ function ProjectReportDialog({
   const qc = useQueryClient();
 
   const downloadCsv = async () => {
+    if (!validRange) return;
     // Re-check the server-side opt-in and authorization, never export a stale cached report.
     setExportFailed(false);
     const current = await report.refetch();
@@ -988,6 +1043,7 @@ function ProjectReportDialog({
             variant="outline"
             size="sm"
             disabled={
+              !validRange ||
               report.isError ||
               report.isFetching ||
               !report.data ||
@@ -1001,7 +1057,16 @@ function ProjectReportDialog({
 
         {exportFailed && <p role="alert">{t('quantities.downloadFailed')}</p>}
         <div className="max-h-[50dvh] overflow-auto">
-          {!report.isError && report.data && report.data.rows.length > 0 ? (
+          {!validRange || report.isError ? (
+            <p
+              className="py-6 text-center text-sm text-destructive"
+              role="alert"
+            >
+              {t(
+                validRange ? 'projects.reportFailed' : 'projects.invalidRange',
+              )}
+            </p>
+          ) : report.data && report.data.rows.length > 0 ? (
             compact ? (
               <CompactReport report={report.data} onEdit={setEditing} />
             ) : (
