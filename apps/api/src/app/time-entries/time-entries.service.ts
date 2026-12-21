@@ -2432,10 +2432,11 @@ export class TimeEntriesService {
       ...toTimeEntryDto(row),
       ...(enabled &&
         row.activityId &&
-        row.clockOut &&
         row.approvalMode !== 'Solo' && {
-          quantity: row.quantity,
-          quantityUnit: row.quantityUnit,
+          // A catalog segment keeps a stable nullable shape while running.
+          // An inactive feature still omits both fields entirely.
+          quantity: row.clockOut ? row.quantity : null,
+          quantityUnit: row.clockOut ? row.quantityUnit : null,
         }),
       summary: summaries.get(row.id) ?? null,
     }));
