@@ -473,6 +473,10 @@ export class ReportsService {
           to: query.to,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           generatedAt: new Date(),
+          branding: await tx.installationBranding.findUnique({
+            where: { id: 1 },
+            select: { name: true, icon192: true, accent: true },
+          }),
           locale: query.locale ?? 'de',
           employees: employees.map(({ _count, ...employee }) => ({
             ...employee,

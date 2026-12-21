@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { BrandingSettings } from '../BrandingSettings';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -71,6 +72,7 @@ export function SoloSettingsPage() {
         />
       )}
       <PasswordEditor />
+      <BrandingSettings />
       <ModeEditor installation={installation.data} />
       {solo && (
         <Button variant="outline" onClick={() => setHistory(true)}>

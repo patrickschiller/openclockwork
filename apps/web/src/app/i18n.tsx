@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import {brandingDe,brandingEn,brandingSv} from './branding-i18n';
 import { soloDe, soloEn, soloSv } from './solo-i18n';
 import {
   terminalPinDe,
@@ -63,6 +64,7 @@ const de: Catalog = {
   'approvals.rejectHint': 'z. B. „Bitte als Zeitkorrektur einreichen“',
   'reports.downloadStem': 'arbeitszeiten',
   ...employeeDirectoryDe,
+  ...brandingDe,
   ...employeeProfileDe,
   ...workingTimeDe,
   ...correctionPromptDe,
@@ -937,6 +939,7 @@ const en: Catalog = {
   'approvals.rejectHint': 'e.g. “Please submit a time adjustment”',
   'reports.downloadStem': 'working-times',
   ...employeeDirectoryEn,
+  ...brandingEn,
   ...employeeProfileEn,
   ...workingTimeEn,
   ...correctionPromptEn,
@@ -1798,6 +1801,7 @@ const sv: Catalog = {
   'approvals.rejectHint': 't.ex. ”Skicka in en tidskorrigering”',
   'reports.downloadStem': 'arbetstider',
   ...employeeDirectorySv,
+  ...brandingSv,
   ...employeeProfileSv,
   ...workingTimeSv,
   ...correctionPromptSv,

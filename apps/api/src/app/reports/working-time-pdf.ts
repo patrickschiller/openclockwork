@@ -21,6 +21,11 @@ export interface WorkingTimePdfEmployee {
 }
 
 export interface WorkingTimePdfInput {
+  branding?: {
+    name: string | null;
+    icon192: Uint8Array | null;
+    accent: string | null;
+  } | null;
   from: string;
   to: string;
   timeZone: string;
@@ -214,6 +219,7 @@ export async function renderWorkingTimePdf(
     throw new Error('The bundled working-time PDF font is missing');
   const boldFont = fontPath('NotoSans-Bold.ttf') ?? regularFont;
   const text = labels[input.locale];
+  const brandName = input.branding?.name ?? 'OpenClockwork';
   const doc = new PDFDocument({
     size: 'A4',
     layout: 'landscape',
@@ -223,7 +229,7 @@ export async function renderWorkingTimePdf(
     font: regularFont,
     info: {
       Title: text.title,
-      Author: 'OpenClockwork',
+      Author: brandName,
       Subject: `${input.from} - ${input.to} (${input.timeZone})`,
       CreationDate: input.generatedAt,
       ModDate: input.generatedAt,
@@ -294,14 +300,33 @@ export async function renderWorkingTimePdf(
     y += headerHeight;
   };
 
+  const brandHeading = (gap: number) => {
+    const icon = input.branding?.icon192;
+    if (icon) {
+      doc.image(Buffer.from(icon), MARGIN + contentWidth - 26, y, {
+        fit: [25, 25],
+      });
+    }
+    if (input.branding?.accent)
+      doc.rect(MARGIN, y - 5, contentWidth, 2).fill(input.branding.accent);
+    const heading = brandName + ' | ' + text.title;
+    doc.font('Bold').fontSize(16);
+    const available = contentWidth - (icon ? 38 : 0);
+    const size = Math.min(
+      16,
+      (16 * available) / Math.max(1, doc.widthOfString(heading)),
+    );
+    paragraph(heading, {
+      size,
+      bold: true,
+      gap: icon ? Math.max(12, gap) : gap,
+    });
+  };
+
   const startPage = (employee: WorkingTimePdfEmployee, firstPage: boolean) => {
     doc.addPage();
     y = MARGIN;
-    paragraph(`OpenClockwork | ${text.title}`, {
-      size: 16,
-      bold: true,
-      gap: 7,
-    });
+    brandHeading(7);
     paragraph(identityText(`${employee.firstName} ${employee.lastName}`), {
       size: 12,
       bold: true,
@@ -480,11 +505,7 @@ export async function renderWorkingTimePdf(
   if (input.employees.length === 0) {
     doc.addPage();
     y = MARGIN;
-    paragraph(`OpenClockwork | ${text.title}`, {
-      size: 16,
-      bold: true,
-      gap: 10,
-    });
+    brandHeading(10);
     paragraph(
       `${text.period}: ${period}  |  ${text.timeZone}: ${input.timeZone}`,
     );
@@ -512,10 +533,17 @@ export async function renderWorkingTimePdf(
       .font('Regular')
       .fontSize(7)
       .fillColor(MUTED_COLOR)
-      .text('OpenClockwork', MARGIN, footerY, {
-        width: contentWidth / 2,
-        lineBreak: false,
-      });
+      .text(
+        brandName === 'OpenClockwork'
+          ? brandName
+          : brandName + ' · OpenClockwork',
+        MARGIN,
+        footerY,
+        {
+          width: contentWidth / 2,
+          lineBreak: false,
+        },
+      );
     doc.text(
       `${text.page} ${index + 1} ${text.of} ${pageRange.count}`,
       MARGIN + contentWidth / 2,

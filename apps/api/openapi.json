@@ -439,6 +439,126 @@
         "tags": ["installation"]
       }
     },
+    "/api/installation/branding": {
+      "get": {
+        "operationId": "BrandingController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicBrandingDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["installation"]
+      },
+      "put": {
+        "operationId": "BrandingController_change",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBrandingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicBrandingDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["installation"]
+      }
+    },
+    "/api/installation/branding/icon/{size}": {
+      "get": {
+        "operationId": "BrandingController_icon",
+        "parameters": [
+          {
+            "name": "size",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["installation"]
+      }
+    },
+    "/api/installation/branding/app.webmanifest": {
+      "get": {
+        "operationId": "BrandingController_app",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/manifest+json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": ["installation"]
+      }
+    },
+    "/api/installation/branding/kiosk.webmanifest": {
+      "get": {
+        "operationId": "BrandingController_kiosk",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/manifest+json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": ["installation"]
+      }
+    },
     "/api/customers": {
       "get": {
         "operationId": "CustomersController_list",
@@ -6400,6 +6520,61 @@
           "vacationDaysCarryOverExpired",
           "vacationDaysAdjustment"
         ]
+      },
+      "PublicBrandingDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "accent": {
+            "type": "string",
+            "nullable": true
+          },
+          "supportUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasLogo": {
+            "type": "boolean"
+          }
+        },
+        "required": ["revision", "name", "accent", "supportUrl", "hasLogo"]
+      },
+      "UpdateBrandingDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Empty string restores the product name."
+          },
+          "accent": {
+            "type": "string",
+            "example": "#156D62",
+            "description": "Hex colour or empty for the default."
+          },
+          "supportUrl": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Public HTTPS operator support link, or empty."
+          },
+          "logo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 90000,
+            "description": "512px square PNG data URI. Omit to keep the current logo, null to clear."
+          }
+        },
+        "required": ["revision", "name", "accent", "supportUrl"]
       },
       "CustomerDto": {
         "type": "object",

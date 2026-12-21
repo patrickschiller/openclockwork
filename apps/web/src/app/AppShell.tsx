@@ -23,6 +23,7 @@ import {
   BirthdayCelebration,
   BIRTHDAY_DISMISS_EVENT,
 } from './BirthdayCelebration';
+import { BrandLinks } from './branding';
 import { BrandMark } from './BrandMark';
 import { APP_VERSION } from './app-version';
 
@@ -33,12 +34,7 @@ export function AppShell({
   solo?: boolean;
   compactTouchscreen?: boolean;
 }) {
-  const {
-    user,
-    logout,
-    birthdayGreeting,
-    dismissBirthdayGreeting,
-  } = useAuth();
+  const { user, logout, birthdayGreeting, dismissBirthdayGreeting } = useAuth();
   const { t, enumLabel } = useI18n();
   useRealtimeInvalidation();
   const install = useInstallPrompt();
@@ -64,7 +60,8 @@ export function AppShell({
     if (!birthdayGreeting) return;
     const handleDismiss = () => dismissBirthdayGreeting();
     window.addEventListener(BIRTHDAY_DISMISS_EVENT, handleDismiss);
-    return () => window.removeEventListener(BIRTHDAY_DISMISS_EVENT, handleDismiss);
+    return () =>
+      window.removeEventListener(BIRTHDAY_DISMISS_EVENT, handleDismiss);
   }, [birthdayGreeting, dismissBirthdayGreeting]);
 
   return (
@@ -133,6 +130,9 @@ export function AppShell({
                 <DropdownMenuLabel>{t('shell.profile')}</DropdownMenuLabel>
               )}
               <DropdownMenuSeparator />
+              <div className="p-2">
+                <BrandLinks />
+              </div>
               <DropdownMenuItem
                 onSelect={logout}
                 className="gap-2 text-destructive"

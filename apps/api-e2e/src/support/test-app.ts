@@ -20,6 +20,7 @@ const RESET_SQL = `
   TRUNCATE TABLE
     "LoginAttemptState",
     "AuthSession",
+    "InstallationBranding",
     "InstallationSettings",
     "InstallationEvent",
     "SoloPolicy",

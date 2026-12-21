@@ -877,3 +877,14 @@ model TeamProxyAudit {
   @@index([employeeId, occurredAt])
   @@index([resourceKind, resourceId])
 }
+
+/// Only explicitly public branding data. Never include administration or account data.
+model InstallationBranding {
+  id         Int     @id @default(1)
+  revision   Int     @default(0)
+  name       String? @db.VarChar(60)
+  accent     String? @db.VarChar(7)
+  supportUrl String? @db.VarChar(500)
+  icon192    Bytes?
+  icon512    Bytes?
+}

@@ -180,6 +180,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/installation/branding': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrandingController_get'];
+    put: operations['BrandingController_change'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/installation/branding/icon/{size}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrandingController_icon'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/installation/branding/app.webmanifest': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrandingController_app'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/installation/branding/kiosk.webmanifest': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrandingController_kiosk'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/customers': {
     parameters: {
       query?: never;
@@ -2204,6 +2268,27 @@ export interface components {
       vacationDaysCarryOverUsed: number | null;
       vacationDaysCarryOverExpired: number | null;
       vacationDaysAdjustment: number | null;
+    };
+    PublicBrandingDto: {
+      revision: number;
+      name: string | null;
+      accent: string | null;
+      supportUrl: string | null;
+      hasLogo: boolean;
+    };
+    UpdateBrandingDto: {
+      revision: number;
+      /** @description Empty string restores the product name. */
+      name: string;
+      /**
+       * @description Hex colour or empty for the default.
+       * @example #156D62
+       */
+      accent: string;
+      /** @description Public HTTPS operator support link, or empty. */
+      supportUrl: string;
+      /** @description 512px square PNG data URI. Omit to keep the current logo, null to clear. */
+      logo?: string | null;
     };
     CustomerDto: {
       /** Format: uuid */
@@ -4528,6 +4613,111 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PersonalSummaryResponse'];
+        };
+      };
+    };
+  };
+  BrandingController_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicBrandingDto'];
+        };
+      };
+    };
+  };
+  BrandingController_change: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateBrandingDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicBrandingDto'];
+        };
+      };
+    };
+  };
+  BrandingController_icon: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        size: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/png': string;
+        };
+      };
+    };
+  };
+  BrandingController_app: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/manifest+json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  BrandingController_kiosk: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/manifest+json': {
+            [key: string]: unknown;
+          };
         };
       };
     };
