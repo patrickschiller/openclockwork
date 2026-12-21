@@ -1256,6 +1256,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/terminals/kiosk/quantity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TerminalAuthController_quantity'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/terminals/audit-events': {
     parameters: {
       query?: never;
@@ -3721,7 +3737,20 @@ export interface components {
        */
       activityId: string;
     };
+    KioskQuantityPromptDto: {
+      /** @description One-use permission for this closed segment only. Do not log or persist. */
+      permission: string;
+      activity: string;
+      unit: string;
+      /** Format: date-time */
+      clockIn: string;
+      /** Format: date-time */
+      clockOut: string;
+      /** Format: date-time */
+      expiresAt: string;
+    };
     SelectKioskActivityResultDto: {
+      quantityPrompt?: components['schemas']['KioskQuantityPromptDto'];
       /**
        * @description Successful selection consumes the PIN grant and challenge.
        * @enum {string}
@@ -3745,6 +3774,7 @@ export interface components {
       activityId?: string;
     };
     BookTerminalResultDto: {
+      quantityPrompt?: components['schemas']['KioskQuantityPromptDto'];
       /** @enum {string} */
       code: 'TERMINAL_BOOKED';
       /** @enum {string} */
@@ -3753,6 +3783,11 @@ export interface components {
       bookedAt: string;
       /** Format: uuid */
       receiptId: string;
+    };
+    KioskQuantityDto: {
+      permission: string;
+      /** @description Positive whole number or explicit null to skip and discard the permission. */
+      quantity: number | null;
     };
     TerminalAuditEventDto: {
       id: string;
@@ -6901,6 +6936,28 @@ export interface operations {
         content: {
           'application/json': components['schemas']['BookTerminalResultDto'];
         };
+      };
+    };
+  };
+  TerminalAuthController_quantity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KioskQuantityDto'];
+      };
+    };
+    responses: {
+      /** @description Quantity saved or optional prompt skipped. The booking itself is unchanged. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

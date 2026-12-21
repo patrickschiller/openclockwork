@@ -371,6 +371,7 @@ export function KioskPage() {
               deviceToken={deviceToken}
               online={online}
               serverOffsetMs={serverOffsetMs}
+              timeZone={state.terminal.timeZone}
               authConfigVersion={state.terminal.authConfigVersion}
               onDeviceRevoked={() => {
                 setDeviceToken(null);

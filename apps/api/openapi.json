@@ -3732,6 +3732,33 @@
         "tags": ["terminal-auth"]
       }
     },
+    "/api/terminals/kiosk/quantity": {
+      "post": {
+        "operationId": "TerminalAuthController_quantity",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskQuantityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Quantity saved or optional prompt skipped. The booking itself is unchanged."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["terminal-auth"]
+      }
+    },
     "/api/terminals/audit-events": {
       "get": {
         "operationId": "TerminalAuthController_events",
@@ -10611,9 +10638,47 @@
         },
         "required": ["grant", "activityId"]
       },
+      "KioskQuantityPromptDto": {
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string",
+            "description": "One-use permission for this closed segment only. Do not log or persist."
+          },
+          "activity": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "clockIn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clockOut": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "permission",
+          "activity",
+          "unit",
+          "clockIn",
+          "clockOut",
+          "expiresAt"
+        ]
+      },
       "SelectKioskActivityResultDto": {
         "type": "object",
         "properties": {
+          "quantityPrompt": {
+            "$ref": "#/components/schemas/KioskQuantityPromptDto"
+          },
           "outcome": {
             "type": "string",
             "enum": ["remembered", "switched", "unchanged"],
@@ -10663,6 +10728,9 @@
       "BookTerminalResultDto": {
         "type": "object",
         "properties": {
+          "quantityPrompt": {
+            "$ref": "#/components/schemas/KioskQuantityPromptDto"
+          },
           "code": {
             "type": "string",
             "enum": ["TERMINAL_BOOKED"]
@@ -10681,6 +10749,23 @@
           }
         },
         "required": ["code", "action", "bookedAt", "receiptId"]
+      },
+      "KioskQuantityDto": {
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "nullable": true,
+            "description": "Positive whole number or explicit null to skip and discard the permission."
+          }
+        },
+        "required": ["permission", "quantity"]
       },
       "TerminalAuditEventDto": {
         "type": "object",

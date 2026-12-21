@@ -19,12 +19,14 @@ const identify = vi.fn();
 const book = vi.fn();
 const activityState = vi.fn();
 const selectActivity = vi.fn();
+const submitQuantity = vi.fn();
 vi.mock('../api/terminal-device', () => ({
   createKioskChallenge: (...args: unknown[]) => challenge(...args),
   identifyAtKiosk: (...args: unknown[]) => identify(...args),
   bookAtKiosk: (...args: unknown[]) => book(...args),
   loadKioskActivityState: (...args: unknown[]) => activityState(...args),
   selectKioskActivity: (...args: unknown[]) => selectActivity(...args),
+  submitKioskQuantity: (...args: unknown[]) => submitQuantity(...args),
 }));
 const onDeviceRevoked = vi.fn();
 const props = {
@@ -934,4 +936,142 @@ it('forgets entered credentials after inactivity and never authenticates offline
       .hasAttribute('disabled'),
   ).toBe(true);
   expect(identify).not.toHaveBeenCalled();
+});
+
+const quantityPrompt = () => ({
+  permission: 'once-only-private',
+  activity: 'Verpacken',
+  unit: 'Kisten',
+  clockIn: '2026-09-30T06:00:00Z',
+  clockOut: '2026-09-30T08:00:00Z',
+  expiresAt: new Date(Date.now() + 30000).toISOString(),
+});
+const tap = (name: string) =>
+  fireEvent.click(screen.getByRole('button', { name }));
+async function stopWithQuantity() {
+  identifyForClockOut();
+  book.mockResolvedValueOnce({
+    ...receipt,
+    action: 'clock-out',
+    quantityPrompt: quantityPrompt(),
+  });
+  const rendered = renderWithProviders(
+    <KioskPinPanel {...props} timeZone="Europe/Berlin" />,
+  );
+  enterPin();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Jetzt ausstempeln' }),
+  );
+  await screen.findByText('Ausstempeln bestätigt');
+  return rendered;
+}
+
+it('shows only the finished activity after a change, and saves once without a new PIN, booking or browser keyboard', async () => {
+  identifyForClockOut();
+  activityState.mockResolvedValueOnce(catalog);
+  selectActivity.mockResolvedValueOnce({
+    outcome: 'switched',
+    quantityPrompt: quantityPrompt(),
+  });
+  // Observe both stores explicitly: the Node test environment may not
+  // implement web storage, even though a kiosk browser always exposes it.
+  const writes = vi.fn();
+  for (const name of ['localStorage', 'sessionStorage']) {
+    vi.stubGlobal(name, {
+      getItem: () => null,
+      setItem: writes,
+      removeItem: vi.fn(),
+    });
+  }
+  submitQuantity.mockResolvedValueOnce(undefined);
+  renderWithProviders(<KioskPinPanel {...props} />);
+  enterPin();
+  await openWarehouse();
+  tap('Sortieren Lager');
+  tap('Tätigkeit wechseln');
+  await screen.findByText('Tätigkeit gewechselt');
+  expect(screen.getByText('Verpacken')).toBeTruthy();
+  expect(screen.queryByText(/Alex E\./)).toBeNull();
+  expect(document.querySelector('input')).toBeNull();
+  expect(document.body.innerHTML).not.toContain('once-only-private');
+  expect(JSON.stringify(writes.mock.calls)).not.toContain('once-only-private');
+  const save = screen.getByRole('button', {
+    name: 'Menge speichern',
+  }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  tap('0');
+  expect(save.disabled).toBe(true);
+  tap('3');
+  tap('4');
+  tap('Letzte Ziffer löschen');
+  tap('6');
+  expect(screen.getByText('36 Kisten')).toBeTruthy();
+  fireEvent.click(save);
+  fireEvent.click(save);
+  await screen.findByText('Menge gespeichert');
+  expect(submitQuantity).toHaveBeenCalledExactlyOnceWith(
+    'device-only',
+    { permission: 'once-only-private', quantity: 36 },
+    expect.any(AbortSignal),
+  );
+  expect(identify).toHaveBeenCalledTimes(1);
+  expect(book).not.toHaveBeenCalled();
+  expect(selectActivity).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('36 Kisten')).toBeNull();
+});
+
+it('confirms one-tap clock-out before the optional number and discards a skip', async () => {
+  submitQuantity.mockResolvedValueOnce(undefined);
+  await stopWithQuantity();
+  expect(screen.getByText(/08:00:00.*10:00:00/)).toBeTruthy();
+  expect(book).toHaveBeenCalledTimes(1);
+  expect(submitQuantity).not.toHaveBeenCalled();
+  for (let i = 0; i < 10; i++) tap('9');
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Menge speichern',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  tap('Überspringen');
+  await screen.findByRole('button', { name: 'Mit PIN anmelden' });
+  expect(submitQuantity).toHaveBeenCalledExactlyOnceWith('device-only', {
+    permission: 'once-only-private',
+    quantity: null,
+  });
+  expect(screen.queryByText('Verpacken')).toBeNull();
+  expect(book).toHaveBeenCalledTimes(1);
+});
+
+it.each(['timeout', 'blur', 'offline'])(
+  'forgets output on %s and never submits it automatically',
+  async (reason) => {
+    const rendered = await stopWithQuantity();
+    tap('7');
+    if (reason === 'timeout') {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(Date.now() + 30_500));
+    } else if (reason === 'offline')
+      rendered.rerender(<KioskPinPanel {...props} online={false} />);
+    else fireEvent.blur(window);
+    await screen.findByRole('button', { name: 'Mit PIN anmelden' });
+    expect(screen.queryByText('7 Kisten')).toBeNull();
+    expect(screen.queryByText('Verpacken')).toBeNull();
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(submitQuantity).not.toHaveBeenCalled();
+  },
+);
+
+it('fails only the optional step after a network error, with no replay of the completed booking', async () => {
+  submitQuantity.mockRejectedValueOnce(new Error('offline'));
+  await stopWithQuantity();
+  tap('8');
+  tap('Menge speichern');
+  await screen.findByText(/Zeit gebucht.*Eintragseditor/);
+  expect(book).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('Verpacken')).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Jetzt ausstempeln' }),
+  ).toBeNull();
 });

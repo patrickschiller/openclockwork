@@ -210,6 +210,253 @@ describe('Authenticated terminal activity choice and switch', () => {
     });
   }
 
+  const output = (
+    token: string,
+    permission: string,
+    quantity: unknown,
+    extra: object = {},
+  ) =>
+    ctx.http
+      .post(`${kiosk}/quantity`)
+      .auth(token, { type: 'bearer' })
+      .send({ permission, quantity, ...extra });
+
+  const enableOutput = (token: string, enabled: boolean) =>
+    ctx.http
+      .put('/api/projects/quantity-settings')
+      .auth(token, { type: 'bearer' })
+      .send({ enabled })
+      .expect(200);
+
+  async function startWithOutput({
+    enabled = true,
+    unit = 'Wagen' as string | null,
+  } = {}) {
+    setTime('08:00');
+    const f = await fixture();
+    const first = await catalog(f.employee.id, 'SORT');
+    await ctx.prisma.activity.update({
+      where: { id: first.id },
+      data: { quantityUnit: unit },
+    });
+    if (enabled) await enableOutput(f.hrToken, true);
+    const opening = await grant(f);
+    const { body } = await book(f.deviceToken, opening.grant, 'clock-in', {
+      activityId: first.id,
+    }).expect(201);
+    expect(body).not.toHaveProperty('quantityPrompt');
+    setTime('09:00');
+    // Administrative actions below need a new session after the hour-long shift.
+    return { ...f, first, hrToken: await login(ctx.http, f.hr.email) };
+  }
+
+  it('immediately switches, accepts one output only for the previous segment, then offers the final segment after the one-tap stop', async () => {
+    const f = await startWithOutput();
+    const second = await catalog(f.employee.id, 'PACK');
+    await ctx.prisma.activity.update({
+      where: { id: second.id },
+      data: { quantityUnit: 'Kisten' },
+    });
+    const same = await grant(f);
+    expect(
+      (await activity(f.deviceToken, same.grant, f.first.id).expect(200)).body,
+    ).toEqual({ outcome: 'unchanged' });
+    const move = await grant(f);
+    const switched = await activity(
+      f.deviceToken,
+      move.grant,
+      second.id,
+    ).expect(200);
+    expect(switched.headers['cache-control']).toBe('no-store');
+    expect(switched.body).toEqual({
+      outcome: 'switched',
+      quantityPrompt: {
+        activity: 'Activity SORT',
+        unit: 'Wagen',
+        clockIn: at('08:00').toISOString(),
+        clockOut: at('09:00').toISOString(),
+        expiresAt: at('09:00:30').toISOString(),
+        permission: expect.stringMatching(/^octq_/),
+      },
+    });
+    const { permission } = switched.body.quantityPrompt;
+    const entries = () =>
+      ctx.prisma.timeEntry.findMany({ orderBy: { clockIn: 'asc' } });
+    const [closed, running] = await entries();
+    expect(closed).toMatchObject({
+      quantity: null,
+      clockOut: at('09:00'),
+      status: 'Approved',
+    });
+    expect(running).toMatchObject({
+      quantity: null,
+      clockIn: closed.clockOut,
+      clockOut: null,
+    });
+    const other = await terminal(f.hrToken);
+    await output(other.deviceToken, permission, 7).expect(409);
+    await output(f.hrToken, permission, 7).expect(401);
+    await output(f.deviceToken, move.grant, 7).expect(400);
+    await book(f.deviceToken, permission, 'clock-out').expect(409);
+    for (const n of [undefined, 0, -1, '', true, '3', 1.2, 2147483648])
+      await output(f.deviceToken, permission, n).expect(400);
+    for (const extra of [
+      { quantityUnit: 'Cases' },
+      { timeEntryId: running.id },
+      { activityId: second.id },
+    ])
+      await output(f.deviceToken, permission, 5, extra).expect(400);
+    expect(await entries()).toEqual([closed, running]);
+    setTime('09:00:29');
+    const attempts = await Promise.all([
+      output(f.deviceToken, permission, 36),
+      output(f.deviceToken, permission, 36),
+    ]);
+    expect(attempts.map((r) => r.status).sort()).toEqual([204, 409]);
+    const [saved, stillRunning] = await entries();
+    expect(saved).toMatchObject({
+      id: closed.id,
+      clockIn: closed.clockIn,
+      clockOut: closed.clockOut,
+      status: closed.status,
+      quantity: 36,
+      quantityUnit: 'Wagen',
+      revision: closed.revision + 1,
+    });
+    expect(stillRunning).toEqual(running);
+    setTime('10:00');
+    const stop = await grant(f);
+    const result = await book(f.deviceToken, stop.grant, 'clock-out').expect(
+      201,
+    );
+    expect(result.body).toMatchObject({
+      action: 'clock-out',
+      quantityPrompt: {
+        activity: 'Activity PACK',
+        unit: 'Kisten',
+        clockIn: at('09:00').toISOString(),
+        clockOut: at('10:00').toISOString(),
+      },
+    });
+    expect((await entries())[1]).toMatchObject({
+      quantity: null,
+      clockOut: at('10:00'),
+    });
+    // A replay of the receipt must never reissue an output permission.
+    const replay = await book(f.deviceToken, stop.grant, 'clock-out').expect(
+      201,
+    );
+    expect(replay.body.receiptId).toBe(result.body.receiptId);
+    expect(replay.body).not.toHaveProperty('quantityPrompt');
+    const finalPermission = result.body.quantityPrompt.permission;
+    await output(f.deviceToken, finalPermission, 10).expect(204);
+    await output(f.deviceToken, finalPermission, 12).expect(409);
+    const [earlier, last] = await entries();
+    expect(earlier).toEqual(saved);
+    expect(last).toMatchObject({
+      id: running.id,
+      quantity: 10,
+      quantityUnit: 'Kisten',
+      clockOut: at('10:00'),
+    });
+    const events = await ctx.prisma.terminalAuditEvent.findMany({
+      where: { event: 'QuantityAccepted' },
+    });
+    expect(events).toHaveLength(2);
+    expect(
+      JSON.stringify(events, (_key, v) =>
+        typeof v === 'bigint' ? v.toString() : v,
+      ),
+    ).not.toMatch(/octq_|"quantity":|Wagen|Kisten/);
+  });
+
+  it.each(['disabled', 'no unit', 'no terminal selection'])(
+    'keeps clock-out prompt-free for %s',
+    async (reason) => {
+      const f = await startWithOutput({
+        enabled: reason !== 'disabled',
+        unit: reason === 'no unit' ? null : 'Wagen',
+      });
+      const target =
+        reason === 'no terminal selection'
+          ? { ...f, ...(await terminal(f.hrToken, { enabled: false })) }
+          : f;
+      const stop = await grant(target);
+      const { body } = await book(
+        target.deviceToken,
+        stop.grant,
+        'clock-out',
+      ).expect(201);
+      expect(body).not.toHaveProperty('quantityPrompt');
+      await output(target.deviceToken, 'octq_' + 'x'.repeat(43), 2).expect(409);
+      expect(await ctx.prisma.timeEntry.findFirstOrThrow()).toMatchObject({
+        quantity: null,
+        clockOut: at('09:00'),
+      });
+    },
+  );
+
+  it.each([
+    'skipped',
+    'expired',
+    'another PIN session',
+    'changed unit',
+    'edited entry',
+    'PIN reset',
+    'turned off then on',
+  ])(
+    'never rolls back attendance or accepts a stale permission: %s',
+    async (reason) => {
+      const f = await startWithOutput();
+      const stop = await grant(f);
+      const { body } = await book(
+        f.deviceToken,
+        stop.grant,
+        'clock-out',
+      ).expect(201);
+      const permission = body.quantityPrompt.permission;
+      const closed = await ctx.prisma.timeEntry.findFirstOrThrow();
+      if (reason === 'skipped')
+        await output(f.deviceToken, permission, null).expect(204);
+      if (reason === 'expired') setTime('09:00:30');
+      if (reason === 'another PIN session') await grant(f);
+      if (reason === 'changed unit')
+        await ctx.prisma.activity.update({
+          where: { id: f.first.id },
+          data: { quantityUnit: 'Körbe' },
+        });
+      if (reason === 'edited entry')
+        await ctx.prisma.timeEntry.update({
+          where: { id: closed.id },
+          data: {
+            revision: { increment: 1 },
+            quantity: 17,
+            quantityUnit: 'Wagen',
+          },
+        });
+      if (reason === 'PIN reset')
+        await ctx.http
+          .post(
+            `/api/employees/${f.employee.id}/terminal-credentials/pin/reset`,
+          )
+          .auth(f.hrToken, { type: 'bearer' })
+          .send({})
+          .expect(201);
+      if (reason === 'turned off then on') {
+        await enableOutput(f.hrToken, false);
+        await enableOutput(f.hrToken, true);
+      }
+      await output(f.deviceToken, permission, 8).expect(409);
+      expect(await ctx.prisma.timeEntry.findFirstOrThrow()).toMatchObject({
+        id: closed.id,
+        clockIn: at('08:00'),
+        clockOut: at('09:00'),
+        status: closed.status,
+        quantity: reason === 'edited entry' ? 17 : null,
+      });
+    },
+  );
+
   it('remembers a no-entry choice without clocking in and keeps physical booking separate', async () => {
     setTime('08:00');
     const f = await fixture();

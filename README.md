@@ -244,7 +244,7 @@ report and CSV export; operators remain responsible for a lawful purpose,
 appropriate access, and retention periods for this personal data.
 
 For an upgrade from 2.8.0, back up PostgreSQL and attachments, deploy matching
-2.9.0 API and web images and verify the four migrations. Check integrations
+2.9.0 API and web images and verify the five migrations. Check integrations
 that expect every employee to have an email address.
 [2.9.0 upgrade procedure](UPGRADING.md#required-for-290)
 

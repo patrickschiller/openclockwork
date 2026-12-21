@@ -1,10 +1,5 @@
 import { responseMessage } from './response-message';
-import {
-  ApiError,
-  type TerminalDto,
-  type TerminalBookingAction,
-  type TerminalPauseAction,
-} from './client';
+import { ApiError, type TerminalDto, type TerminalPauseAction } from './client';
 import type { components } from './generated';
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
@@ -57,12 +52,9 @@ export type KioskActivitySelectionPayload =
 export type KioskActivitySelectionResult =
   components['schemas']['SelectKioskActivityResultDto'];
 
-export interface KioskBookingResult {
-  code: 'TERMINAL_BOOKED';
-  action: TerminalBookingAction;
-  bookedAt: string;
-  receiptId: string;
-}
+export type KioskBookingResult = components['schemas']['BookTerminalResultDto'];
+export type KioskQuantityPrompt =
+  components['schemas']['KioskQuantityPromptDto'];
 
 export interface PairTerminalResultDto {
   deviceToken: string;
@@ -115,6 +107,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
       message,
     );
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -223,3 +216,9 @@ export const selectKioskActivity = (
   signal?: AbortSignal,
 ) =>
   kioskPost<KioskActivitySelectionResult>(token, 'activity', payload, signal);
+
+export const submitKioskQuantity = (
+  token: string,
+  payload: components['schemas']['KioskQuantityDto'],
+  signal?: AbortSignal,
+) => kioskPost<void>(token, 'quantity', payload, signal);

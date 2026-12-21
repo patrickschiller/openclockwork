@@ -13,6 +13,7 @@ import {
   INSTALLATION_LOCK,
   InstallationService,
 } from '../installation/installation.service';
+import { invalidateQuantities } from '../terminals/terminal-quantity';
 import { calculateCaptureSummaries } from '../time-entries/capture-summary';
 import type { JwtUser } from '../auth/jwt.strategy';
 import {
@@ -351,6 +352,7 @@ export class ProjectsService {
         },
         update: { quantityCaptureEnabled: enabled },
       });
+      if (!enabled) await invalidateQuantities(tx, {});
       return { enabled };
     });
     this.events.broadcast('project:changed', { quantitySettingsChanged: true });
@@ -438,6 +440,7 @@ export class ProjectsService {
     try {
       const activity = await this.mutate(actor, async (tx) => {
         const enabled = await this.quantityConfiguration(tx, dto);
+        await invalidateQuantities(tx, { quantityActivityId: activityId });
         return toActivityDto(
           await tx.activity.update({
             where: { projectId_id: { projectId, id: activityId } },

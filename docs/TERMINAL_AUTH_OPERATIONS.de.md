@@ -106,6 +106,26 @@ Abschnitt. Mit synthetischen Mitarbeitern lässt sich der Ablauf anhand der
 [lokalen PIN-Testanleitung](LOCAL_PIN_DOCKER_TEST.de.md#projekt-und-tätigkeit-am-pin-terminal)
 prüfen.
 
+### Freiwillige Menge nach dem Wechsel oder Ausstempeln (2.9.0)
+
+Standardmäßig aus. Vor der Aktivierung Zweck, Mitbestimmung, Zugriff und
+Aufbewahrung klären: Mengen je Person können Leistungsdaten sein. Manager
+oder HR aktivieren die Erfassung unter **Projekte** und hinterlegen eine
+Einheit bei der Tätigkeit. Die Tätigkeitsauswahl am Kiosk muss aktiv sein.
+
+Die bisherige Zeitbuchung steht **vor** der Mengeneingabe fest. Ein Wechsel
+startet den nächsten Abschnitt ohne Lücke, **Jetzt ausstempeln** beendet
+die Anwesenheit mit einem Tippen. Erst danach zeigt das Zahlenfeld für
+maximal 30 Sekunden die beendete Tätigkeit, den Zeitraum und die Einheit.
+Eine positive ganze Zahl bestätigen oder **Überspringen** wählen. Das
+Terminal nicht mit offener Abfrage an die nächste Person übergeben.
+
+Die einmalige Freigabe gehört nur zu diesem Gerät und Abschnitt. Ein neuer
+PIN-Vorgang verwirft sie. Abbruch, Ablauf oder ein Netzwerkproblem machen
+die Zeitbuchung nicht rückgängig. Im Zweifel die Menge im Eintragseditor
+prüfen, **nicht erneut stempeln**. Anfragen und Antworten des Kiosks nicht
+protokollieren. Auch exportierte Kundendateien zugriffsgeschützt behandeln.
+
 ## Datenbankrechte und Audit
 
 Migrationen mit einer eigenen Owner-Rolle ausführen. Die API verwendet eine

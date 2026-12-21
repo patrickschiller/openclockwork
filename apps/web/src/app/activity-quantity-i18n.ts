@@ -1,4 +1,16 @@
 export const activityQuantityDe = {
+  'terminalPin.event.QuantityAccepted': 'Menge erfasst',
+  'quantities.prompt': 'Menge für die beendete Tätigkeit',
+  'quantities.remaining': 'Freiwillig · noch {seconds} s',
+  'quantities.erase': 'Letzte Ziffer löschen',
+  'quantities.skip': 'Überspringen',
+  'quantities.save': 'Menge speichern',
+  'quantities.saving': 'Menge wird gespeichert …',
+  'quantities.saved': 'Menge gespeichert',
+  'quantities.unconfirmed':
+    'Zeit gebucht. Die Menge konnte nicht bestätigt werden. Bitte im Eintragseditor prüfen.',
+  'quantities.elapsed': 'Zeit gebucht. Die Mengeneingabe ist abgelaufen.',
+
   'quantities.title': 'Arbeitsmengen je Tätigkeit',
   'quantities.enable': 'Mengenerfassung aktivieren',
   'quantities.disable': 'Mengenerfassung deaktivieren',
@@ -30,6 +42,18 @@ export const activityQuantityDe = {
 };
 
 export const activityQuantityEn = {
+  'terminalPin.event.QuantityAccepted': 'Quantity recorded',
+  'quantities.prompt': 'Quantity for the completed activity',
+  'quantities.remaining': 'Optional · {seconds} s left',
+  'quantities.erase': 'Delete last digit',
+  'quantities.skip': 'Skip',
+  'quantities.save': 'Save quantity',
+  'quantities.saving': 'Saving quantity…',
+  'quantities.saved': 'Quantity saved',
+  'quantities.unconfirmed':
+    'Time recorded. The quantity could not be confirmed. Please check the entry editor.',
+  'quantities.elapsed': 'Time recorded. The quantity prompt has expired.',
+
   'quantities.title': 'Output per activity',
   'quantities.enable': 'Enable quantity capture',
   'quantities.disable': 'Disable quantity capture',
@@ -60,6 +84,19 @@ export const activityQuantityEn = {
 };
 
 export const activityQuantitySv = {
+  'terminalPin.event.QuantityAccepted': 'Antal registrerat',
+  'quantities.prompt': 'Antal för den avslutade aktiviteten',
+  'quantities.remaining': 'Frivilligt · {seconds} s kvar',
+  'quantities.erase': 'Ta bort sista siffran',
+  'quantities.skip': 'Hoppa över',
+  'quantities.save': 'Spara antal',
+  'quantities.saving': 'Sparar antal …',
+  'quantities.saved': 'Antalet har sparats',
+  'quantities.unconfirmed':
+    'Tiden har registrerats. Antalet kunde inte bekräftas. Kontrollera tidsregistreringen i redigeraren.',
+  'quantities.elapsed':
+    'Tiden har registrerats. Tiden för att ange antal har gått ut.',
+
   'quantities.title': 'Mängd per aktivitet',
   'quantities.enable': 'Aktivera mängdregistrering',
   'quantities.disable': 'Inaktivera mängdregistrering',

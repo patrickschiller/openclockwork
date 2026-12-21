@@ -11,6 +11,8 @@ import {
   identifyAtKiosk,
   loadKioskActivityState,
   selectKioskActivity,
+  submitKioskQuantity,
+  type KioskQuantityPrompt,
   type KioskActivitySelectionPayload,
   type KioskActivitySelectionResult,
   type KioskActivityState,
@@ -19,6 +21,7 @@ import {
   type TerminalIdentifyResult,
 } from '../api/terminal-device';
 import { useI18n } from '../app/i18n';
+import { KioskQuantityPad } from './KioskQuantityPad';
 
 type Phase =
   | 'idle'
@@ -29,6 +32,8 @@ type Phase =
   | 'submitting'
   | 'applying-activity'
   | 'uncertain'
+  | 'quantity'
+  | 'saving-quantity'
   | 'success';
 const IDLE_MS = 30_000;
 const RETRY_MS = 120_000;
@@ -99,7 +104,7 @@ type Submission =
 
 type Result =
   | { kind: 'booking'; receipt: KioskBookingResult }
-  | { kind: 'activity'; outcome: KioskActivitySelectionResult['outcome'] };
+  | ({ kind: 'activity' } & KioskActivitySelectionResult);
 
 function interruptedMessage(
   submission: Submission | null,
@@ -156,12 +161,14 @@ export function KioskPinPanel({
   deviceToken,
   online,
   serverOffsetMs,
+  timeZone,
   authConfigVersion = 0,
   onDeviceRevoked,
 }: {
   deviceToken: string;
   online: boolean;
   serverOffsetMs: number;
+  timeZone?: string;
   authConfigVersion?: number;
   onDeviceRevoked: () => void;
 }) {
@@ -176,6 +183,16 @@ export function KioskPinPanel({
   > | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const [segment, setSegment] = useState<Omit<
+    KioskQuantityPrompt,
+    'permission'
+  > | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const [quantitySaved, setQuantitySaved] = useState(false);
+  const quantityAccess = useRef<{
+    permission: string;
+    deadline: number;
+  } | null>(null);
   const [activityOptions, setActivityOptions] =
     useState<ActivityOptions | null>(null);
   const grant = useRef<TerminalIdentifyResult | null>(null);
@@ -217,6 +234,9 @@ export function KioskPinPanel({
       setPin('');
       setIdentity(null);
       setResult(null);
+      quantityAccess.current = null;
+      setSegment(null);
+      setQuantitySaved(false);
       setError(message);
       setPhase('idle');
     },
@@ -225,6 +245,13 @@ export function KioskPinPanel({
 
   useEffect(() => {
     const forget = () => clear(interruptedMessage(submitted.current));
+    const blur = () => {
+      if (
+        phaseRef.current === 'quantity' ||
+        phaseRef.current === 'saving-quantity'
+      )
+        forget();
+    };
     const visibility = () => {
       if (document.hidden) forget();
     };
@@ -233,10 +260,13 @@ export function KioskPinPanel({
     };
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', forget);
+    window.addEventListener('blur', blur);
     window.addEventListener('pageshow', pageshow);
     return () => {
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', forget);
+      window.removeEventListener('blur', blur);
+      quantityAccess.current = null;
       window.removeEventListener('pageshow', pageshow);
       epoch.current += 1;
       controller.current?.abort();
@@ -250,6 +280,19 @@ export function KioskPinPanel({
     const timer = window.setInterval(() => {
       const current = phaseRef.current;
       if (current === 'idle') return;
+      if (current === 'quantity') {
+        const left =
+          (quantityAccess.current?.deadline ?? 0) - Date.now() - serverOffsetMs;
+        if (left <= 0 || Date.now() - successAt.current >= 30_000)
+          clear('quantities.elapsed');
+        else setSeconds(Math.min(30, Math.ceil(left / 1000)));
+        return;
+      }
+      if (current === 'saving-quantity') {
+        if (Date.now() - activityAt.current >= 10_000)
+          clear('quantities.unconfirmed');
+        return;
+      }
       if (current === 'success') {
         if (Date.now() - successAt.current >= 5_000) clear();
         return;
@@ -271,6 +314,13 @@ export function KioskPinPanel({
 
   useEffect(() => {
     if (online) return;
+    if (
+      phaseRef.current === 'quantity' ||
+      phaseRef.current === 'saving-quantity'
+    ) {
+      clear('quantities.unconfirmed');
+      return;
+    }
     if (submitted.current?.kind === 'booking') {
       // Losing connectivity after dispatch does not establish a failed booking.
       // Invalidate the old response and retain only this request for explicit retry.
@@ -516,9 +566,33 @@ export function KioskPinPanel({
       submitted.current = null;
       forgetActivityOptions();
       setIdentity(null);
-      setResult(completed);
+      // A receipt is final. A quantity failure must never retry the booking.
+      const offer =
+        completed.kind === 'activity'
+          ? completed.quantityPrompt
+          : completed.receipt.quantityPrompt;
+      setResult(
+        completed.kind === 'activity'
+          ? { kind: 'activity', outcome: completed.outcome }
+          : {
+              kind: 'booking',
+              receipt: { ...completed.receipt, quantityPrompt: undefined },
+            },
+      );
       successAt.current = Date.now();
-      setPhase('success');
+      const left = offer
+        ? Date.parse(offer.expiresAt) - Date.now() - serverOffsetMs
+        : 0;
+      if (offer && left > 0) {
+        const { permission, ...details } = offer;
+        quantityAccess.current = {
+          permission,
+          deadline: Date.parse(offer.expiresAt),
+        };
+        setSegment(details);
+        setSeconds(Math.min(30, Math.ceil(left / 1000)));
+        setPhase('quantity');
+      } else setPhase('success');
     } catch (caught) {
       if (epoch.current !== currentEpoch) return;
       if (
@@ -557,6 +631,48 @@ export function KioskPinPanel({
       }
     } finally {
       if (epoch.current === currentEpoch) busy.current = false;
+    }
+  };
+
+  const submitQuantity = async (quantity: number | null) => {
+    const access = quantityAccess.current;
+    if (!access || phaseRef.current !== 'quantity' || busy.current) return;
+    if (
+      Date.now() + serverOffsetMs >= access.deadline ||
+      Date.now() - successAt.current >= 30_000
+    ) {
+      clear('quantities.elapsed');
+      return;
+    }
+    const currentEpoch = epoch.current;
+    quantityAccess.current = null;
+    setSegment(null);
+    const payload = { permission: access.permission, quantity };
+    if (quantity === null) {
+      // A missed skip acknowledgement can never cancel the time booking.
+      // Forget locally now; the server also invalidates it on the next PIN.
+      restoreFocus.current = true;
+      clear();
+      void submitKioskQuantity(deviceToken, payload).catch(revoked);
+      return;
+    }
+    const request = new AbortController();
+    controller.current = request;
+    busy.current = true;
+    activityAt.current = Date.now();
+    setPhase('saving-quantity');
+    try {
+      await submitKioskQuantity(deviceToken, payload, request.signal);
+      if (currentEpoch !== epoch.current || request.signal.aborted) return;
+      setQuantitySaved(true);
+      successAt.current = Date.now();
+      setPhase('success');
+    } catch (caught) {
+      if (currentEpoch !== epoch.current) return;
+      clear('quantities.unconfirmed');
+      revoked(caught);
+    } finally {
+      if (currentEpoch === epoch.current) busy.current = false;
     }
   };
 
@@ -772,7 +888,10 @@ export function KioskPinPanel({
             {t('terminalPin.retry')}
           </Button>
         </div>
-      ) : phase === 'success' && result ? (
+      ) : (phase === 'success' ||
+          phase === 'quantity' ||
+          phase === 'saving-quantity') &&
+        result ? (
         <div role="status" className="space-y-2 text-center">
           <p className="text-xl font-semibold">
             {t(
@@ -785,13 +904,15 @@ export function KioskPinPanel({
                     : `terminalBreaks.success.${result.receipt.action}`,
             )}
           </p>
-          {result.kind === 'booking' && (
+          {result.kind === 'booking' && phase !== 'quantity' && (
             <p className="text-sm">
               {t('terminalPin.successTime', {
-                time: formatDateTime(result.receipt.bookedAt),
+                time: formatDateTime(result.receipt.bookedAt, timeZone),
               })}
             </p>
           )}
+          {quantitySaved && <p>{t('quantities.saved')}</p>}
+          {phase === 'saving-quantity' && <p>{t('quantities.saving')}</p>}
         </div>
       ) : (
         <p role="status">
@@ -806,16 +927,26 @@ export function KioskPinPanel({
           )}
         </p>
       )}
-      {phase !== 'idle' && (
-        <Button
-          className="w-full"
-          type="button"
-          variant="outline"
-          onClick={cancel}
-        >
-          {t('terminalPin.cancel')}
-        </Button>
+      {phase === 'quantity' && segment && (
+        <KioskQuantityPad
+          segment={segment}
+          seconds={seconds}
+          timeZone={timeZone}
+          onSubmit={(value) => void submitQuantity(value)}
+        />
       )}
+      {phase !== 'idle' &&
+        phase !== 'quantity' &&
+        phase !== 'saving-quantity' && (
+          <Button
+            className="w-full"
+            type="button"
+            variant="outline"
+            onClick={cancel}
+          >
+            {t('terminalPin.cancel')}
+          </Button>
+        )}
     </div>
   );
 }

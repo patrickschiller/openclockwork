@@ -71,6 +71,17 @@ to it. Set a short unit such as `carts` on each activity requiring the optional
 prompt. A blank unit disables the prompt. No conversion is performed when a
 unit changes. Quantities are positive whole numbers; missing is not zero.
 
+For PIN terminals, enable **activity selection** on the paired device.
+After a switch, the next activity is already running. A single tap on
+**Clock out** ends attendance first. In both cases the keypad then identifies
+the **finished** activity, time span and unit. Enter a positive whole number
+and save, or **Skip**. The keypad expires after 30 seconds; no second PIN is
+needed. The permission is single-use, cannot book time, is bound to the
+paired device and expires on the next identification. Walking away without
+closing a prompt can let the next person enter a value during those seconds.
+Save or skip before handing over the terminal. If a quantity cannot be
+confirmed, check the entry editor rather than repeating the time booking.
+
 Open a closed booking's project editor to add, change or remove a quantity.
 It does not alter clock-in, clock-out or time approval. Employees can correct
 their own bookings. Direct managers and HR can also open an authorised

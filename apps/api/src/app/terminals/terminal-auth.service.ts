@@ -30,6 +30,13 @@ import {
   findOpenTerminalEntry,
   switchTerminalActivity,
 } from './terminal-booking.service';
+import {
+  consumeQuantity,
+  invalidateQuantities,
+  invalidQuantity,
+  offerQuantity,
+  quantityTokenHash,
+} from './terminal-quantity';
 import type { TerminalDevicePrincipal } from './terminal-device.guard';
 import type {
   BookTerminalDto,
@@ -37,6 +44,7 @@ import type {
   IdentifyTerminalDto,
   KioskActivityStateDto,
   KioskGrantDto,
+  KioskQuantityDto,
   SelectKioskActivityDto,
   SelectKioskActivityResultDto,
 } from './terminal-auth.dto';
@@ -462,6 +470,10 @@ export class TerminalAuthService {
           select: { id: true, revision: true, terminalCapture: true },
         });
         const pauseAction = availableTerminalPause(open?.terminalCapture);
+        // Never carry an optional follow-up into the next PIN session.
+        await invalidateQuantities(tx, {
+          OR: [{ deviceId: device.id }, { employeeId: employee.id }],
+        });
         await tx.terminalBookingGrant.create({
           data: {
             tokenHash: hash(grant),
@@ -564,7 +576,7 @@ export class TerminalAuthService {
       });
   }
 
-  private async validateFreshGrant(
+  private async validateGrantIdentity(
     tx: Prisma.TransactionClient,
     device: AuthenticatedDevice,
     grant: TerminalBookingGrant,
@@ -589,6 +601,15 @@ export class TerminalAuthService {
         code: 'TERMINAL_GRANT_REVOKED',
         message: 'Booking permission was revoked',
       });
+  }
+
+  private async validateFreshGrant(
+    tx: Prisma.TransactionClient,
+    device: AuthenticatedDevice,
+    grant: TerminalBookingGrant,
+    now: Date,
+  ) {
+    await this.validateGrantIdentity(tx, device, grant, now);
     if (grant.expiresAt <= now)
       throw new ConflictException({
         code: 'TERMINAL_GRANT_EXPIRED',
@@ -774,12 +795,17 @@ export class TerminalAuthService {
               action: 'activity',
             },
           });
+          const offer =
+            next && open?.activityId && device.terminal.activitySelectionEnabled
+              ? await offerQuantity(tx, employeeId, open.id, now)
+              : undefined;
           await tx.terminalBookingGrant.update({
             where: { id: grant.id },
             data: {
               consumedAt: now,
               action: 'activity',
               timeEntryId: next?.id ?? null,
+              ...offer?.data,
             },
           });
           await this.audit.append(tx, {
@@ -795,6 +821,7 @@ export class TerminalAuthService {
           });
           return {
             outcome,
+            quantityPrompt: offer?.prompt,
             switched:
               next && open
                 ? { previousId: open.id, nextId: next.id, employeeId, at: now }
@@ -839,7 +866,52 @@ export class TerminalAuthService {
         clockIn: at.toISOString(),
       });
     }
-    return { outcome: result.outcome };
+    return { outcome: result.outcome, quantityPrompt: result.quantityPrompt };
+  }
+
+  async quantity(
+    dto: KioskQuantityDto,
+    principal: TerminalDevicePrincipal,
+  ): Promise<void> {
+    // Share the existing write limit. A continuation can never book time.
+    await this.reserve(principal, 'book');
+    const changed = await this.prisma.$transaction(async (tx) => {
+      await lockTerminalSecurity(tx);
+      const device = await this.device(tx, principal);
+      const grant = await tx.terminalBookingGrant.findUnique({
+        where: { quantityTokenHash: quantityTokenHash(dto.permission) },
+      });
+      if (
+        !grant ||
+        grant.deviceId !== device.id ||
+        grant.terminalId !== device.terminalId ||
+        !device.terminal.activitySelectionEnabled
+      )
+        invalidQuantity();
+      await lockTerminalSecurity(tx, grant.employeeId);
+      this.assertGrantEmployeeActive(
+        await tx.employee.findUnique({
+          where: { id: grant.employeeId },
+          select: { isActive: true },
+        }),
+      );
+      await this.validateGrantIdentity(tx, device, grant, new Date());
+      const entry = await consumeQuantity(tx, grant, dto.quantity);
+      if (entry)
+        await this.audit.append(tx, {
+          event: 'QuantityAccepted',
+          result: 'SUCCESS',
+          method: 'PIN',
+          terminalId: device.terminalId,
+          deviceId: device.id,
+          terminalName: device.terminal.name,
+          locationLabel: device.terminal.locationLabel,
+          employeeId: entry.employeeId,
+          timeEntryId: entry.id,
+        });
+      return entry;
+    });
+    if (changed) this.events.broadcast('time-entry:updated', changed);
   }
 
   async book(
@@ -918,6 +990,12 @@ export class TerminalAuthService {
               where: { id: employeeId },
               data: { lastTerminalActivityId: activity.activityId },
             });
+          const offer =
+            dto.action === 'clock-out' &&
+            booked.entry.activityId &&
+            device.terminal.activitySelectionEnabled
+              ? await offerQuantity(tx, employeeId, booked.entry.id, now)
+              : undefined;
           const consumed = await tx.terminalBookingGrant.update({
             where: { id: grant.id },
             data: {
@@ -925,6 +1003,7 @@ export class TerminalAuthService {
               action: dto.action,
               timeEntryId: booked.entry.id,
               bookedAt: now,
+              ...offer?.data,
             },
           });
           await this.audit.append(tx, {
@@ -940,7 +1019,10 @@ export class TerminalAuthService {
             timeEntryId: booked.entry.id,
           });
           return {
-            response: this.receipt(consumed),
+            response: {
+              ...this.receipt(consumed),
+              quantityPrompt: offer?.prompt,
+            },
             entry: booked.entry,
             action: booked.action,
           };

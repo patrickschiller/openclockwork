@@ -797,6 +797,12 @@ model TerminalBookingGrant {
   action            String?  @db.VarChar(16)
   timeEntryId       String?  @db.Uuid
   bookedAt          DateTime?
+  /// One-use follow-up only, valid for 30 s from consumedAt. Never reopens a booking grant.
+  quantityTokenHash  String? @unique @db.Char(64)
+  quantityEntryId    String? @db.Uuid
+  quantityRevision   Int?
+  quantityActivityId String? @db.Uuid
+  quantityUnit       String? @db.VarChar(32)
   createdAt         DateTime @default(now())
   @@index([expiresAt])
   @@index([deviceId, createdAt])

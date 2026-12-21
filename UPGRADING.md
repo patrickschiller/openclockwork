@@ -35,7 +35,7 @@ PIN peppers, audit and signing keys, credentials and volume names. Deploy
 matching 2.9.0 web and API images. Apply migrations as the database owner;
 for PIN deployments use the existing runtime-role overlay to refresh grants.
 
-Verify that all four migrations applied:
+Verify that all five migrations applied:
 
 - `20261221090000_optional_employee_login`: existing login pairs are retained;
   consumers of employee data must handle a null email. Only the Employee
@@ -47,6 +47,9 @@ Verify that all four migrations applied:
   default schedules. Confirm the deployment timezone before publishing plans.
 - `20261221093000_activity_quantities`: capture defaults to off. No historical
   output is inferred. Disabling hides existing quantities without deleting them.
+- `20261221094000_terminal_quantity_grants`: adds a device-bound, one-use
+  continuation to short-lived PIN receipts. Leave the new fields empty for
+  previous receipts. Do not log request or response bodies on terminal routes.
 
 Check the health version, reopen installed PWAs, test a normal login and
 existing bookings, and review the [feature guide](docs/TEAM_290.md).

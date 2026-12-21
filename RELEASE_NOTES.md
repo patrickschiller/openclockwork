@@ -14,8 +14,10 @@
   link. Login, navigation, the PWA, terminals and HR working-time PDFs use
   the same settings. OpenClockwork attribution is retained.
   [Issue #57](https://github.com/patrickschiller/openclockwork/issues/57)
-- Optional output quantities use the unit recorded on the original activity
-  segment. Correct them without changing attendance or approvals and review
+- At PIN terminals, optionally enter a quantity for the completed activity
+  within 30 seconds after a switch or one-tap clock-out. Time is already
+  saved; skipping is always possible. The recorded unit stays with its
+  segment. Correct quantities without changing attendance or approvals and review
   customer report and CSV totals by person, activity and unit. This is off
   by default; review employee participation, access and retention before use.
   [Issue #84](https://github.com/patrickschiller/openclockwork/issues/84)
@@ -25,7 +27,7 @@
 ## Upgrading from 2.8.0
 
 Back up PostgreSQL and attachments and deploy matching API and web images.
-Four migrations preserve existing credentials and schedules. Integrations
+Five migrations preserve existing credentials and schedules. Integrations
 must accept a null employee email and must not assume every worker can
 authenticate. No existing installation is opted into quantity capture.
 Refresh open tabs and installed PWAs.
