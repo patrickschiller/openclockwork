@@ -141,3 +141,23 @@ it('confirms replacement and shows localized row errors without changing the sav
   });
   expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('b');
 });
+
+it('retains the unsaved week and assignments when the HR panel is collapsed', async () => {
+  const name = await open();
+  fireEvent.change(name, { target: { value: 'Late shift' } });
+  fireEvent.change(screen.getByRole('combobox', { name: /West, Isa/ }), {
+    target: { value: 'b' },
+  });
+  fireEvent.click(button('Schichtpläne'));
+  expect(screen.queryByRole('combobox', { name: /West, Isa/ })).toBeNull();
+  fireEvent.click(button('Schichtpläne'));
+  expect(screen.getByLabelText('Name des Schichtplans')).toHaveProperty(
+    'value',
+    'Late shift',
+  );
+  expect(screen.getByRole('combobox', { name: /West, Isa/ })).toHaveProperty(
+    'value',
+    'b',
+  );
+  expect(api.saveShiftPlan).not.toHaveBeenCalled();
+});

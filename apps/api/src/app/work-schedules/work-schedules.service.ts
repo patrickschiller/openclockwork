@@ -22,7 +22,8 @@ import {
   type HolidayProvider,
   type TerminalRules,
 } from 'shared';
-import { shiftAt, shiftCalendar, isoDay } from './shift-calendar';
+import { addDays, shiftAt, shiftCalendar, isoDay } from './shift-calendar';
+import { dateOnly, localDate } from '../installation/installation.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   parseScheduledWorkday,
@@ -235,6 +236,21 @@ export class WorkSchedulesService {
           ? { OR: [{ workScheduleId: id }, { workScheduleId: null }] }
           : { workScheduleId: id },
       );
+      // SET NULL alone cannot tell a historical assignment from one that
+      // never took effect. Trim at deletion time so tomorrow's reports
+      // cannot resurrect a shift that was already absent today.
+      const today = dateOnly(localDate());
+      await tx.shiftPlanAssignment.deleteMany({
+        where: { workScheduleId: id, validFrom: { gte: today } },
+      });
+      await tx.shiftPlanAssignment.updateMany({
+        where: {
+          workScheduleId: id,
+          validFrom: { lt: today },
+          validUntil: { gte: today },
+        },
+        data: { validUntil: addDays(today, -1) },
+      });
       await tx.workSchedule.delete({ where: { id } });
       await saveVersions();
     });

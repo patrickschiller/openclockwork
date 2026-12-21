@@ -81,7 +81,8 @@ export function ShiftPlans(props: Lists) {
         />
       </button>
       <div id={id} hidden={!expanded}>
-        {expanded && (
+        {/* Keep the loaded editor mounted: collapsing the card is not a discard action. */}
+        {(expanded || plan.data) && (
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">{t('shift.intro')}</p>
             {plan.data ? (

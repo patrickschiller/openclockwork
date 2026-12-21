@@ -253,6 +253,32 @@ describe('Weekly HR shift plans', () => {
     expect(await ctx.prisma.shiftPlanEvent.count()).toBe(1);
   });
 
+  it('never restores a deleted shift in later historical calculations', async () => {
+    await put(path, save());
+    await put(path + '/activate', confirm(1));
+    const later = '/api/shift-plans/' + day(7);
+    await put(later, save());
+    await put(later + '/activate', confirm(1));
+    let simulated = day(2);
+    jest
+      .mocked(installation.localDate)
+      .mockImplementation((at?: Date) =>
+        at ? realCalendar.localDate(at) : simulated,
+      );
+    await ctx.http
+      .delete('/api/work-schedules/' + early)
+      .set(auth())
+      .expect(204);
+    expect((await resolve(1)).scheduleId).toBe(early);
+    expect((await resolve(2)).scheduleId).toBe(base);
+    simulated = day(15);
+    expect((await resolve(1)).scheduleId).toBe(early);
+    expect((await resolve(2)).scheduleId).toBe(base);
+    expect((await resolve(6)).scheduleId).toBe(base);
+    expect((await resolve(8)).scheduleId).toBe(base);
+    expect(await ctx.prisma.shiftPlanEvent.count()).toBe(4);
+  });
+
   it('freezes snapshots, replaces tomorrow, retains elapsed history, and falls back when a referenced plan disappears', async () => {
     await put(path, save());
     await put(path + '/activate', confirm(1));
