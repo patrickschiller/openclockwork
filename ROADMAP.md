@@ -12,15 +12,19 @@ The roadmap describes planned scope and dependencies. See
 
 ## Delivery order
 
-| Stage | Scope                                              | Status / dependency         |
-| ----- | -------------------------------------------------- | --------------------------- |
-| 1     | Country-neutral configuration and defaults         | Released in 1.4.0           |
-| 2     | Personal Solo workflow alongside Team              | Released in 2.0.0           |
-| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.7.0 |
-| 4     | Optional RFID terminal extension                   | Planned independently       |
-| 5     | Legal safeguards for operating OpenClockwork       | Planned for 3.0.0           |
-| 6     | Customer billing and invoice creation              | Follows stage 5             |
-| 7     | Agent billing and combined customer invoices       | Follows stage 6             |
+| Stage | Scope                                              | Status / dependency                |
+| ----- | -------------------------------------------------- | ---------------------------------- |
+| 1     | Country-neutral configuration and defaults         | Released in 1.4.0                  |
+| 2     | Personal Solo workflow alongside Team              | Released in 2.0.0                  |
+| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.8.0        |
+| 4     | Optional Team MCP server                           | Planned for 3.0.0                  |
+| 5     | Legal safeguards for operating OpenClockwork       | Planned for 3.1.0                  |
+| 6     | Single sign-on (SSO)                               | Planned for 3.2.0                  |
+| 7     | Customer billing and invoice creation              | Follows SSO (stage 6)              |
+| 8     | Agent billing and combined customer invoices       | Follows customer billing (stage 7) |
+
+The two billing stages have no target versions yet. The
+[unscheduled ideas](#unscheduled-ideas) are outside this sequence.
 
 ## 1. International foundation and remaining work
 
@@ -87,8 +91,6 @@ Remaining internationalisation work:
       currently uses administrator-created employee accounts.
 - [ ] Rate management and invoice linking, delivered with the billing foundation.
 - [ ] Further device/PWA coverage and any additional export delivery formats.
-      The open proposal for mobile offline booking covers local storage and
-      synchronisation. [Issue #55](https://github.com/patrickschiller/openclockwork/issues/55)
 
 ## 3. Team terminals, approvals and working-time reports
 
@@ -161,24 +163,27 @@ Remaining internationalisation work:
   compact touch screen, a direct link offers to copy the address for use on
   a desktop. [Team mode guide](docs/TEAM_MODE.md#manage-an-employee-profile)
 
-## 4. Optional RFID terminal extension
+### Team bookings and corrections in 2.7.0 and 2.8.0
 
-The optional RFID increment covers keyboard-wedge readers and badge management.
-Future reader support will need testing with the devices and badges chosen by
-the operator. [Issue #33](https://github.com/patrickschiller/openclockwork/issues/33)
+- Employees with direct web booking permission can switch between assigned
+  projects during a running booking. The Team cockpit brings together an
+  employee's bookings, requests and balances.
+  [Release 2.7.0](RELEASE_NOTES.md#openclockwork-v270)
+- Managers and HR can ask employees to review a booking. Only an approved
+  correction changes the recorded time.
+  [Release 2.8.0](RELEASE_NOTES.md#openclockwork-v280)
 
-- [ ] Keyboard-wedge reader support through an explicit scan dialog, with a
-      configurable manual submit or reader-Enter submit mode per terminal.
-- [ ] Card enrolment, replacement, revocation, and transfer with HR permissions,
-      protected card identifiers, and authentication audit coverage.
-- [ ] RFID identification using the same limited booking permission and separate
-      explicit clock-in/out confirmation; a scan never clocks time automatically.
-- [ ] Reader format/focus validation, real-device acceptance, operational guidance,
-      and QR/PIN regression coverage.
+## 4. Optional Team MCP server in 3.0.0
 
-RFID work can proceed independently of stages 5–7.
+- [ ] Offer an optional Model Context Protocol (MCP) server for Team mode.
+      For example, a connected client could query bookings or request a
+      correction using the person's existing permissions.
+- [ ] Show a preview of each proposed change and require the signed-in person
+      to confirm it in OpenClockwork.
 
-## 5. Legal safeguards in 3.0.0
+## 5. Legal safeguards in 3.1.0
+
+These safeguards support operators but do not guarantee legal compliance.
 
 - [ ] Review the legal requirements relevant to operating OpenClockwork in Solo
       and Team mode, including working-time records and data protection.
@@ -186,10 +191,17 @@ RFID work can proceed independently of stages 5–7.
       the review, covering areas such as traceable corrections, data access,
       retention, and deletion.
 
-## 6. Customer billing and invoice creation
+## 6. Single sign-on (SSO) in 3.2.0
 
-Invoices should be available in both Solo and Team mode, using the same customer,
-project, permission, and audit model.
+- [ ] Let team members sign in with their existing work account instead of
+      managing a separate OpenClockwork password.
+      [Issue #58](https://github.com/patrickschiller/openclockwork/issues/58)
+
+## 7. Customer billing and invoice creation
+
+This stage follows single sign-on (stage 6). Invoices should be available in
+both Solo and Team mode, using the same customer, project, permission, and
+audit model.
 
 - [ ] **Billing profiles:** issuer and customer details, addresses, tax identifiers,
       invoice language, ISO currency, payment terms, payment instructions, and
@@ -220,7 +232,9 @@ project, permission, and audit model.
 **Done when:** a Solo owner or authorised team member can create a reproducible
 customer invoice from tracked work and follow it through payment or correction.
 
-## 7. Agent billing and combined invoices
+## 8. Agent billing and combined customer invoices
+
+This stage follows customer billing and invoice creation (stage 7).
 
 - [ ] **Commercial rules:** explicitly configure whether to pass through verified
       costs, apply a markup, bill usage units or agent time, or use an agreed fixed
@@ -240,6 +254,20 @@ customer invoice from tracked work and follow it through payment or correction.
 
 **Done when:** human work and coding-agent usage can be billed together with a
 clear, reproducible trail from invoice line to source record and agreed price.
+
+## Unscheduled ideas
+
+These are community suggestions. There is no commitment to implement either
+one, and neither has a target version or release date.
+
+- **Mobile offline time tracking and sync:** store bookings locally while
+  offline and synchronise them when the connection returns.
+  [Issue #55](https://github.com/patrickschiller/openclockwork/issues/55)
+- **RFID time clock for Team terminals:** explore optional keyboard-wedge
+  readers and HR-managed badges. A scan would identify the employee without
+  automatically clocking them in or out; booking would still require explicit
+  confirmation. Reader and badge support would need validation on real devices.
+  [Issue #85](https://github.com/patrickschiller/openclockwork/issues/85)
 
 ## Contributing and priorities
 

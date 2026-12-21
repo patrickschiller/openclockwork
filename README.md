@@ -49,8 +49,12 @@ subscription is required.
 
 **Upgrades preserve the installation's operating mode.** A mode change is a
 separate, authenticated administrator action with a preview and safety
-checks. The [roadmap](ROADMAP.md) schedules legal safeguards for 3.0.0,
-followed by customer invoices and agent billing.
+checks.
+
+The [roadmap](ROADMAP.md) targets 3.0.0 for an optional Model Context
+Protocol (MCP) server in Team mode, 3.1.0 for legal safeguards, and 3.2.0
+for single sign-on (SSO). Customer invoicing follows SSO. The next step
+adds agent usage as separate line items on the same customer invoice.
 
 ## Choose your mode
 
@@ -187,7 +191,7 @@ Its signed chain and export/verification tools support an independently managed
 archive; an immutable archive is not created automatically. Before enabling
 PIN in production, configure the separate secrets, restricted database role,
 and archive procedures in [PIN and audit operations](docs/TERMINAL_AUTH_OPERATIONS.de.md).
-RFID readers and badges remain [planned work](ROADMAP.md#4-optional-rfid-terminal-extension).
+An RFID time clock is an [unscheduled idea](ROADMAP.md#unscheduled-ideas).
 
 <p align="center">
   <img src="assets/screenshots/admin/terminals.png" alt="HR terminal administration with pairing and device status" width="100%">
@@ -313,7 +317,7 @@ To try Solo and Team side by side with isolated local databases, follow the
 [local Docker test guide (German)](docs/LOCAL_DOCKER_TEST.de.md).
 The separate [QR/PIN terminal test stack](docs/LOCAL_PIN_DOCKER_TEST.de.md)
 uses port 18082. Read the [PIN and audit operations guide](docs/TERMINAL_AUTH_OPERATIONS.de.md)
-before enabling PIN in production. RFID remains a separate future increment.
+before enabling PIN in production.
 
 ```bash
 cp .env.dev.example .env.dev
