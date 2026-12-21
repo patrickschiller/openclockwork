@@ -247,7 +247,11 @@ export class TimeAdjustmentsService {
       } else before = await this.snapshot(tx, target);
     }
     await this.assertInterval(tx, employeeId, from, to, targetId);
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
+    const schedule = await this.schedules.resolveForEmployee(
+      employeeId,
+      tx,
+      from,
+    );
     return {
       targetTimeEntryId: targetId,
       expectedTargetRevision: revision,
@@ -346,6 +350,8 @@ export class TimeAdjustmentsService {
     } else {
       const schedule = await this.schedules.resolveForEmployee(
         request.employeeId,
+        tx,
+        request.from,
       );
       row = await tx.timeEntry.create({
         data: {

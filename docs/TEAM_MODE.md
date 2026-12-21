@@ -13,8 +13,8 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For release 2.8.0, set
-`OPENCLOCKWORK_VERSION=2.8.0` in the private `.env.prod` file. Configure all
+For release 2.9.0, set
+`OPENCLOCKWORK_VERSION=2.9.0` in the private `.env.prod` file. Configure all
 required independent secrets, browser origins, the installation's IANA working
 timezone (`TZ`), stable volume names, and TLS before using real personal data.
 
@@ -69,6 +69,10 @@ Being one person with an administrator account does not automatically turn a
 Team installation into Solo. Team uses employee workflows until an explicit mode
 switch succeeds.
 
+For weekly plans, employees without credentials and optional activity
+quantities, see [Team administration in 2.9](TEAM_290.md). The same guide
+covers installation-wide branding in both operating modes.
+
 ## Configure the organisation
 
 1. **Verify the first administrator.** Review their employee master data and
@@ -122,15 +126,17 @@ installation address and the requested page path. If your browser blocks
 clipboard access, select and copy the displayed address manually. Choose
 **Go to dashboard** to return to day-to-day tasks.
 
-- **Master data** holds the employee's name, employee number, email, optional
+- **Master data** holds the employee's name, employee number, login email (if any), optional
   date of birth, and manager. Choose **Save master data** after editing.
 - **Working time** holds the time model, weekly hours, leave, holidays, and
   booking options. Choose a **Work schedule** and select **Save working time**
   to apply it.
 - **Contract history** shows confirmed contract periods and lets HR confirm
   or supersede a period. Saving working time leaves confirmed periods intact.
-- In **Account & access**, select **Save role** after changing the role. Use
-  **Set password** to update the employee's web password. To generate or replace
+- In **Account & access**, select **Save role** after changing the role.
+  For an Employee, **Enable login** and **Revoke login** control personal
+  access without deactivating the profile or revoking the terminal PIN.
+  Use **Set password** for an existing login. To generate or replace
   a PIN, open **Employees → employee name → Account & access → Manage terminal
   PIN** and choose **Generate a new PIN**. The dialog shows the PIN once.
   When you select **Deactivate**, confirm the employee's name and the loss of
@@ -194,7 +200,9 @@ open requests, and applicable core-time information. Calendar and absence views
 cover vacation, home office, special leave, sickness, training, and flextime.
 Half-day leave and live balance previews help the employee review a request
 before submitting it. The dashboard, booking history, and leave and time
-requests remain available with terminal-only booking. Project allocation for
+requests remain available with terminal-only booking **if the employee has a
+personal login**. A [profile without a login](TEAM_290.md#employees-without-credentials)
+cannot use the PWA or QR scanner. Project allocation for
 recorded work, approved corrections, and authorised proxy bookings retain
 their usual rules.
 
@@ -314,14 +322,19 @@ that data before enabling location capture.
 2. In **Terminals**, enable PIN and turn on **Allow activity selection at this
    terminal**. An existing or new terminal starts with activity selection off.
 3. At the kiosk, identify with a personal number and PIN. Select a project
-   and then an activity, then explicitly confirm clock-in. Unavailable projects
+   and then an activity, then select **Clock in now**. Unavailable projects
    are disabled with a reason. **No activity** is available for direct clock-in.
 4. To change activities during a shift, identify again, select a project and
    activity, and confirm **Switch activity**. This creates adjoining segments
    of the same shift. Clock-out remains directly available. While clocked out,
-   **Apply activity choice** remembers the selection. The kiosk preselects it
+   **Apply activity choice** only remembers the selection; it does not start
+   a time entry. The kiosk preselects it
    the next time the employee opens that project while it remains eligible.
    Activity switching is unavailable during an open stamped break.
+
+If [activity quantities](TEAM_290.md#activity-quantities) are enabled, enter
+the output for the completed activity or skip the optional prompt. Never
+repeat a successful clock-out to correct a quantity.
 
 Check the segments under **Working times** and the activity names under each
 project's **Report** and CSV. See the [German PIN operations guide](TERMINAL_AUTH_OPERATIONS.de.md#projekttätigkeiten-am-pin-terminal)

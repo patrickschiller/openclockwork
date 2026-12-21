@@ -210,3 +210,21 @@ describe('calculateOvertimeMinutes', () => {
     expect(result.overtimeMinutes).toBe(0);
   });
 });
+
+it('uses each completed day’s own shift mask and half-day target, not today’s schedule', () => {
+  const result = calculateOvertimeMinutes({
+    startDate: utc(2026, 8, 7),
+    year: 2026,
+    now: utc(2026, 8, 12),
+    weeklyHours: 40,
+    netMinutesYtd: 0,
+    openingBalanceMinutes: 0,
+    dailyPlan: (day) => ({
+      workingDays: day.getUTCDate() < 10 ? 31 : 15,
+      excused: day.getUTCDate() === 10 ? 0.5 : 0,
+    }),
+  });
+  // Friday of a five-day week, half Monday and Tuesday of a four-day week.
+  expect(result.sollMinutes).toBe(480 + 300 + 600);
+  expect(result.excusedDays).toBe(0.5);
+});

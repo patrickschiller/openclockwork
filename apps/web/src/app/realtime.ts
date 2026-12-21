@@ -71,6 +71,7 @@ export function useRealtimeInvalidation() {
         qc.invalidateQueries({ queryKey: ['account'] });
       };
       const onTimeEntry = () => {
+        qc.invalidateQueries({ queryKey: ['project-report'] });
         qc.invalidateQueries({ queryKey: ['team-cockpit'] });
         qc.invalidateQueries({ queryKey: ['working-time-report'] });
         qc.invalidateQueries({ queryKey: ['solo-times'] });
@@ -85,6 +86,10 @@ export function useRealtimeInvalidation() {
         qc.invalidateQueries({ queryKey: ['violations'] });
       };
       const onProject = () => {
+        qc.invalidateQueries({ queryKey: ['project-report'] });
+        qc.invalidateQueries({ queryKey: ['time-entry-activity-options'] });
+        qc.invalidateQueries({ queryKey: ['time-entries'] });
+        qc.invalidateQueries({ queryKey: ['installation'] });
         qc.invalidateQueries({ queryKey: ['team-cockpit'] });
         qc.invalidateQueries({ queryKey: ['solo-projects'] });
         qc.invalidateQueries({ queryKey: ['solo-bookable'] });

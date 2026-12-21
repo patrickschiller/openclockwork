@@ -25,6 +25,12 @@ public-contract impact. Use matching metadata in five places:
 5. Run `RELEASE_TAG=vMAJOR.MINOR.PATCH pnpm release:verify-tag` and the full CI
    suite.
 
+For 2.9.0, test an isolated 2.8.0 upgrade, a new installation and a
+production-shaped PIN stack with a non-owner runtime. Confirm account
+revocation, week boundaries, invalid CSV atomicity, branding reset and
+quantity privacy in the UI and export. Exercise German, English and
+Swedish. Keep existing regression checks below.
+
 For 2.8.0, upgrade a 2.7.2 test installation and verify existing requests
 and booking history. Request a correction as a manager and edit the suggested
 times as the employee. Check that the booking changes only after the required
@@ -47,8 +53,8 @@ annotated tag on the exact merge commit and push it:
 ```bash
 git switch main
 git pull --ff-only
-git tag -a v2.8.0 -m "OpenClockwork v2.8.0"
-git push origin v2.8.0
+git tag -a v2.9.0 -m "OpenClockwork v2.9.0"
+git push origin v2.9.0
 ```
 
 The release workflow verifies the tag and notes, runs Nx and API end-to-end
@@ -64,8 +70,8 @@ pulled anonymously by self-hosted installations.
 ## Verify the published release
 
 ```bash
-docker pull ghcr.io/patrickschiller/openclockwork-api:2.8.0
-docker pull ghcr.io/patrickschiller/openclockwork-web:2.8.0
+docker pull ghcr.io/patrickschiller/openclockwork-api:2.9.0
+docker pull ghcr.io/patrickschiller/openclockwork-web:2.9.0
 ```
 
 Confirm that the GitHub Release is marked latest, contains the curated upgrade

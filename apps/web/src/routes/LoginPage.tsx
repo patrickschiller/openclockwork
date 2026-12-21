@@ -14,6 +14,7 @@ import { useAuth } from '../app/auth';
 import { LanguageToggle } from '../app/LanguageToggle';
 import { useI18n } from '../app/i18n';
 import { DemoNotice } from '../app/DemoNotice';
+import { BrandLinks } from '../app/branding';
 import { BrandMark } from '../app/BrandMark';
 import { isDemoMode } from '../app/runtime-config';
 import { ApiError } from '../api/client';
@@ -56,7 +57,7 @@ export function LoginPage() {
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
-              <CardTitle>
+              <CardTitle className="min-w-0">
                 <BrandMark iconClassName="h-10 w-10" />
               </CardTitle>
               <LanguageToggle />
@@ -104,6 +105,7 @@ export function LoginPage() {
             </form>
           </CardContent>
         </Card>
+        <BrandLinks />
       </div>
     </div>
   );

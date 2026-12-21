@@ -50,8 +50,9 @@ export const terminalPinDe = {
     'Tätigkeiten sind gerade nicht verfügbar. Stempeln ist weiterhin möglich.',
   'terminalPin.activityApply': 'Tätigkeitswahl übernehmen',
   'terminalPin.activitySwitch': 'Tätigkeit wechseln',
-  'terminalPin.activityApplyHint':
-    'Bei einer offenen Buchung wechselt die Tätigkeit. Sonst wird die Wahl nur vorgemerkt.',
+  'terminalPin.activityApplyHint': 'Nur vormerken – ohne Einstempeln',
+  'terminalPin.notClockedIn':
+    'Nicht eingestempelt. Um die Zeit zu starten, erneut anmelden und „Jetzt einstempeln“ wählen.',
   'terminalPin.activitySubmitting': 'Tätigkeit wird übernommen …',
   'terminalPin.activityOutcome.remembered': 'Tätigkeit vorgemerkt',
   'terminalPin.activityOutcome.switched': 'Tätigkeit gewechselt',
@@ -213,8 +214,9 @@ export const terminalPinEn: Record<keyof typeof terminalPinDe, string> = {
     'Activities are temporarily unavailable. You can still clock in or out.',
   'terminalPin.activityApply': 'Apply activity choice',
   'terminalPin.activitySwitch': 'Switch activity',
-  'terminalPin.activityApplyHint':
-    'If you are clocked in, this switches the activity. Otherwise, it only remembers your choice.',
+  'terminalPin.activityApplyHint': 'Remember only – do not clock in',
+  'terminalPin.notClockedIn':
+    'Not clocked in. To start tracking time, sign in again and select “Clock in now”.',
   'terminalPin.activitySubmitting': 'Applying activity …',
   'terminalPin.activityOutcome.remembered': 'Activity remembered',
   'terminalPin.activityOutcome.switched': 'Activity switched',
@@ -375,8 +377,9 @@ export const terminalPinSv: Record<string, string> = {
     'Aktiviteter är tillfälligt otillgängliga. Du kan fortfarande stämpla in eller ut.',
   'terminalPin.activityApply': 'Använd aktivitetsval',
   'terminalPin.activitySwitch': 'Byt aktivitet',
-  'terminalPin.activityApplyHint':
-    'Om du är instämplad byts aktiviteten. Annars sparas bara ditt val.',
+  'terminalPin.activityApplyHint': 'Spara bara valet – stämpla inte in',
+  'terminalPin.notClockedIn':
+    'Du är inte instämplad. Logga in igen och välj ”Stämpla in nu” för att börja registrera tid.',
   'terminalPin.activitySubmitting': 'Sparar aktivitetsval…',
   'terminalPin.activityOutcome.remembered': 'Aktivitet förvald',
   'terminalPin.activityOutcome.switched': 'Aktivitet bytt',

@@ -93,12 +93,18 @@ function isWebTimeBookingDisabled(error: unknown): boolean {
 
 function dailyBlockErrorKey(error: unknown): string | null {
   if (!error || typeof error !== 'object') return null;
-  const candidate = error as { code?: unknown; message?: unknown };
+  const candidate = error as {
+    code?: unknown;
+    message?: unknown;
+    serverDetail?: string;
+  };
   const code =
     typeof candidate.code === 'string'
       ? candidate.code
       : typeof candidate.message === 'string'
-        ? LEGACY_DAILY_BLOCK_ERROR_CODES[candidate.message]
+        ? LEGACY_DAILY_BLOCK_ERROR_CODES[
+            candidate.serverDetail ?? candidate.message
+          ]
         : undefined;
   return code ? (DAILY_BLOCK_ERROR_KEYS[code] ?? null) : null;
 }
@@ -773,6 +779,11 @@ export function BookingPage() {
                         {entryBadge(e)}
                       </Badge>
                     )}
+                    {e.quantity != null && e.quantityUnit && (
+                      <Badge variant="outline">
+                        {e.quantity} {e.quantityUnit}
+                      </Badge>
+                    )}
                     {e.source === 'DailyBlock' && (
                       <Badge variant="outline">
                         {t('booking.dailyBlockSource')}
@@ -828,7 +839,10 @@ export function BookingPage() {
 
       {editDialogEntry && (
         <EntryEditDialog
-          entry={editDialogEntry}
+          entry={
+            entriesQuery.data?.find((e) => e.id === editDialogEntry.id) ??
+            editDialogEntry
+          }
           projects={bookable}
           onClose={() => setEditDialogEntry(null)}
           onSaved={() => {
@@ -1021,7 +1035,7 @@ interface EntryDialogProps {
   onSaved: () => void;
 }
 
-function EntryEditDialog({
+export function EntryEditDialog({
   entry,
   projects,
   onClose,
@@ -1053,6 +1067,21 @@ function EntryEditDialog({
   const projectChanged = target.projectId !== originalTarget.projectId;
   const orderChanged = target.serviceOrderId !== originalTarget.serviceOrderId;
   const activityChanged = activityId !== originalActivityId;
+  const [quantity, setQuantity] = useState<string | null>(null);
+  const unit =
+    entry.clockOut && activityId
+      ? (!activityChanged && !projectChanged && entry.quantityUnit) ||
+        selectedActivity?.quantityUnit
+      : null;
+  const currentQuantity =
+    !activityChanged && !projectChanged && entry.quantity != null
+      ? String(entry.quantity)
+      : '';
+  const value = quantity ?? currentQuantity;
+  const validQuantity =
+    !unit ||
+    value === '' ||
+    (/^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647);
 
   const payload: UpdateTimeEntryPayload = {};
   if (projectChanged) payload.projectId = target.projectId || null;
@@ -1061,8 +1090,13 @@ function EntryEditDialog({
   if (target.activity !== originalTarget.activity)
     payload.activity = target.activity.trim() || null;
   if (activityChanged) payload.activityId = activityId || null;
+  if (unit && value !== currentQuantity) {
+    payload.quantity = value ? Number(value) : null;
+    payload.revision = entry.revision;
+  }
 
   const canSave =
+    validQuantity &&
     Object.keys(payload).length > 0 &&
     ((!projectChanged && !orderChanged) || targetIsValid(projects, target)) &&
     (!activityChanged || activityId === '' || !!selectedActivity);
@@ -1070,8 +1104,14 @@ function EntryEditDialog({
   const save = useMutation({
     mutationFn: () => api.updateTimeEntry(entry.id, payload),
     onSuccess: onSaved,
-    onError: (e) =>
-      setError(e instanceof Error ? e.message : t('common.saveFailed')),
+    onError: () =>
+      setError(
+        t(
+          payload.quantity !== undefined
+            ? 'quantities.stale'
+            : 'common.saveFailed',
+        ),
+      ),
   });
 
   return (
@@ -1095,6 +1135,7 @@ function EntryEditDialog({
             if (next.projectId !== target.projectId) {
               const backToOriginal =
                 next.projectId === originalTarget.projectId;
+              setQuantity(null);
               setActivityId(backToOriginal ? originalActivityId : '');
               if (backToOriginal)
                 next.serviceOrderId = originalTarget.serviceOrderId;
@@ -1110,7 +1151,10 @@ function EntryEditDialog({
             <select
               id="entry-edit-catalog-activity"
               value={activityId}
-              onChange={(event) => setActivityId(event.target.value)}
+              onChange={(event) => {
+                setQuantity(null);
+                setActivityId(event.target.value);
+              }}
               disabled={activityId === '' && options.length === 0}
               className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
             >
@@ -1142,6 +1186,28 @@ function EntryEditDialog({
                 )}
               </p>
             )}
+          </div>
+        )}
+        {activityChanged && entry.quantity != null && (
+          <p className="text-sm">{t('quantities.changed')}</p>
+        )}
+        {unit && (
+          <div className="space-y-1">
+            <Label htmlFor="quantity-value">
+              {t('quantities.input', { unit })}
+            </Label>
+            <Input
+              id="quantity-value"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={10}
+              value={value}
+              aria-invalid={!validQuantity}
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              {t(validQuantity ? 'quantities.clear' : 'quantities.invalid')}
+            </p>
           </div>
         )}
         {error && (

@@ -54,6 +54,8 @@ describe('Initial administrator command', () => {
     });
     expect(Number(created.weeklyHours)).toBe(40);
     expect(Number(created.annualLeaveDays)).toBe(0);
+    if (!created.passwordHash)
+      throw new Error('Initial HR administrator needs a password');
     expect(await bcrypt.compare(initialPassword, created.passwordHash)).toBe(
       true,
     );

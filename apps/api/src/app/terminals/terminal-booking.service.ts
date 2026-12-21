@@ -72,6 +72,7 @@ export async function switchTerminalActivity(
   activity: TerminalActivityTarget,
   at: Date,
   frame: FrameTimeRule,
+  nextFrame: FrameTimeRule,
 ) {
   if (at <= open.clockIn)
     throw new ConflictException({
@@ -119,7 +120,7 @@ export async function switchTerminalActivity(
       captureGroupId,
       breakRules: (start ?? open).breakRules ?? Prisma.JsonNull,
       terminalCapture: readTerminalCapture(open.terminalCapture) ?? undefined,
-      requiresApproval: requiresSpecialApproval(at, null, frame),
+      requiresApproval: requiresSpecialApproval(at, null, nextFrame),
     },
     select: { id: true },
   });
@@ -131,13 +132,18 @@ export async function bookTerminalTime(
   employeeId: string,
   challenge: TerminalChallenge & { terminal: Terminal },
   bookingNow: Date,
-  schedule: Awaited<ReturnType<WorkSchedulesService['resolveForEmployee']>>,
+  schedules: WorkSchedulesService,
   position: TerminalPosition,
   expectedAction?: TerminalBookingAction,
   expectedPause?: { id: string | null; revision: number | null },
   activity?: TerminalActivityTarget,
 ) {
   const open = await findOpenTerminalEntry(tx, employeeId);
+  const schedule = await schedules.resolveForEmployee(
+    employeeId,
+    tx,
+    open?.clockIn ?? bookingNow,
+  );
   const defaultAction = open ? 'clock-out' : 'clock-in';
   const action = expectedAction ?? defaultAction;
   const isPause = action === 'pause-start' || action === 'pause-end';
@@ -240,7 +246,10 @@ export async function bookTerminalTime(
       bookingNow,
       schedule.frame,
     );
-    const terminalCapture = closeTerminalCapture(open.terminalCapture, bookingNow);
+    const terminalCapture = closeTerminalCapture(
+      open.terminalCapture,
+      bookingNow,
+    );
     const updated = await tx.timeEntry.updateMany({
       where: { id: open.id, clockOut: null },
       data: {

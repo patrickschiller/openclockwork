@@ -99,6 +99,8 @@ describe('Team proxy time capture (#44)', () => {
     const employee = await ctx.prisma.employee.findUniqueOrThrow({
       where: { id: person.id },
     });
+    if (!employee.email)
+      throw new Error('Authenticated actor must have an email');
     return {
       id: employee.id,
       email: employee.email,

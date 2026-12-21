@@ -439,6 +439,129 @@
         "tags": ["installation"]
       }
     },
+    "/api/installation/branding": {
+      "get": {
+        "operationId": "BrandingController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicBrandingDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["installation"]
+      },
+      "put": {
+        "operationId": "BrandingController_change",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBrandingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicBrandingDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires an administrator outside the shared demo."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["installation"]
+      }
+    },
+    "/api/installation/branding/icon/{size}": {
+      "get": {
+        "operationId": "BrandingController_icon",
+        "parameters": [
+          {
+            "name": "size",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["installation"]
+      }
+    },
+    "/api/installation/branding/app.webmanifest": {
+      "get": {
+        "operationId": "BrandingController_app",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/manifest+json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": ["installation"]
+      }
+    },
+    "/api/installation/branding/kiosk.webmanifest": {
+      "get": {
+        "operationId": "BrandingController_kiosk",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/manifest+json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": ["installation"]
+      }
+    },
     "/api/customers": {
       "get": {
         "operationId": "CustomersController_list",
@@ -996,6 +1119,80 @@
         "tags": ["employees"]
       }
     },
+    "/api/employees/{id}/login": {
+      "put": {
+        "operationId": "EmployeesController_grantLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantEmployeeLoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["employees"]
+      },
+      "delete": {
+        "operationId": "EmployeesController_revokeLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["employees"]
+      }
+    },
     "/api/employees/{id}/password": {
       "post": {
         "operationId": "EmployeesController_setPassword",
@@ -1371,6 +1568,193 @@
         "tags": ["work-schedules"]
       }
     },
+    "/api/shift-plans/template.csv": {
+      "get": {
+        "operationId": "ShiftPlansController_template",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["shift-plans"]
+      }
+    },
+    "/api/shift-plans/{week}": {
+      "get": {
+        "operationId": "ShiftPlansController_get",
+        "parameters": [
+          {
+            "name": "week",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftPlanDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["shift-plans"]
+      },
+      "put": {
+        "operationId": "ShiftPlansController_save",
+        "parameters": [
+          {
+            "name": "week",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveShiftPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftPlanDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid CSV or assignments: SHIFT_ROWS with errors[{line,code}]. No changes applied."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["shift-plans"]
+      }
+    },
+    "/api/shift-plans/{week}/activate": {
+      "put": {
+        "operationId": "ShiftPlansController_activate",
+        "parameters": [
+          {
+            "name": "week",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmShiftPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftPlanDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["shift-plans"]
+      }
+    },
+    "/api/shift-plans/{week}/revoke": {
+      "put": {
+        "operationId": "ShiftPlansController_revoke",
+        "parameters": [
+          {
+            "name": "week",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmShiftPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftPlanDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["shift-plans"]
+      }
+    },
     "/api/projects": {
       "get": {
         "operationId": "ProjectsController_list",
@@ -1479,6 +1863,62 @@
                   "items": {
                     "$ref": "#/components/schemas/BookableProjectDto"
                   }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["projects"]
+      }
+    },
+    "/api/projects/quantity-settings": {
+      "get": {
+        "operationId": "ProjectsController_quantities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuantitySettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["projects"]
+      },
+      "put": {
+        "operationId": "ProjectsController_setQuantities",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuantitySettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuantitySettingsDto"
                 }
               }
             }
@@ -1621,7 +2061,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectReportDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3006,6 +3453,37 @@
           }
         ],
         "tags": ["time-entries"]
+      },
+      "get": {
+        "operationId": "TimeEntriesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntryDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["time-entries"]
       }
     },
     "/api/timeentries/{id}/activity-options": {
@@ -3247,6 +3725,33 @@
                 }
               }
             }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["terminal-auth"]
+      }
+    },
+    "/api/terminals/kiosk/quantity": {
+      "post": {
+        "operationId": "TerminalAuthController_quantity",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KioskQuantityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Quantity saved or optional prompt skipped. The booking itself is unchanged."
           }
         },
         "security": [
@@ -5657,7 +6162,7 @@
   "info": {
     "title": "OpenClockwork API",
     "description": "Self-hostable working-time tracker — REST + WebSocket surface.",
-    "version": "2.8.0",
+    "version": "2.9.0",
     "contact": {}
   },
   "tags": [],
@@ -5890,6 +6395,9 @@
       "InstallationStateResponse": {
         "type": "object",
         "properties": {
+          "quantityCaptureEnabled": {
+            "type": "boolean"
+          },
           "mode": {
             "type": "string",
             "enum": ["Team", "Solo"]
@@ -5921,6 +6429,7 @@
           }
         },
         "required": [
+          "quantityCaptureEnabled",
           "mode",
           "ownerEmployeeId",
           "setupCompleted",
@@ -6327,6 +6836,61 @@
           "vacationDaysAdjustment"
         ]
       },
+      "PublicBrandingDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "accent": {
+            "type": "string",
+            "nullable": true
+          },
+          "supportUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasLogo": {
+            "type": "boolean"
+          }
+        },
+        "required": ["revision", "name", "accent", "supportUrl", "hasLogo"]
+      },
+      "UpdateBrandingDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Empty string restores the product name."
+          },
+          "accent": {
+            "type": "string",
+            "example": "#156D62",
+            "description": "Hex colour or empty for the default."
+          },
+          "supportUrl": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Public HTTPS operator support link, or empty."
+          },
+          "logo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 90000,
+            "description": "512px square PNG data URI. Omit to keep the current logo, null to clear."
+          }
+        },
+        "required": ["revision", "name", "accent", "supportUrl"]
+      },
       "CustomerDto": {
         "type": "object",
         "properties": {
@@ -6554,7 +7118,7 @@
           },
           "version": {
             "type": "string",
-            "example": "2.8.0"
+            "example": "2.9.0"
           },
           "utcTimestamp": {
             "type": "string",
@@ -6581,7 +7145,9 @@
           },
           "email": {
             "type": "string",
-            "format": "email"
+            "format": "email",
+            "nullable": true,
+            "description": "Null for a PIN-only employee without a personal login."
           },
           "role": {
             "type": "string"
@@ -6706,7 +7272,9 @@
           },
           "email": {
             "type": "string",
-            "format": "email"
+            "format": "email",
+            "nullable": true,
+            "description": "Null for a PIN-only employee without a personal login."
           },
           "role": {
             "type": "string"
@@ -6824,8 +7392,10 @@
           },
           "email": {
             "type": "string",
+            "format": "email",
             "example": "anna.mueller@openclockwork.test",
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Supply with a password or omit both for an Employee without login."
           },
           "password": {
             "type": "string",
@@ -6963,8 +7533,6 @@
           "personalNo",
           "firstName",
           "lastName",
-          "email",
-          "password",
           "role",
           "timeModel",
           "weeklyHours",
@@ -7110,6 +7678,22 @@
             "type": "boolean"
           }
         }
+      },
+      "GrantEmployeeLoginDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 120
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 200
+          }
+        },
+        "required": ["password", "email"]
       },
       "SetPasswordDto": {
         "type": "object",
@@ -7665,6 +8249,132 @@
         },
         "required": ["timeModel"]
       },
+      "ShiftRowDto": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workScheduleId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": ["employeeId", "workScheduleId"]
+      },
+      "ShiftEventDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effectiveOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "required": ["revision", "action", "actor", "occurredAt", "effectiveOn"]
+      },
+      "ShiftPlanDto": {
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["Empty", "Draft", "Active", "Revoked"]
+          },
+          "revision": {
+            "type": "number"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftRowDto"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftEventDto"
+            }
+          }
+        },
+        "required": [
+          "weekStart",
+          "today",
+          "name",
+          "status",
+          "revision",
+          "assignments",
+          "events"
+        ]
+      },
+      "SaveShiftPlanDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "assignments": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftRowDto"
+            }
+          },
+          "csv": {
+            "type": "string",
+            "maxLength": 80000,
+            "description": "UTF-8 CSV: personalNo;weekStart;workSchedule. Supply instead of assignments."
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Explicitly confirm replacement of an existing plan."
+          }
+        },
+        "required": ["revision", "name"]
+      },
+      "ConfirmShiftPlanDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "confirmed": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": ["revision", "confirmed"]
+      },
       "ServiceOrderDto": {
         "type": "object",
         "properties": {
@@ -7850,6 +8560,139 @@
           "serviceOrders"
         ]
       },
+      "QuantitySettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Installation-wide, opt-in and Team mode only."
+          }
+        },
+        "required": ["enabled"]
+      },
+      "ProjectReportRow": {
+        "type": "object",
+        "properties": {
+          "editableEntryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Link to the existing editor, only for authorized viewers with quantity capture enabled."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "grossMinutes": {
+            "type": "number"
+          },
+          "activity": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "integer",
+            "nullable": true
+          },
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "date",
+          "employeeName",
+          "orderNo",
+          "orderTitle",
+          "grossMinutes",
+          "activity"
+        ]
+      },
+      "ProjectQuantityTotalDto": {
+        "type": "object",
+        "properties": {
+          "employeeName": {
+            "type": "string"
+          },
+          "activity": {
+            "type": "string",
+            "nullable": true
+          },
+          "grossMinutes": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "integer",
+            "nullable": true
+          },
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "employeeName",
+          "activity",
+          "grossMinutes",
+          "quantity",
+          "quantityUnit"
+        ]
+      },
+      "ProjectReportDto": {
+        "type": "object",
+        "properties": {
+          "projectCode": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectReportRow"
+            }
+          },
+          "totalGrossMinutes": {
+            "type": "number"
+          },
+          "quantityTotals": {
+            "description": "Absent when capture is off. Grouped by employee and activity identity plus original unit. Missing quantities remain separate.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectQuantityTotalDto"
+            }
+          }
+        },
+        "required": [
+          "projectCode",
+          "projectName",
+          "from",
+          "to",
+          "rows",
+          "totalGrossMinutes"
+        ]
+      },
       "UpsertProjectDto": {
         "type": "object",
         "properties": {
@@ -7920,6 +8763,10 @@
       "ActivityDto": {
         "type": "object",
         "properties": {
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -7964,6 +8811,12 @@
       "UpsertActivityDto": {
         "type": "object",
         "properties": {
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 32,
+            "description": "Unit for an optional quantity prompt; null disables it, omission preserves the prior setting."
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -8809,6 +9662,14 @@
             "type": "string",
             "nullable": true
           },
+          "quantity": {
+            "type": "integer",
+            "nullable": true
+          },
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true
+          },
           "summary": {
             "nullable": true,
             "type": "object",
@@ -9499,6 +10360,13 @@
       "UpdateTimeEntryDto": {
         "type": "object",
         "properties": {
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "nullable": true,
+            "description": "Optional quantity on a closed catalog segment. Null clears it; omission preserves it."
+          },
           "note": {
             "type": "string",
             "nullable": true,
@@ -9538,6 +10406,10 @@
       "TimeEntryActivityOptionDto": {
         "type": "object",
         "properties": {
+          "quantityUnit": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -9769,9 +10641,47 @@
         },
         "required": ["grant", "activityId"]
       },
+      "KioskQuantityPromptDto": {
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string",
+            "description": "One-use permission for this closed segment only. Do not log or persist."
+          },
+          "activity": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "clockIn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clockOut": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "permission",
+          "activity",
+          "unit",
+          "clockIn",
+          "clockOut",
+          "expiresAt"
+        ]
+      },
       "SelectKioskActivityResultDto": {
         "type": "object",
         "properties": {
+          "quantityPrompt": {
+            "$ref": "#/components/schemas/KioskQuantityPromptDto"
+          },
           "outcome": {
             "type": "string",
             "enum": ["remembered", "switched", "unchanged"],
@@ -9821,6 +10731,9 @@
       "BookTerminalResultDto": {
         "type": "object",
         "properties": {
+          "quantityPrompt": {
+            "$ref": "#/components/schemas/KioskQuantityPromptDto"
+          },
           "code": {
             "type": "string",
             "enum": ["TERMINAL_BOOKED"]
@@ -9839,6 +10752,23 @@
           }
         },
         "required": ["code", "action", "bookedAt", "receiptId"]
+      },
+      "KioskQuantityDto": {
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "nullable": true,
+            "description": "Positive whole number or explicit null to skip and discard the permission."
+          }
+        },
+        "required": ["permission", "quantity"]
       },
       "TerminalAuditEventDto": {
         "type": "object",

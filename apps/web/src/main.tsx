@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom';
 import * as ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './app/app';
+import { BrandingProvider } from './app/branding';
 import { AuthProvider } from './app/auth';
 import { ThemeProvider } from './app/ThemeProvider';
 import { I18nProvider } from './app/i18n';
@@ -26,11 +27,13 @@ root.render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <I18nProvider>
-          <AuthProvider>
-            <ThemeProvider>
-              <App />
-            </ThemeProvider>
-          </AuthProvider>
+          <BrandingProvider>
+            <AuthProvider>
+              <ThemeProvider>
+                <App />
+              </ThemeProvider>
+            </AuthProvider>
+          </BrandingProvider>
         </I18nProvider>
       </BrowserRouter>
     </QueryClientProvider>

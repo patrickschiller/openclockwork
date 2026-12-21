@@ -3,7 +3,10 @@ import { detectCoreTimeViolationsForDay } from 'shared';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { EmployeesService } from '../employees/employees.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
+import {
+  WorkSchedulesService,
+  toCoreWindow,
+} from '../work-schedules/work-schedules.service';
 
 export interface ViolationDto {
   employeeId: string;
@@ -39,9 +42,6 @@ export class ViolationsService {
     const employee = await this.employees.getById(employeeId);
     if (employee.timeModel === 'Vertrauensarbeitszeit') return [];
 
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
-    if (schedule.coreWindows.length === 0) return [];
-
     const entries = await this.prisma.timeEntry.findMany({
       where: {
         employeeId,
@@ -65,6 +65,12 @@ export class ViolationsService {
       byDay.get(key)!.entries.push(e);
     }
 
+    if (!entries.length) return [];
+    const { base, shifts } = await this.schedules.calendar(
+      employeeId,
+      new Date(dateKey(entries[0].clockIn)),
+      new Date(dateKey(entries[entries.length - 1].clockIn)),
+    );
     // Core-time violations are only ever assessed retroactively. Today's
     // core windows may not have elapsed yet — evaluating the current day
     // would flag every employee the moment they clock in in the morning.
@@ -76,7 +82,7 @@ export class ViolationsService {
       if (key >= todayKey) continue;
       const violations = detectCoreTimeViolationsForDay(
         group.entries,
-        schedule.coreWindows,
+        shifts?.get(key)?.coreTimes.map(toCoreWindow) ?? base.coreWindows,
         group.day,
       );
       for (const v of violations) {

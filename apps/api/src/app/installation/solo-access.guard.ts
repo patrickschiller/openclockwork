@@ -29,6 +29,10 @@ export class SoloAccessGuard extends AuthGuard('jwt') {
     );
     if (
       req.method === 'OPTIONS' ||
+      (['GET', 'HEAD'].includes(req.method) &&
+        /^\/installation\/branding(?:\/(?:icon\/(?:192|512)|(?:app|kiosk)\.webmanifest))?$/.test(
+          path,
+        )) ||
       ['/health', '/auth/login', '/auth/refresh', '/auth/logout'].includes(path)
     )
       return true;

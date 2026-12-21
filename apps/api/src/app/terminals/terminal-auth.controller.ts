@@ -14,6 +14,7 @@ import {
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -35,6 +36,7 @@ import {
   IdentifyTerminalResultDto,
   KioskActivityStateDto,
   KioskGrantDto,
+  KioskQuantityDto,
   SelectKioskActivityDto,
   SelectKioskActivityResultDto,
   TerminalAuditPageDto,
@@ -129,6 +131,24 @@ export class TerminalAuthController {
   ) {
     return this.limitedResponse(response, () => this.auth.book(dto, device));
   }
+  @Post('kiosk/quantity')
+  @UseGuards(TerminalDeviceGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  @ApiNoContentResponse({
+    description:
+      'Quantity saved or optional prompt skipped. The booking itself is unchanged.',
+  })
+  quantity(
+    @Body() dto: KioskQuantityDto,
+    @CurrentTerminalDevice() device: TerminalDevicePrincipal,
+    @Res({ passthrough: true }) response: LimitResponse,
+  ) {
+    return this.limitedResponse(response, () =>
+      this.auth.quantity(dto, device),
+    );
+  }
+
   @Get('audit-events')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('HRAdmin')

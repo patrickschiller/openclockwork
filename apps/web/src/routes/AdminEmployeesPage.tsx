@@ -57,7 +57,7 @@ export function AdminEmployeesPage() {
         return (
           matchesName ||
           normalize(personalNo).includes(term) ||
-          normalize(email).includes(term)
+          normalize(email ?? '').includes(term)
         );
       })
       .sort(

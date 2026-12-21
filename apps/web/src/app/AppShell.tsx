@@ -23,6 +23,7 @@ import {
   BirthdayCelebration,
   BIRTHDAY_DISMISS_EVENT,
 } from './BirthdayCelebration';
+import { BrandLinks } from './branding';
 import { BrandMark } from './BrandMark';
 import { APP_VERSION } from './app-version';
 
@@ -33,12 +34,7 @@ export function AppShell({
   solo?: boolean;
   compactTouchscreen?: boolean;
 }) {
-  const {
-    user,
-    logout,
-    birthdayGreeting,
-    dismissBirthdayGreeting,
-  } = useAuth();
+  const { user, logout, birthdayGreeting, dismissBirthdayGreeting } = useAuth();
   const { t, enumLabel } = useI18n();
   useRealtimeInvalidation();
   const install = useInstallPrompt();
@@ -64,7 +60,8 @@ export function AppShell({
     if (!birthdayGreeting) return;
     const handleDismiss = () => dismissBirthdayGreeting();
     window.addEventListener(BIRTHDAY_DISMISS_EVENT, handleDismiss);
-    return () => window.removeEventListener(BIRTHDAY_DISMISS_EVENT, handleDismiss);
+    return () =>
+      window.removeEventListener(BIRTHDAY_DISMISS_EVENT, handleDismiss);
   }, [birthdayGreeting, dismissBirthdayGreeting]);
 
   return (
@@ -133,6 +130,9 @@ export function AppShell({
                 <DropdownMenuLabel>{t('shell.profile')}</DropdownMenuLabel>
               )}
               <DropdownMenuSeparator />
+              <div className="p-2">
+                <BrandLinks />
+              </div>
               <DropdownMenuItem
                 onSelect={logout}
                 className="gap-2 text-destructive"
@@ -313,7 +313,7 @@ function BottomNavLink({
   compactLabels?: boolean;
 }) {
   const Icon = item.icon;
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   return (
     <NavLink
       to={item.to}
@@ -324,8 +324,18 @@ function BottomNavLink({
       )}
     >
       <Icon className="h-7 w-7" aria-hidden="true" />
-      <span className={compactLabels ? compactBottomLabelClass : undefined}>
-        {t(item.labelKey)}
+      <span
+        className={
+          compactLabels
+            ? compactBottomLabelClass
+            : 'max-w-full px-0.5 text-center [overflow-wrap:anywhere] max-[430px]:text-[0.75rem]'
+        }
+      >
+        {t(
+          locale === 'sv' && item.labelKey === 'nav.booking'
+            ? 'nav.bookingShort'
+            : item.labelKey,
+        )}
       </span>
     </NavLink>
   );

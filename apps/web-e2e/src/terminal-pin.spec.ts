@@ -367,6 +367,44 @@ test('Terminal PIN: paired PIN-only terminal explicitly clocks in and out withou
 test.describe('Terminal PIN with the activity picker enabled', () => {
   test.use({ catalogMode: 'single' });
 
+  test('shows the clock-in action on a portrait screen and distinguishes a preset from a booking', async ({
+    page,
+    terminal,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const project = required(terminal.projects[0], 'synthetic project');
+    const [activity] = project.activities;
+    await pair(page, terminal);
+    await identify(page, terminal);
+    await projectButton(page, project).click();
+    await page.getByRole('button', { name: /^Synthetic picking/ }).click();
+    const clockIn = page.getByRole('button', { name: 'Jetzt einstempeln' });
+    const preset = page.getByRole('button', {
+      name: 'Tätigkeitswahl übernehmen',
+    });
+    await expect(clockIn).toBeInViewport({ ratio: 1 });
+    await expect(clockIn).toContainText(activity.name);
+    await expect(preset).toContainText('Nur vormerken – ohne Einstempeln');
+    await preset.click();
+    await expect(page.getByText(/Nicht eingestempelt/)).toBeVisible();
+    expect(await terminal.listEntries()).toEqual([]);
+    await page.getByRole('button', { name: 'Vorgang beenden' }).click();
+    await identify(page, terminal);
+    await projectButton(page, project).click();
+    await expect(clockIn).toContainText(activity.name);
+    await book(page, clockIn, 'clock-in');
+    expect(await terminal.listEntries()).toEqual([
+      expect.objectContaining({ activityId: activity.id, clockOut: null }),
+    ]);
+    await page.getByRole('button', { name: 'Vorgang beenden' }).click();
+    await identify(page, terminal);
+    await book(
+      page,
+      page.getByRole('button', { name: 'Jetzt ausstempeln' }),
+      'clock-out',
+    );
+  });
+
   test('switches activity within one attendance and still clocks out with one tap', async ({
     page,
     terminal,
@@ -464,6 +502,145 @@ test.describe('Terminal PIN with the activity picker enabled', () => {
         }),
       ]),
     );
+  });
+
+  test('PIN-only employee records output on the previous segment and can skip after one-tap clock-out', async ({
+    page,
+    terminal,
+    request,
+    baseURL,
+  }) => {
+    assertLocalTestTarget(baseURL);
+    const login = await request.post('/api/auth/login', {
+      data: {
+        email: process.env.SMOKE_EMAIL ?? 'hannah.roth@openclockwork.test',
+        password: process.env.SMOKE_PASSWORD ?? 'openclockwork',
+      },
+    });
+    expect(login.ok()).toBe(true);
+    const headers = {
+      Authorization: `Bearer ${(await login.json()).accessToken}`,
+    };
+    const settings = '/api/projects/quantity-settings';
+    const original = await request.get(settings, { headers });
+    expect(original.ok()).toBe(true);
+    const { enabled } = await original.json();
+    const project = required(terminal.projects[0], 'synthetic project');
+    const [picking, sorting] = project.activities;
+    const finish = page.getByRole('button', { name: 'Vorgang beenden' });
+    try {
+      const noLogin = await request.delete(
+        `/api/employees/${terminal.employeeId}/login`,
+        { headers },
+      );
+      expect(noLogin.ok()).toBe(true);
+      expect(
+        (
+          await request.put(settings, { headers, data: { enabled: true } })
+        ).ok(),
+      ).toBe(true);
+      for (const [item, quantityUnit] of [
+        [picking, 'Kisten'],
+        [sorting, 'Wagen'],
+      ] as const) {
+        const configured = await request.put(
+          `/api/projects/${project.id}/activities/${item.id}`,
+          {
+            headers,
+            data: { name: item.name, quantityUnit },
+          },
+        );
+        expect(configured.ok()).toBe(true);
+      }
+      await pair(page, terminal);
+      await identify(page, terminal);
+      await projectButton(page, project).click();
+      await page.getByRole('button', { name: /^Synthetic picking/ }).click();
+      const start = await book(
+        page,
+        page.getByRole('button', { name: 'Jetzt einstempeln' }),
+        'clock-in',
+      );
+      await finish.click();
+      await identify(page, terminal);
+      await projectButton(page, project).click();
+      await page.getByRole('button', { name: /^Synthetic sorting/ }).click();
+      await page.getByRole('button', { name: 'Tätigkeit wechseln' }).click();
+      const pad = page.getByRole('region', {
+        name: 'Menge für die beendete Tätigkeit',
+      });
+      await expect(pad).toContainText(picking.name);
+      await expect(pad).toContainText('Kisten');
+      expect(await terminal.listEntries()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            activityId: picking.id,
+            clockIn: start,
+            clockOut: expect.any(String),
+            quantity: null,
+          }),
+          expect.objectContaining({
+            activityId: sorting.id,
+            clockOut: null,
+            quantity: null,
+          }),
+        ]),
+      );
+      for (const digit of ['3', '6'])
+        await pad.getByRole('button', { name: digit, exact: true }).click();
+      await pad.getByRole('button', { name: 'Menge speichern' }).click();
+      await expect(
+        page.getByText('Menge gespeichert', { exact: true }),
+      ).toBeVisible();
+      await finish.click();
+      await identify(page, terminal);
+      const end = await book(
+        page,
+        page.getByRole('button', { name: 'Jetzt ausstempeln' }),
+        'clock-out',
+      );
+      await expect(pad).toContainText(sorting.name);
+      await expect(pad).toContainText('Wagen');
+      const finalEntries = await terminal.listEntries();
+      const next = required(
+        finalEntries.find((e) => e.activityId === sorting.id),
+        'finished last segment',
+      );
+      expect(next).toMatchObject({
+        clockOut: end,
+        quantity: null,
+        quantityUnit: null,
+      });
+      expect(
+        finalEntries.find((e) => e.activityId === picking.id),
+      ).toMatchObject({
+        clockIn: start,
+        clockOut: next.clockIn,
+        quantity: 36,
+        quantityUnit: 'Kisten',
+      });
+      const skipped = page.waitForResponse(
+        (r) => new URL(r.url()).pathname === '/api/terminals/kiosk/quantity',
+      );
+      await pad.getByRole('button', { name: 'Überspringen' }).click();
+      expect((await skipped).status()).toBe(204);
+      await expect(
+        page.getByRole('button', { name: 'Mit PIN anmelden' }),
+      ).toBeVisible();
+      expect(await terminal.listEntries()).toEqual(finalEntries);
+      const persisted = await page.evaluate(() =>
+        [localStorage, sessionStorage].some((storage) =>
+          Object.entries(storage).some(([, v]) =>
+            /octq_|octg_|openclockwork[.]accessToken/.test(v),
+          ),
+        ),
+      );
+      expect(persisted).toBe(false);
+    } finally {
+      expect(
+        (await request.put(settings, { headers, data: { enabled } })).ok(),
+      ).toBe(true);
+    }
   });
 
   test('clocks in and out normally when no activity is selected', async ({

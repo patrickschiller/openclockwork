@@ -142,6 +142,146 @@ describe('Atomic, explicit terminal PIN bookings and audits', () => {
       .send({ grant: token, ...(action ? { action } : {}), ...extra });
   }
 
+  it('books by PIN without a login and preserves history and PIN across access changes', async () => {
+    const { hrToken, hr, deviceToken, employee: other } = await fixture();
+    const auth = 'Bearer ' + hrToken;
+    const base = {
+      personalNo: '000098',
+      firstName: 'Sam',
+      lastName: 'Terminal',
+      role: 'Employee',
+      timeModel: 'Vollzeit',
+      weeklyHours: 40,
+      annualLeaveDays: 25,
+      startDate: '2025-01-01',
+    };
+    const credentials = { email: 'new@pin.test', password: 'test-password' };
+    for (const partial of [
+      { email: credentials.email },
+      { password: credentials.password },
+      { role: 'HRAdmin' },
+      { role: 'Manager' },
+    ]) {
+      await ctx.http
+        .post('/api/employees')
+        .set('Authorization', auth)
+        .send({ ...base, ...partial })
+        .expect(400);
+    }
+    const { body: created } = await ctx.http
+      .post('/api/employees')
+      .set('Authorization', auth)
+      .send(base)
+      .expect(201);
+    expect(created).toMatchObject({
+      email: null,
+      isActive: true,
+      allowWebTimeBooking: false,
+    });
+    expect(created).not.toHaveProperty('passwordHash');
+    const url = '/api/employees/' + created.id;
+    const loginUrl = url + '/login';
+    const where = { id: created.id };
+    expect(await ctx.prisma.employee.findUnique({ where })).toMatchObject({
+      email: null,
+      passwordHash: null,
+    });
+    await ctx.http
+      .put(url)
+      .set('Authorization', auth)
+      .send({ email: credentials.email })
+      .expect(400);
+    await ctx.http
+      .put(url)
+      .set('Authorization', auth)
+      .send({ role: 'Manager' })
+      .expect(400);
+    await ctx.http
+      .post(url + '/password')
+      .set('Authorization', auth)
+      .send({ password: credentials.password })
+      .expect(400);
+    await ctx.http
+      .delete('/api/employees/' + hr.id + '/login')
+      .set('Authorization', auth)
+      .expect(403);
+    const token = await login(ctx.http, other.email);
+    await ctx.http
+      .put(loginUrl)
+      .auth(token, { type: 'bearer' })
+      .send(credentials)
+      .expect(403);
+    const pin = (
+      await ctx.http
+        .post(url + '/terminal-credentials/pin/reset')
+        .set('Authorization', auth)
+        .send({})
+        .expect(201)
+    ).body.pin;
+    const hardware = { deviceToken, pin, employee: base };
+    const first = await grant(hardware);
+    expect(first.action).toBe('clock-in');
+    await book(deviceToken, first.grant, first.action).expect(201);
+    const entry = await ctx.prisma.timeEntry.findFirstOrThrow({
+      where: { employeeId: created.id },
+    });
+    await ctx.http
+      .put(loginUrl)
+      .set('Authorization', auth)
+      .send({ ...credentials, email: other.email })
+      .expect(409);
+    const enabled = await ctx.http
+      .put(loginUrl)
+      .set('Authorization', auth)
+      .send(credentials)
+      .expect(200);
+    expect(enabled.body).toMatchObject({
+      id: created.id,
+      email: credentials.email,
+      allowWebTimeBooking: true,
+    });
+    const { body: session } = await ctx.http
+      .post('/api/auth/login')
+      .send(credentials)
+      .expect(200);
+    await ctx.http
+      .get('/api/auth/me')
+      .auth(session.accessToken, { type: 'bearer' })
+      .expect(200);
+    await ctx.http.delete(loginUrl).set('Authorization', auth).expect(200);
+    await ctx.http.post('/api/auth/login').send(credentials).expect(401);
+    await ctx.http
+      .get('/api/auth/me')
+      .auth(session.accessToken, { type: 'bearer' })
+      .expect(401);
+    await ctx.http
+      .post('/api/auth/refresh')
+      .send({ refreshToken: session.refreshToken })
+      .expect(401);
+    expect(await ctx.prisma.employee.findUnique({ where })).toMatchObject({
+      email: null,
+      passwordHash: null,
+    });
+    expect(
+      await ctx.prisma.timeEntry.findUnique({ where: { id: entry.id } }),
+    ).toEqual(entry);
+    const last = await grant(hardware);
+    expect(last.action).toBe('clock-out');
+    await book(deviceToken, last.grant, last.action).expect(201);
+    expect(
+      await ctx.prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } }),
+    ).toMatchObject({ employeeId: created.id, clockOut: expect.any(Date) });
+    await ctx.http
+      .put(loginUrl)
+      .set('Authorization', auth)
+      .send(credentials)
+      .expect(200);
+    await ctx.http
+      .get('/api/auth/me')
+      .auth(session.accessToken, { type: 'bearer' })
+      .expect(401);
+  });
+
   async function configureTerminalRules(
     f: Awaited<ReturnType<typeof fixture>>,
   ) {

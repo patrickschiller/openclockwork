@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useBranding, brandingPath } from '../app/branding';
 import { BrandMark } from '../app/BrandMark';
 import { LanguageToggle } from '../app/LanguageToggle';
 import { useAuth } from '../app/auth';
@@ -370,6 +371,7 @@ export function KioskPage() {
               deviceToken={deviceToken}
               online={online}
               serverOffsetMs={serverOffsetMs}
+              timeZone={state.terminal.timeZone}
               authConfigVersion={state.terminal.authConfigVersion}
               onDeviceRevoked={() => {
                 setDeviceToken(null);
@@ -441,8 +443,9 @@ export function KioskPage() {
 }
 
 function KioskFrame({ children }: { children: ReactNode }) {
+  const brand = useBranding();
   useEffect(() => {
-    document.title = 'OpenClockwork Terminal';
+    document.title = (brand.name ?? 'OpenClockwork') + ' Terminal';
     const robots = document.createElement('meta');
     robots.name = 'robots';
     robots.content = 'noindex,nofollow,noarchive';
@@ -456,21 +459,24 @@ function KioskFrame({ children }: { children: ReactNode }) {
     previousManifests.forEach((link) => link.remove());
     const manifest = document.createElement('link');
     manifest.rel = 'manifest';
-    manifest.href = '/kiosk.webmanifest';
+    manifest.href =
+      brand.name || brand.hasLogo || brand.accent
+        ? brandingPath + '/kiosk.webmanifest?v=' + brand.revision
+        : '/kiosk.webmanifest';
     document.head.appendChild(manifest);
 
     const appleTitle = document.createElement('meta');
     appleTitle.name = 'apple-mobile-web-app-title';
-    appleTitle.content = 'Clockwork Terminal';
+    appleTitle.content = (brand.name ?? 'Clockwork') + ' Terminal';
     document.head.appendChild(appleTitle);
     return () => {
       robots.remove();
       manifest.remove();
       appleTitle.remove();
       previousManifests.forEach((link) => document.head.appendChild(link));
-      document.title = 'OpenClockwork';
+      document.title = brand.name ?? 'OpenClockwork';
     };
-  }, []);
+  }, [brand]);
   return <div className="min-h-dvh bg-slate-950">{children}</div>;
 }
 

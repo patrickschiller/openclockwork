@@ -180,6 +180,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/installation/branding': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrandingController_get'];
+    put: operations['BrandingController_change'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/installation/branding/icon/{size}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrandingController_icon'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/installation/branding/app.webmanifest': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrandingController_app'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/installation/branding/kiosk.webmanifest': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrandingController_kiosk'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/customers': {
     parameters: {
       query?: never;
@@ -372,6 +436,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/employees/{id}/login': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['EmployeesController_grantLogin'];
+    post?: never;
+    delete: operations['EmployeesController_revokeLogin'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/employees/{id}/password': {
     parameters: {
       query?: never;
@@ -484,6 +564,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/shift-plans/template.csv': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ShiftPlansController_template'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/shift-plans/{week}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ShiftPlansController_get'];
+    put: operations['ShiftPlansController_save'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/shift-plans/{week}/activate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['ShiftPlansController_activate'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/shift-plans/{week}/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['ShiftPlansController_revoke'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/projects': {
     parameters: {
       query?: never;
@@ -525,6 +669,22 @@ export interface paths {
     };
     get: operations['ProjectsController_listBookable'];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/projects/quantity-settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ProjectsController_quantities'];
+    put: operations['ProjectsController_setQuantities'];
     post?: never;
     delete?: never;
     options?: never;
@@ -975,7 +1135,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: operations['TimeEntriesController_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1090,6 +1250,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['TerminalAuthController_book'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/terminals/kiosk/quantity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TerminalAuthController_quantity'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2058,6 +2234,7 @@ export interface components {
       coreTimes: components['schemas']['SoloCoreWindowResponse'][];
     };
     InstallationStateResponse: {
+      quantityCaptureEnabled: boolean;
       /** @enum {string} */
       mode: 'Team' | 'Solo';
       ownerEmployeeId: string | null;
@@ -2189,6 +2366,27 @@ export interface components {
       vacationDaysCarryOverExpired: number | null;
       vacationDaysAdjustment: number | null;
     };
+    PublicBrandingDto: {
+      revision: number;
+      name: string | null;
+      accent: string | null;
+      supportUrl: string | null;
+      hasLogo: boolean;
+    };
+    UpdateBrandingDto: {
+      revision: number;
+      /** @description Empty string restores the product name. */
+      name: string;
+      /**
+       * @description Hex colour or empty for the default.
+       * @example #156D62
+       */
+      accent: string;
+      /** @description Public HTTPS operator support link, or empty. */
+      supportUrl: string;
+      /** @description 512px square PNG data URI. Omit to keep the current logo, null to clear. */
+      logo?: string | null;
+    };
     CustomerDto: {
       /** Format: uuid */
       id: string;
@@ -2265,7 +2463,7 @@ export interface components {
       status: string;
       /** @example openclockwork-api */
       service: string;
-      /** @example 2.8.0 */
+      /** @example 2.9.0 */
       version: string;
       /** Format: date-time */
       utcTimestamp: string;
@@ -2276,8 +2474,11 @@ export interface components {
       personalNo: string;
       firstName: string;
       lastName: string;
-      /** Format: email */
-      email: string;
+      /**
+       * Format: email
+       * @description Null for a PIN-only employee without a personal login.
+       */
+      email: string | null;
       role: string;
       timeModel: string;
       weeklyHours: number;
@@ -2312,8 +2513,11 @@ export interface components {
       personalNo: string;
       firstName: string;
       lastName: string;
-      /** Format: email */
-      email: string;
+      /**
+       * Format: email
+       * @description Null for a PIN-only employee without a personal login.
+       */
+      email: string | null;
       role: string;
       timeModel: string;
       weeklyHours: number;
@@ -2348,10 +2552,14 @@ export interface components {
       firstName: string;
       /** @example Mueller */
       lastName: string;
-      /** @example anna.mueller@openclockwork.test */
-      email: string;
+      /**
+       * Format: email
+       * @description Supply with a password or omit both for an Employee without login.
+       * @example anna.mueller@openclockwork.test
+       */
+      email?: string;
       /** @description Initial password — bcrypt-hashed on the server. */
-      password: string;
+      password?: string;
       /**
        * @example Employee
        * @enum {string}
@@ -2544,6 +2752,11 @@ export interface components {
       /** Format: uuid */
       workScheduleId?: Record<string, never> | null;
       isActive?: boolean;
+    };
+    GrantEmployeeLoginDto: {
+      password: string;
+      /** Format: email */
+      email: string;
     };
     SetPasswordDto: {
       password: string;
@@ -2744,6 +2957,47 @@ export interface components {
       /** @default false */
       overrideExisting: boolean;
     };
+    ShiftRowDto: {
+      /** Format: uuid */
+      employeeId: string;
+      /** Format: uuid */
+      workScheduleId: string;
+    };
+    ShiftEventDto: {
+      revision: number;
+      action: string;
+      actor: string;
+      /** Format: date-time */
+      occurredAt: string;
+      /** Format: date */
+      effectiveOn: string | null;
+    };
+    ShiftPlanDto: {
+      /** Format: date */
+      weekStart: string;
+      /** Format: date */
+      today: string;
+      name: string;
+      /** @enum {string} */
+      status: 'Empty' | 'Draft' | 'Active' | 'Revoked';
+      revision: number;
+      assignments: components['schemas']['ShiftRowDto'][];
+      events: components['schemas']['ShiftEventDto'][];
+    };
+    SaveShiftPlanDto: {
+      revision: number;
+      name: string;
+      assignments?: components['schemas']['ShiftRowDto'][];
+      /** @description UTF-8 CSV: personalNo;weekStart;workSchedule. Supply instead of assignments. */
+      csv?: string;
+      /** @description Explicitly confirm replacement of an existing plan. */
+      replace?: boolean;
+    };
+    ConfirmShiftPlanDto: {
+      revision: number;
+      /** @example true */
+      confirmed: boolean;
+    };
     ServiceOrderDto: {
       /** Format: uuid */
       id: string;
@@ -2796,6 +3050,45 @@ export interface components {
       defaultBillable: boolean;
       serviceOrders: components['schemas']['BookableServiceOrderDto'][];
     };
+    QuantitySettingsDto: {
+      /** @description Installation-wide, opt-in and Team mode only. */
+      enabled: boolean;
+    };
+    ProjectReportRow: {
+      /**
+       * Format: uuid
+       * @description Link to the existing editor, only for authorized viewers with quantity capture enabled.
+       */
+      editableEntryId?: string;
+      /** Format: date */
+      date: string;
+      employeeName: string;
+      orderNo: string | null;
+      orderTitle: string | null;
+      grossMinutes: number;
+      activity: string | null;
+      quantity?: number | null;
+      quantityUnit?: string | null;
+    };
+    ProjectQuantityTotalDto: {
+      employeeName: string;
+      activity: string | null;
+      grossMinutes: number;
+      quantity: number | null;
+      quantityUnit: string | null;
+    };
+    ProjectReportDto: {
+      projectCode: string;
+      projectName: string;
+      /** Format: date-time */
+      from: string | null;
+      /** Format: date-time */
+      to: string | null;
+      rows: components['schemas']['ProjectReportRow'][];
+      totalGrossMinutes: number;
+      /** @description Absent when capture is off. Grouped by employee and activity identity plus original unit. Missing quantities remain separate. */
+      quantityTotals?: components['schemas']['ProjectQuantityTotalDto'][];
+    };
     UpsertProjectDto: {
       /** @example PRJ-001 */
       code: string;
@@ -2820,6 +3113,7 @@ export interface components {
       defaultBillable?: Record<string, never> | null;
     };
     ActivityDto: {
+      quantityUnit?: string | null;
       /** Format: uuid */
       id: string;
       /** Format: uuid */
@@ -2835,6 +3129,8 @@ export interface components {
       updatedAt: string;
     };
     UpsertActivityDto: {
+      /** @description Unit for an optional quantity prompt; null disables it, omission preserves the prior setting. */
+      quantityUnit?: string | null;
       name: string;
       /** @description Defaults to true on creation; omitted values stay unchanged on update. */
       isActive?: boolean;
@@ -3100,6 +3396,8 @@ export interface components {
       /** Format: uuid */
       activityId: string | null;
       catalogActivityName: string | null;
+      quantity?: number | null;
+      quantityUnit?: string | null;
       summary: components['schemas']['TimeSummaryDto'] | null;
       terminalCapture?: components['schemas']['TerminalCaptureDto'];
     };
@@ -3334,6 +3632,8 @@ export interface components {
       occurredAt: string;
     };
     UpdateTimeEntryDto: {
+      /** @description Optional quantity on a closed catalog segment. Null clears it; omission preserves it. */
+      quantity?: number | null;
       note?: string | null;
       /** @description Required for Solo entries; prevents lost updates. */
       revision?: number;
@@ -3350,6 +3650,7 @@ export interface components {
       activityId?: string | null;
     };
     TimeEntryActivityOptionDto: {
+      quantityUnit?: string | null;
       /** Format: uuid */
       id: string;
       name: string;
@@ -3436,7 +3737,20 @@ export interface components {
        */
       activityId: string;
     };
+    KioskQuantityPromptDto: {
+      /** @description One-use permission for this closed segment only. Do not log or persist. */
+      permission: string;
+      activity: string;
+      unit: string;
+      /** Format: date-time */
+      clockIn: string;
+      /** Format: date-time */
+      clockOut: string;
+      /** Format: date-time */
+      expiresAt: string;
+    };
     SelectKioskActivityResultDto: {
+      quantityPrompt?: components['schemas']['KioskQuantityPromptDto'];
       /**
        * @description Successful selection consumes the PIN grant and challenge.
        * @enum {string}
@@ -3460,6 +3774,7 @@ export interface components {
       activityId?: string;
     };
     BookTerminalResultDto: {
+      quantityPrompt?: components['schemas']['KioskQuantityPromptDto'];
       /** @enum {string} */
       code: 'TERMINAL_BOOKED';
       /** @enum {string} */
@@ -3468,6 +3783,11 @@ export interface components {
       bookedAt: string;
       /** Format: uuid */
       receiptId: string;
+    };
+    KioskQuantityDto: {
+      permission: string;
+      /** @description Positive whole number or explicit null to skip and discard the permission. */
+      quantity: number | null;
     };
     TerminalAuditEventDto: {
       id: string;
@@ -4501,6 +4821,118 @@ export interface operations {
       };
     };
   };
+  BrandingController_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicBrandingDto'];
+        };
+      };
+    };
+  };
+  BrandingController_change: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateBrandingDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicBrandingDto'];
+        };
+      };
+      /** @description Requires an administrator outside the shared demo. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BrandingController_icon: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        size: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/png': string;
+        };
+      };
+    };
+  };
+  BrandingController_app: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/manifest+json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  BrandingController_kiosk: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/manifest+json': {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
   CustomersController_list: {
     parameters: {
       query: {
@@ -4913,6 +5345,52 @@ export interface operations {
       };
     };
   };
+  EmployeesController_grantLogin: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GrantEmployeeLoginDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
+      };
+    };
+  };
+  EmployeesController_revokeLogin: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmployeeDto'];
+        };
+      };
+    };
+  };
   EmployeesController_setPassword: {
     parameters: {
       query?: never;
@@ -5156,6 +5634,128 @@ export interface operations {
       };
     };
   };
+  ShiftPlansController_template: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/csv': string;
+        };
+      };
+    };
+  };
+  ShiftPlansController_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        week: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShiftPlanDto'];
+        };
+      };
+    };
+  };
+  ShiftPlansController_save: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        week: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SaveShiftPlanDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShiftPlanDto'];
+        };
+      };
+      /** @description Invalid CSV or assignments: SHIFT_ROWS with errors[{line,code}]. No changes applied. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  ShiftPlansController_activate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        week: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConfirmShiftPlanDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShiftPlanDto'];
+        };
+      };
+    };
+  };
+  ShiftPlansController_revoke: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        week: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConfirmShiftPlanDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShiftPlanDto'];
+        };
+      };
+    };
+  };
   ProjectsController_list: {
     parameters: {
       query: {
@@ -5234,6 +5834,48 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['BookableProjectDto'][];
+        };
+      };
+    };
+  };
+  ProjectsController_quantities: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['QuantitySettingsDto'];
+        };
+      };
+    };
+  };
+  ProjectsController_setQuantities: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['QuantitySettingsDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['QuantitySettingsDto'];
         };
       };
     };
@@ -5321,7 +5963,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ProjectReportDto'];
+        };
       };
     };
   };
@@ -6096,6 +6740,27 @@ export interface operations {
       };
     };
   };
+  TimeEntriesController_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TimeEntryDto'];
+        };
+      };
+    };
+  };
   TimeEntriesController_update: {
     parameters: {
       query?: never;
@@ -6278,6 +6943,28 @@ export interface operations {
         content: {
           'application/json': components['schemas']['BookTerminalResultDto'];
         };
+      };
+    };
+  };
+  TerminalAuthController_quantity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KioskQuantityDto'];
+      };
+    };
+    responses: {
+      /** @description Quantity saved or optional prompt skipped. The booking itself is unchanged. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

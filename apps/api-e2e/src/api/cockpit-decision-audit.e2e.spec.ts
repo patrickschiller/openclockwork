@@ -167,6 +167,7 @@ describe('Cockpit displayed decisions and current-scope time audit (#44)', () =>
     const actor = await ctx.prisma.employee.findUniqueOrThrow({
       where: { id: who.id },
     });
+    if (!actor.email) throw new Error('Authenticated actor must have an email');
     return {
       id: actor.id,
       email: actor.email,

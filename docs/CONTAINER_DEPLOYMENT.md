@@ -30,6 +30,17 @@ Compose uses the explicit volume names even when the project name changes.
 If you supply your own attachment mount, make it writable by the API image's
 `app` user and keep `ATTACHMENTS_DIR` on that mount.
 
+## Shared demos
+
+Keep demo mode off on production installations. A demonstration with shared
+administrator credentials must use synthetic data and separate storage.
+With `DEMO_MODE=true`, the web container shows the demo login and limits
+installation branding to a browser preview. Its reverse proxy replaces the
+`X-OpenClockwork-Demo` header; the API refuses branding writes in this mode.
+Publish only the web service. If running a separate proxy for a shared demo,
+also set `DEMO_MODE=true` on the API container to enforce this independently.
+Other demo changes may be visible to everyone until the next reset.
+
 ## Images and registries
 
 The default Compose file pulls matching versioned API and web images. Set

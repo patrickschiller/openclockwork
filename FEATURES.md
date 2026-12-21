@@ -1,11 +1,17 @@
 # OpenClockwork Features
 
-OpenClockwork 2.8.0 provides **Solo** personal work tracking and **Team** time and
+OpenClockwork 2.9.0 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
 data, and configuration under the operator's control, with German, English,
 and Swedish UI.
 
-Team employee administration now has a searchable directory and dedicated HR
+[New in 2.9.0](docs/TEAM_290.md): HR weekly shift plans with import, Team
+employees without a web login, optional activity quantities with separate
+unit totals, and installation-wide operator branding. Quantity capture stays
+off until a manager or HR explicitly enables it.
+[Release notes](RELEASE_NOTES.md#openclockwork-v290) · [Upgrade guide](UPGRADING.md#required-for-290)
+
+Since 2.6.0, Team employee administration has a searchable directory and dedicated HR
 profiles. From an employee's profile, HR can assign a work schedule, review
 confirmed contract periods and manage account access.
 [Release notes](RELEASE_NOTES.md#openclockwork-v260) · [Upgrade guide](UPGRADING.md#required-for-260)
@@ -165,6 +171,9 @@ assigned to the employee, have an active activity and no service orders, and
 have an active customer or no customer. The kiosk shows projects before their
 activities. Clock-out remains directly available. Switching during an open
 shift closes the previous segment and opens the new one at the same instant.
+For activities with a configured unit, an optional keypad accepts a quantity
+for the completed segment for up to 30 seconds. Skipping it never undoes
+the time booking. A project report keeps different units separate.
 See [PIN terminal activity setup](docs/TEAM_MODE.md#project-activities-at-pin-terminals).
 
 The local iPad pilot includes a trusted-HTTPS Compose overlay, generated test

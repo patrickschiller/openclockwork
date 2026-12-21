@@ -1,3 +1,4 @@
+import { responseMessage } from './response-message';
 import type { components } from './generated';
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
@@ -202,7 +203,7 @@ export interface EmployeeDto {
   personalNo: string;
   firstName: string;
   lastName: string;
-  email: string;
+  email: string | null;
   role: EmployeeRole;
   timeModel: TimeModel;
   weeklyHours: number;
@@ -275,8 +276,8 @@ export interface CreateEmployeePayload {
   personalNo: string;
   firstName: string;
   lastName: string;
-  email: string;
-  password: string;
+  email?: string;
+  password?: string;
   role: EmployeeRole;
   timeModel: TimeModel;
   weeklyHours: number;
@@ -328,6 +329,8 @@ export interface TimeSummaryDto {
 }
 
 export interface TimeEntryDto {
+  quantity?: number | null;
+  quantityUnit?: string | null;
   id: string;
   employeeId: string;
   clockIn: string;
@@ -443,6 +446,7 @@ export interface SplitTimeEntryResult {
 }
 
 export interface UpdateTimeEntryPayload {
+  quantity?: number | null;
   revision?: number;
   projectId?: string | null;
   serviceOrderId?: string | null;
@@ -536,23 +540,9 @@ export interface ProjectAssignmentDto {
   projectId: string;
 }
 
-export interface ProjectReportRow {
-  date: string;
-  employeeName: string;
-  orderNo: string | null;
-  orderTitle: string | null;
-  grossMinutes: number;
-  activity: string | null;
-}
-
-export interface ProjectReportDto {
-  projectCode: string;
-  projectName: string;
-  from: string | null;
-  to: string | null;
-  rows: ProjectReportRow[];
-  totalGrossMinutes: number;
-}
+export type ProjectReportRow = components['schemas']['ProjectReportRow'];
+export type ProjectReportDto = components['schemas']['ProjectReportDto'];
+export type QuantitySettingsDto = components['schemas']['QuantitySettingsDto'];
 
 export interface WorkingTimeReportRowDto {
   id: string;
@@ -800,6 +790,20 @@ export interface ScheduledWorkdayDto {
   breakRules: BreakRuleDto[];
 }
 
+export type ShiftPlanDto = components['schemas']['ShiftPlanDto'];
+export type SaveShiftPlanDto = components['schemas']['SaveShiftPlanDto'];
+export type ShiftRowError = {
+  line: number;
+  code:
+    | 'header'
+    | 'columns'
+    | 'week'
+    | 'employee'
+    | 'schedule'
+    | 'duplicate'
+    | 'empty'
+    | 'limit';
+};
 export interface WorkScheduleDto {
   id: string;
   name: string;
@@ -1200,7 +1204,13 @@ async function tryRefreshOnce(): Promise<string | null> {
 export class ApiError extends Error {
   status: number;
   code?: string;
-  constructor(status: number, message: string, code?: string) {
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    readonly rows?: ShiftRowError[],
+    readonly serverDetail?: string,
+  ) {
     super(message);
     this.status = status;
     this.code = code;
@@ -1222,7 +1232,13 @@ async function attempt(
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
   if (token) headers.Authorization = `Bearer ${token}`;
-  return fetch(`${baseUrl}${path}`, { ...init, headers });
+  try {
+    return await fetch(`${baseUrl}${path}`, { ...init, headers });
+  } catch (error) {
+    if (error instanceof TypeError)
+      throw new ApiError(0, responseMessage(0, ''), 'NETWORK_ERROR');
+    throw error;
+  }
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -1242,20 +1258,30 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     let message = `HTTP ${response.status}`;
     let code: string | undefined;
+    let rows: ShiftRowError[] | undefined;
     try {
       const body = (await response.json()) as {
         code?: string;
         message?: string | string[];
+        errors?: ShiftRowError[];
         error?: string;
       };
       code = body.code;
+      if (code === 'SHIFT_ROWS' && Array.isArray(body.errors))
+        rows = body.errors;
       if (Array.isArray(body?.message)) message = body.message.join('; ');
       else if (typeof body?.message === 'string') message = body.message;
       else if (body?.error) message = body.error;
     } catch {
       // body not JSON
     }
-    throw new ApiError(response.status, message, code);
+    throw new ApiError(
+      response.status,
+      responseMessage(response.status, message),
+      code,
+      rows,
+      message,
+    );
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
@@ -1388,6 +1414,16 @@ export const api = {
         body: JSON.stringify(payload),
       },
     ),
+  changeEmployeeLogin: (
+    id: string,
+    credentials: { email: string; password: string } | null,
+  ) =>
+    request<EmployeeDto>(
+      '/api/employees/' + encodeURIComponent(id) + '/login',
+      credentials
+        ? { method: 'PUT', body: JSON.stringify(credentials) }
+        : { method: 'DELETE' },
+    ),
   setEmployeePassword: (id: string, password: string) =>
     request<void>(`/api/employees/${id}/password`, {
       method: 'POST',
@@ -1399,6 +1435,8 @@ export const api = {
     request<EmployeeDto>(`/api/employees/${id}/reactivate`, { method: 'POST' }),
   account: (employeeId: string) =>
     request<AccountDto>(`/api/accounts/${employeeId}`),
+  timeEntry: (id: string) =>
+    request<TimeEntryDto>('/api/timeentries/' + encodeURIComponent(id)),
   timeEntries: (employeeId: string, from?: string, to?: string) => {
     const params = new URLSearchParams({ employeeId });
     if (from) params.set('from', from);
@@ -1524,6 +1562,13 @@ export const api = {
     }),
   deleteProject: (id: string) =>
     request<void>(`/api/projects/${id}`, { method: 'DELETE' }),
+  quantitySettings: () =>
+    request<QuantitySettingsDto>('/api/projects/quantity-settings'),
+  setQuantitySettings: (enabled: boolean) =>
+    request<QuantitySettingsDto>('/api/projects/quantity-settings', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
   projectActivities: (projectId: string) =>
     request<ActivityDto[]>(`/api/projects/${projectId}/activities`),
   createActivity: (projectId: string, payload: UpsertActivityPayload) =>
@@ -1793,6 +1838,22 @@ export const api = {
     }),
   deleteAbsence: (id: string) =>
     request<void>(`/api/absences/${id}`, { method: 'DELETE' }),
+  shiftPlan: (week: string) =>
+    request<ShiftPlanDto>('/api/shift-plans/' + week),
+  saveShiftPlan: (week: string, data: SaveShiftPlanDto) =>
+    request<ShiftPlanDto>('/api/shift-plans/' + week, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  confirmShiftPlan: (
+    week: string,
+    action: 'activate' | 'revoke',
+    revision: number,
+  ) =>
+    request<ShiftPlanDto>('/api/shift-plans/' + week + '/' + action, {
+      method: 'PUT',
+      body: JSON.stringify({ revision, confirmed: true }),
+    }),
   workSchedules: () => request<WorkScheduleDto[]>('/api/work-schedules'),
   workSchedule: (id: string) =>
     request<WorkScheduleDto>(`/api/work-schedules/${id}`),

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileBarChart, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -26,6 +27,9 @@ import {
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
 import { useI18n } from '../app/i18n';
+import { useCompactTouchscreen } from '../app/use-compact-touchscreen';
+import { EntryEditDialog } from './BookingPage';
+import { QuantitySettings } from './QuantitySettings';
 import { ProjectActivityCatalog } from './ProjectActivityCatalog';
 
 interface ProjectDraft {
@@ -117,6 +121,8 @@ function PlanBar({
 export function AdminProjectsPage() {
   const user = useCurrentUser();
   const { t } = useI18n();
+  const { hash, search } = useLocation();
+  const navigate = useNavigate();
   const isAuthorized = user.role === 'Manager' || user.role === 'HRAdmin';
 
   const qc = useQueryClient();
@@ -140,7 +146,23 @@ export function AdminProjectsPage() {
     id: string | null;
     draft: ProjectDraft;
   } | null>(null);
-  const [reportProject, setReportProject] = useState<ProjectDto | null>(null);
+  const [filter, setFilter] = useState('');
+  const query = filter.trim().toLowerCase();
+  const matchingProjects = projects.data?.filter(
+    (p) => !query || (p.code + ' ' + p.name).toLowerCase().includes(query),
+  );
+  // Fragments stay out of HTTP request logs. A link may only select an
+  // existing, visible project; never pass a URL-supplied ID to the API.
+  const params = new URLSearchParams(hash.slice(1));
+  const code = params.get('report');
+  const reportProject = projects.data?.find((p) => p.code === code);
+  const setReport = (project?: ProjectDto) => {
+    const next = project ? new URLSearchParams({ report: project.code }) : null;
+    navigate(
+      { search, hash: next ? '#' + next.toString() : '' },
+      { replace: true },
+    );
+  };
 
   if (!isAuthorized) {
     return (
@@ -168,20 +190,31 @@ export function AdminProjectsPage() {
         </Button>
       </div>
 
+      <QuantitySettings />
+      <div className="space-y-1">
+        <Label htmlFor="project-filter">{t('projects.filter')}</Label>
+        <Input
+          id="project-filter"
+          type="search"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+        />
+      </div>
+      {projects.isError && <p role="alert">{t('projects.loadFailed')}</p>}
       <div className="grid gap-4">
-        {projects.data?.map((p) => (
+        {matchingProjects?.map((p) => (
           <ProjectCard
             key={p.id}
             project={p}
             onEdit={() => setEditing({ id: p.id, draft: fromProject(p) })}
-            onReport={() => setReportProject(p)}
+            onReport={() => setReport(p)}
             onChanged={() => qc.invalidateQueries({ queryKey: ['projects'] })}
           />
         ))}
-        {projects.data && projects.data.length === 0 && (
+        {matchingProjects?.length === 0 && (
           <Card>
             <CardContent className="py-8 text-center text-sm text-muted-foreground">
-              {t('projects.none')}
+              {t(query ? 'projects.noMatch' : 'projects.none')}
             </CardContent>
           </Card>
         )}
@@ -205,8 +238,11 @@ export function AdminProjectsPage() {
       )}
       {reportProject && (
         <ProjectReportDialog
+          key={hash}
           project={reportProject}
-          onClose={() => setReportProject(null)}
+          initialFrom={params.get('from') ?? ''}
+          initialTo={params.get('to') ?? ''}
+          onClose={() => setReport()}
         />
       )}
     </div>
@@ -272,7 +308,7 @@ function ProjectCard({
 
         <div className="flex flex-wrap justify-end gap-2">
           <ProjectActivityCatalog project={project} />
-          <Button variant="ghost" size="sm" onClick={onReport}>
+          <Button variant="outline" size="sm" onClick={onReport}>
             <FileBarChart className="mr-1 h-4 w-4" /> {t('projects.report')}
           </Button>
           <Button variant="ghost" size="sm" onClick={onEdit}>
@@ -821,12 +857,24 @@ export function reportToCsv(
     useGrouping: false,
   });
   const delimiter = number.format(1.5).includes(',') ? ';' : ',';
+  const totals = report.quantityTotals;
+  const quantityColumns = (row: {
+    quantity?: number | null;
+    quantityUnit?: string | null;
+  }) =>
+    totals
+      ? [
+          row.quantity == null ? '' : String(row.quantity),
+          row.quantityUnit ?? '',
+        ]
+      : [];
   const header = [
     t('projects.reportDate'),
     t('common.employee'),
     t('booking.serviceOrder'),
     t('common.hours'),
     t('common.activity'),
+    ...(totals ? [t('quantities.quantity'), t('quantities.unit')] : []),
   ];
   const lines = report.rows.map((r) =>
     [
@@ -835,6 +883,7 @@ export function reportToCsv(
       r.orderNo ? `${r.orderNo} ${r.orderTitle ?? ''}`.trim() : '',
       number.format(r.grossMinutes / 60),
       r.activity ?? '',
+      ...quantityColumns(r),
     ]
       .map(csvEscape)
       .join(delimiter),
@@ -845,6 +894,7 @@ export function reportToCsv(
     '',
     number.format(report.totalGrossMinutes / 60),
     '',
+    ...(totals ? ['', ''] : []),
   ];
   // Keep UTF-8 detectable in spreadsheet tools; match the selected decimal convention.
   return (
@@ -853,31 +903,99 @@ export function reportToCsv(
       header.map(csvEscape).join(delimiter),
       ...lines,
       total.map(csvEscape).join(delimiter),
+      ...(totals
+        ? [
+            '',
+            [t('quantities.totals'), '', '', '', '', '', '']
+              .map(csvEscape)
+              .join(delimiter),
+            header.map(csvEscape).join(delimiter),
+            ...totals.map((row) =>
+              [
+                '',
+                row.employeeName,
+                '',
+                number.format(row.grossMinutes / 60),
+                row.activity ?? '',
+                ...quantityColumns(row),
+              ]
+                .map(csvEscape)
+                .join(delimiter),
+            ),
+          ]
+        : []),
     ].join('\r\n')
+  );
+}
+
+function validReportDate(value: string) {
+  if (!value) return true;
+  const date = new Date(value + 'T00:00:00Z');
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
   );
 }
 
 function ProjectReportDialog({
   project,
+  initialFrom,
+  initialTo,
   onClose,
 }: {
   project: ProjectDto;
+  initialFrom: string;
+  initialTo: string;
   onClose: () => void;
 }) {
   const { t, languageTag, formatDate } = useI18n();
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState(initialTo);
 
-  const fromIso = from ? new Date(`${from}T00:00:00`).toISOString() : undefined;
-  const toIso = to ? new Date(`${to}T23:59:59`).toISOString() : undefined;
+  const validRange =
+    validReportDate(from) &&
+    validReportDate(to) &&
+    (!from || !to || from <= to);
+  const fromIso =
+    validRange && from ? new Date(`${from}T00:00:00`).toISOString() : undefined;
+  const toIso =
+    validRange && to ? new Date(`${to}T23:59:59.999`).toISOString() : undefined;
   const report = useQuery({
     queryKey: ['project-report', project.id, fromIso ?? null, toIso ?? null],
     queryFn: () => api.projectReport(project.id, fromIso, toIso),
+    enabled: validRange,
   });
 
-  const downloadCsv = () => {
-    if (!report.data) return;
-    const blob = new Blob([reportToCsv(report.data, languageTag, t)], {
+  const [exportFailed, setExportFailed] = useState(false);
+  const compact = useCompactTouchscreen();
+  const [editing, setEditing] = useState<string | null>(null);
+  const allowEdit =
+    validRange && !!report.data?.quantityTotals && !report.isError;
+  const entry = useQuery({
+    queryKey: ['time-entries', 'detail', editing],
+    queryFn: () => api.timeEntry(editing ?? ''),
+    enabled: !!editing && allowEdit,
+    retry: false,
+  });
+  const owner = entry.data?.employeeId;
+  const projects = useQuery({
+    queryKey: ['bookable-projects', owner],
+    queryFn: () => api.bookableProjects(owner ?? ''),
+    enabled: !!owner && allowEdit,
+  });
+  const qc = useQueryClient();
+
+  const downloadCsv = async () => {
+    if (!validRange) return;
+    // Re-check the server-side opt-in and authorization, never export a stale cached report.
+    setExportFailed(false);
+    const current = await report.refetch();
+    if (current.isError || !current.data) {
+      setExportFailed(true);
+      return;
+    }
+    const blob = new Blob([reportToCsv(current.data, languageTag, t)], {
       type: 'text/csv;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
@@ -890,7 +1008,7 @@ function ProjectReportDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-h-[94dvh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {t('projects.report')} {project.code} · {project.name}
@@ -924,50 +1042,133 @@ function ProjectReportDialog({
           <Button
             variant="outline"
             size="sm"
-            disabled={!report.data || report.data.rows.length === 0}
+            disabled={
+              !validRange ||
+              report.isError ||
+              report.isFetching ||
+              !report.data ||
+              report.data.rows.length === 0
+            }
             onClick={downloadCsv}
           >
             <Download className="mr-1 h-4 w-4" /> {t('projects.downloadCsv')}
           </Button>
         </div>
 
-        <div className="max-h-96 overflow-y-auto">
-          {report.data && report.data.rows.length > 0 ? (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="py-2 pr-3">{t('projects.reportDate')}</th>
-                  <th className="py-2 pr-3">{t('common.employee')}</th>
-                  <th className="py-2 pr-3">{t('projects.reportOrder')}</th>
-                  <th className="py-2 pr-3 text-right">{t('common.hours')}</th>
-                  <th className="py-2">{t('common.activity')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.data.rows.map((r, i) => (
-                  <tr key={i} className="border-b last:border-0 align-top">
-                    <td className="py-2 pr-3 whitespace-nowrap">
-                      {formatDate(r.date)}
-                    </td>
-                    <td className="py-2 pr-3">{r.employeeName}</td>
-                    <td className="py-2 pr-3">{r.orderNo ?? '—'}</td>
-                    <td className="py-2 pr-3 text-right">
-                      {fmtHours(r.grossMinutes, languageTag)}
-                    </td>
-                    <td className="py-2">{r.activity ?? '—'}</td>
+        {exportFailed && <p role="alert">{t('quantities.downloadFailed')}</p>}
+        <div className="max-h-[50dvh] overflow-auto">
+          {!validRange || report.isError ? (
+            <p
+              className="py-6 text-center text-sm text-destructive"
+              role="alert"
+            >
+              {t(
+                validRange ? 'projects.reportFailed' : 'projects.invalidRange',
+              )}
+            </p>
+          ) : report.data && report.data.rows.length > 0 ? (
+            compact ? (
+              <CompactReport report={report.data} onEdit={setEditing} />
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
+                    <th className="py-2 pr-3">{t('projects.reportDate')}</th>
+                    <th className="py-2 pr-3">{t('common.employee')}</th>
+                    <th className="py-2 pr-3">{t('projects.reportOrder')}</th>
+                    <th className="py-2 pr-3 text-right">
+                      {t('common.hours')}
+                    </th>
+                    <th className="py-2">{t('common.activity')}</th>
+                    {report.data.quantityTotals && (
+                      <>
+                        <th className="py-2 px-2 text-right">
+                          {t('quantities.quantity')}
+                        </th>
+                        <th className="py-2">{t('quantities.unit')}</th>
+                      </>
+                    )}
                   </tr>
-                ))}
-                <tr className="font-medium">
-                  <td className="py-2 pr-3" colSpan={3}>
-                    {t('projects.reportTotal')}
-                  </td>
-                  <td className="py-2 pr-3 text-right">
-                    {fmtHours(report.data.totalGrossMinutes, languageTag)}
-                  </td>
-                  <td />
-                </tr>
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {report.data.rows.map((r, i) => (
+                    <tr key={i} className="border-b last:border-0 align-top">
+                      <td className="py-2 pr-3 whitespace-nowrap">
+                        {formatDate(r.date)}
+                      </td>
+                      <td className="py-2 pr-3">{r.employeeName}</td>
+                      <td className="py-2 pr-3">{r.orderNo ?? '—'}</td>
+                      <td className="py-2 pr-3 text-right">
+                        {fmtHours(r.grossMinutes, languageTag)}
+                      </td>
+                      <td className="py-2">{r.activity ?? '—'}</td>
+                      {report.data?.quantityTotals && (
+                        <>
+                          <td className="px-2 py-2 text-right">
+                            {r.quantity?.toLocaleString(languageTag) ?? '—'}
+                          </td>
+                          <td className="py-2">
+                            {r.quantityUnit ?? '—'}
+                            {r.editableEntryId && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="ml-1"
+                                aria-label={
+                                  t('booking.edit') +
+                                  ' · ' +
+                                  r.employeeName +
+                                  ' · ' +
+                                  formatDate(r.date)
+                                }
+                                onClick={() =>
+                                  setEditing(r.editableEntryId ?? null)
+                                }
+                              >
+                                <Pencil aria-hidden="true" />
+                              </Button>
+                            )}
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                  <tr className="font-medium">
+                    <td className="py-2 pr-3" colSpan={3}>
+                      {t('projects.reportTotal')}
+                    </td>
+                    <td className="py-2 pr-3 text-right">
+                      {fmtHours(report.data.totalGrossMinutes, languageTag)}
+                    </td>
+                    <td colSpan={report.data.quantityTotals ? 3 : 1} />
+                  </tr>
+                </tbody>
+                {report.data.quantityTotals && (
+                  <tbody>
+                    <tr>
+                      <th colSpan={7} className="pt-4 pb-2 text-left">
+                        {t('quantities.totals')}
+                      </th>
+                    </tr>
+                    {report.data.quantityTotals.map((r, i) => (
+                      <tr key={i} className="border-t">
+                        <td />
+                        <td className="pr-3 py-2">{r.employeeName}</td>
+                        <td />
+                        <td className="text-right pr-3">
+                          {fmtHours(r.grossMinutes, languageTag)}
+                        </td>
+                        <td>{r.activity ?? '—'}</td>
+                        <td className="px-2 text-right">
+                          {r.quantity?.toLocaleString(languageTag) ?? '—'}
+                        </td>
+                        <td>{r.quantityUnit ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                )}
+              </table>
+            )
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">
               {report.isLoading
@@ -977,6 +1178,25 @@ function ProjectReportDialog({
           )}
         </div>
 
+        {allowEdit && editing && entry.isError && (
+          <p role="alert">{t('quantities.stale')}</p>
+        )}
+        {allowEdit &&
+          editing &&
+          entry.data &&
+          report.data?.rows.some((row) => row.editableEntryId === editing) && (
+            <EntryEditDialog
+              key={editing}
+              entry={entry.data}
+              projects={projects.data ?? []}
+              onClose={() => setEditing(null)}
+              onSaved={() => {
+                setEditing(null);
+                void qc.invalidateQueries({ queryKey: ['time-entries'] });
+                void qc.invalidateQueries({ queryKey: ['project-report'] });
+              }}
+            />
+          )}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             {t('common.close')}
@@ -984,5 +1204,85 @@ function ProjectReportDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function CompactReport({
+  report,
+  onEdit,
+}: {
+  report: ProjectReportDto;
+  onEdit: (id: string) => void;
+}) {
+  const { t, formatDate, languageTag } = useI18n();
+  const amount = (row: {
+    quantity?: number | null;
+    quantityUnit?: string | null;
+  }) =>
+    report.quantityTotals && row.quantity != null ? (
+      <span className="font-semibold text-primary">
+        {row.quantity.toLocaleString(languageTag)} {row.quantityUnit}
+      </span>
+    ) : null;
+  return (
+    <div className="text-sm">
+      <ul className="divide-y">
+        {report.rows.map((row, index) => (
+          <li
+            className="flex items-center justify-between gap-2 py-3"
+            key={index}
+          >
+            <div className="min-w-0 break-words">
+              <div className="text-xs text-muted-foreground">
+                {formatDate(row.date)} · {row.employeeName}
+              </div>
+              <div className="font-medium">
+                {row.orderNo ? row.orderNo + ' · ' : ''}
+                {row.activity ?? '—'}
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {fmtHours(row.grossMinutes, languageTag)} {amount(row)}
+              </div>
+            </div>
+            {row.editableEntryId && (
+              <Button
+                variant="outline"
+                aria-label={
+                  t('booking.edit') +
+                  ' · ' +
+                  row.employeeName +
+                  ' · ' +
+                  formatDate(row.date)
+                }
+                onClick={() =>
+                  row.editableEntryId && onEdit(row.editableEntryId)
+                }
+              >
+                <Pencil aria-hidden="true" />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="border-t py-3 font-semibold">
+        {t('projects.reportTotal')} ·{' '}
+        {fmtHours(report.totalGrossMinutes, languageTag)}
+      </p>
+      {report.quantityTotals && (
+        <>
+          <h3 className="font-semibold">{t('quantities.totals')}</h3>
+          <ul className="divide-y">
+            {report.quantityTotals.map((row, index) => (
+              <li key={index} className="break-words py-2">
+                {row.employeeName} · {row.activity ?? '—'}
+                <div className="flex flex-wrap gap-3">
+                  {fmtHours(row.grossMinutes, languageTag)} {amount(row)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }

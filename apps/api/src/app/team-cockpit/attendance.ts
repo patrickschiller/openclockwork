@@ -18,7 +18,10 @@ export function localDayKey(date: Date): string {
   return `${date.getFullYear().toString().padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 const dayKey = (value: Date) => value.toISOString().slice(0, 10);
-export type CockpitSchedule = WorkSchedule & {
+export type CockpitSchedule = Pick<
+  WorkSchedule,
+  'id' | 'name' | 'workingDays' | 'frameStart' | 'frameEnd'
+> & {
   coreTimes: WorkScheduleCoreTime[];
 };
 
@@ -68,6 +71,7 @@ export function attendanceForEmployee(input: {
   employee: Employee;
   contracts: EmployeeContractPeriod[];
   schedule: CockpitSchedule | null;
+  shiftWorkingDays?: number;
   openEntry:
     | (TimeEntry & {
         project: { name: string } | null;
@@ -202,7 +206,7 @@ export function attendanceForEmployee(input: {
     ).isHoliday(new Date(`${today}T00:00:00.000Z`))
   )
     return set('Holiday', 'NotRequiredNow');
-  if (!(contract.workingDays & bit))
+  if (!((input.shiftWorkingDays ?? contract.workingDays) & bit))
     return set('NonWorkingDay', 'NotRequiredNow');
   if (
     !schedule ||

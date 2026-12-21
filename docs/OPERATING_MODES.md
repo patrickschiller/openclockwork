@@ -1,6 +1,6 @@
 # Operating modes: Solo and Team
 
-OpenClockwork 2.8.0 offers two workflows on the same self-hosted installation.
+OpenClockwork 2.9.0 offers two workflows on the same self-hosted installation.
 The mode is installation-wide, not a per-browser preference, billing plan, or
 separate database. Pick the workflow that matches who uses the application and
 who needs to make decisions about the recorded work.
@@ -14,7 +14,10 @@ who needs to make decisions about the recorded work.
 | Must I set attendance targets?        | No; targets, leave accounts, breaks, and hints are optional                       | Configure employee contracts, accounts, and schedules explicitly       |
 | Can I organise customer work?         | Customers, projects, service orders, billable classification, personal timesheets | Assigned projects with service orders or activities, plus Team reports |
 | Can I use a shared tablet terminal?   | No                                                                                | Yes. QR or PIN with optional break stamping and PIN activity selection |
-| Can I invite colleagues?              | Switch to Team before adding another active person                                | HR creates employee accounts; email invitations are not implemented    |
+| Can I add colleagues?                 | Switch to Team before adding another active person                                | HR can create a profile with or without a personal login               |
+| Can I override schedules for a week?  | No                                                                                | HR can activate a weekly plan entered by hand or imported from CSV     |
+| Can I record output per activity?     | No                                                                                | Optional, off by default; PIN terminal, editor, project report and CSV |
+| Can I change the name and logo?       | Yes, as owner                                                                     | Yes, as HR administrator                                               |
 | Are invoices or agent usage included? | No                                                                                | No                                                                     |
 | Which UI languages are available?     | German, English, and Swedish                                                      | German, English, and Swedish, including kiosk routes                   |
 

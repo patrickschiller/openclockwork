@@ -1,3 +1,4 @@
+import { shiftCalendar } from '../work-schedules/shift-calendar';
 import {
   BadRequestException,
   ForbiddenException,
@@ -473,6 +474,10 @@ export class ReportsService {
           to: query.to,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           generatedAt: new Date(),
+          branding: await tx.installationBranding.findUnique({
+            where: { id: 1 },
+            select: { name: true, icon192: true, accent: true },
+          }),
           locale: query.locale ?? 'de',
           employees: employees.map(({ _count, ...employee }) => ({
             ...employee,
@@ -751,6 +756,12 @@ export class ReportsService {
           : [],
       ),
     ];
+    const shifts = await shiftCalendar(
+      tx,
+      employeeIds,
+      new Date(query.from),
+      new Date(query.to),
+    );
     const comparisons = employees.map((employee) => {
       const actual = actualByEmployee.get(employee.id);
       return compareWorkingTime({
@@ -758,6 +769,7 @@ export class ReportsService {
         employeeName: `${employee.firstName} ${employee.lastName}`,
         from: query.from,
         to: query.to,
+        shifts: shifts.get(employee.id),
         snapshots: contracts.filter(
           (period) => period.employeeId === employee.id,
         ),

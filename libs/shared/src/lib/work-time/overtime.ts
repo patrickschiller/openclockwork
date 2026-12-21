@@ -28,6 +28,8 @@ export interface OvertimeInput {
    * because their whole point is to drain the overtime account.
    */
   excusedDays?: number;
+  /** If shifts vary within the period, calculate workdays and excusal per date. */
+  dailyPlan?: (day: Date) => { workingDays: number; excused: number };
 }
 
 export interface OvertimeResult {
@@ -76,6 +78,40 @@ export function calculateOvertimeMinutes(input: OvertimeInput): OvertimeResult {
       openingBalanceMinutes: input.openingBalanceMinutes,
       sollFrom: sollFromCandidate,
       excusedDays: 0,
+    };
+  }
+
+  if (input.dailyPlan) {
+    let minutes = 0,
+      excusedDays = 0;
+    for (
+      const day = new Date(sollFromCandidate);
+      day <= sollEnd;
+      day.setUTCDate(day.getUTCDate() + 1)
+    ) {
+      const plan = input.dailyPlan(day);
+      if (
+        !calculateWorkingDays(day, day, {
+          workingDays: plan.workingDays,
+          holidayProvider: input.holidayProvider,
+        })
+      )
+        continue;
+      const excused = Math.min(1, Math.max(0, plan.excused));
+      excusedDays += excused;
+      minutes +=
+        calculateDailyTargetMinutes(input.weeklyHours, plan.workingDays) *
+        (1 - excused);
+    }
+    const sollMinutes = Math.round(minutes);
+    return {
+      overtimeMinutes:
+        input.openingBalanceMinutes + input.netMinutesYtd - sollMinutes,
+      sollMinutes,
+      netMinutes: input.netMinutesYtd,
+      openingBalanceMinutes: input.openingBalanceMinutes,
+      sollFrom: sollFromCandidate,
+      excusedDays,
     };
   }
 

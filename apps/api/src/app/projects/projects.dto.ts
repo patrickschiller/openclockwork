@@ -112,7 +112,32 @@ export class ServiceOrderDto {
 
 const MAX_SORT_ORDER = 2_147_483_647;
 
+export class QuantitySettingsDto {
+  @ApiProperty({ description: 'Installation-wide, opt-in and Team mode only.' })
+  @Transform(({ obj }) => obj.enabled)
+  @IsBoolean()
+  enabled!: boolean;
+}
+
 export class UpsertActivityDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: 32,
+    description:
+      'Unit for an optional quantity prompt; null disables it, omission preserves the prior setting.',
+  })
+  @Transform(({ obj }) =>
+    typeof obj.quantityUnit === 'string'
+      ? obj.quantityUnit.trim().normalize('NFC')
+      : obj.quantityUnit,
+  )
+  @ValidateIf((_o, v) => v !== undefined && v !== null)
+  @IsString()
+  @Matches(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .%()²³/_-]*$/u)
+  @MaxLength(32)
+  quantityUnit?: string | null;
+
   @ApiProperty({ minLength: 1, maxLength: 200 })
   @Transform(({ obj }) => obj.name)
   @IsString()
@@ -146,6 +171,10 @@ export class UpsertActivityDto {
 }
 
 export class ActivityDto {
+  @ApiPropertyOptional({ type: String, nullable: true }) quantityUnit?:
+    | string
+    | null;
+
   @ApiProperty({ format: 'uuid' })
   id!: string;
   @ApiProperty({ format: 'uuid' })
@@ -168,6 +197,7 @@ export class ActivityDto {
 
 export function toActivityDto(
   activity: Activity & { _count: { timeEntries: number } },
+  showQuantities = false,
 ): ActivityDto {
   return {
     id: activity.id,
@@ -176,6 +206,7 @@ export function toActivityDto(
     isActive: activity.isActive,
     sortOrder: activity.sortOrder,
     hasBookings: activity._count.timeEntries > 0,
+    ...(showQuantities && { quantityUnit: activity.quantityUnit }),
     createdAt: activity.createdAt.toISOString(),
     updatedAt: activity.updatedAt.toISOString(),
   };
@@ -251,23 +282,53 @@ export class BookableProjectDto {
   serviceOrders!: BookableServiceOrderDto[];
 }
 
-export interface ProjectReportRow {
-  /** Booking day, YYYY-MM-DD in the deployment’s configured local timezone. */
-  date: string;
-  employeeName: string;
-  orderNo: string | null;
-  orderTitle: string | null;
-  grossMinutes: number;
-  activity: string | null;
+export class ProjectReportRow {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Link to the existing editor, only for authorized viewers with quantity capture enabled.',
+  })
+  editableEntryId?: string;
+
+  @ApiProperty({ format: 'date' }) date!: string;
+  @ApiProperty() employeeName!: string;
+  @ApiProperty({ type: String, nullable: true }) orderNo!: string | null;
+  @ApiProperty({ type: String, nullable: true }) orderTitle!: string | null;
+  @ApiProperty() grossMinutes!: number;
+  @ApiProperty({ type: String, nullable: true }) activity!: string | null;
+  @ApiPropertyOptional({ type: 'integer', nullable: true }) quantity?:
+    | number
+    | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) quantityUnit?:
+    | string
+    | null;
 }
 
-export interface ProjectReportDto {
-  projectCode: string;
-  projectName: string;
-  from: string | null;
-  to: string | null;
-  rows: ProjectReportRow[];
-  totalGrossMinutes: number;
+export class ProjectQuantityTotalDto {
+  @ApiProperty() employeeName!: string;
+  @ApiProperty({ type: String, nullable: true }) activity!: string | null;
+  @ApiProperty() grossMinutes!: number;
+  @ApiProperty({ type: 'integer', nullable: true }) quantity!: number | null;
+  @ApiProperty({ type: String, nullable: true }) quantityUnit!: string | null;
+}
+
+export class ProjectReportDto {
+  @ApiProperty() projectCode!: string;
+  @ApiProperty() projectName!: string;
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' }) from!:
+    | string
+    | null;
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' }) to!:
+    | string
+    | null;
+  @ApiProperty({ type: [ProjectReportRow] }) rows!: ProjectReportRow[];
+  @ApiProperty() totalGrossMinutes!: number;
+  @ApiPropertyOptional({
+    type: [ProjectQuantityTotalDto],
+    description:
+      'Absent when capture is off. Grouped by employee and activity identity plus original unit. Missing quantities remain separate.',
+  })
+  quantityTotals?: ProjectQuantityTotalDto[];
 }
 
 /** Booked gross minutes for one project, total and per service order. */

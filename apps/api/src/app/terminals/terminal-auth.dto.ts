@@ -7,6 +7,7 @@ import {
 } from 'shared';
 import {
   IsDateString,
+  Equals,
   IsIn,
   IsInt,
   IsNumber,
@@ -152,7 +153,50 @@ export class SelectKioskActivityDto extends KioskPositionedGrantDto {
   activityId!: string;
 }
 
+export class KioskQuantityPromptDto {
+  @ApiProperty({
+    description:
+      'One-use permission for this closed segment only. Do not log or persist.',
+  })
+  permission!: string;
+  @ApiProperty() activity!: string;
+  @ApiProperty() unit!: string;
+  @ApiProperty({ format: 'date-time' }) clockIn!: string;
+  @ApiProperty({ format: 'date-time' }) clockOut!: string;
+  @ApiProperty({ format: 'date-time' }) expiresAt!: string;
+}
+
+export class KioskQuantityDto {
+  @ApiProperty({ writeOnly: true })
+  @exactString()
+  @IsString()
+  @Matches(/^octq_[-_A-Za-z0-9]{43}$/)
+  permission!: string;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    maximum: 2147483647,
+    nullable: true,
+    description:
+      'Positive whole number or explicit null to skip and discard the permission.',
+  })
+  @Transform(({ obj }) => obj.quantity)
+  @ValidateIf((_, value: unknown) => value !== null)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  quantity!: number | null;
+
+  // IDs and units belong to the server-side offer, never to the terminal.
+  @Equals(undefined) timeEntryId?: never;
+  @Equals(undefined) activityId?: never;
+  @Equals(undefined) quantityUnit?: never;
+}
+
 export class SelectKioskActivityResultDto {
+  @ApiPropertyOptional({ type: KioskQuantityPromptDto })
+  quantityPrompt?: KioskQuantityPromptDto;
   @ApiProperty({
     enum: ['remembered', 'switched', 'unchanged'],
     description: 'Successful selection consumes the PIN grant and challenge.',
@@ -160,6 +204,8 @@ export class SelectKioskActivityResultDto {
   outcome!: 'remembered' | 'switched' | 'unchanged';
 }
 export class BookTerminalResultDto {
+  @ApiPropertyOptional({ type: KioskQuantityPromptDto })
+  quantityPrompt?: KioskQuantityPromptDto;
   @ApiProperty({ enum: ['TERMINAL_BOOKED'] }) code!: 'TERMINAL_BOOKED';
   @ApiProperty({ enum: TERMINAL_BOOKING_ACTIONS })
   action!: TerminalBookingAction;

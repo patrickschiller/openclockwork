@@ -8,7 +8,6 @@ import {
 import { Prisma, type TimeEntry } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import {
-  DEFAULT_FRAME,
   calculateBreakMinutes,
   calculateDailyTargetMinutes,
   calculateGrossMinutesForNet,
@@ -23,10 +22,7 @@ import {
 } from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
-import {
-  WorkSchedulesService,
-  toFrameRule,
-} from '../work-schedules/work-schedules.service';
+import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
 import { ProjectsService } from '../projects/projects.service';
 import { InstallationService } from '../installation/installation.service';
 import { syncTerminalCapture } from '../terminals/terminal-booking.service';
@@ -174,6 +170,17 @@ export class TimeEntriesService {
     private readonly installation: InstallationService,
   ) {}
 
+  async get(id: string, user: JwtUser) {
+    const row = await this.prisma.timeEntry.findUnique({
+      where: { id },
+      include: ENTRY_INCLUDE,
+    });
+    if (!row || row.voidedAt)
+      throw new NotFoundException('Time entry not found');
+    await this.assertAccess(row.employeeId, user);
+    return (await this.withCaptureSummaries([row]))[0];
+  }
+
   async list(
     employeeId: string,
     user: JwtUser,
@@ -224,7 +231,11 @@ export class TimeEntriesService {
     });
     if (!employee)
       throw new NotFoundException(`Employee ${employeeId} not found`);
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
+    const schedule = await this.schedules.resolveForEmployee(
+      employeeId,
+      this.prisma,
+      at,
+    );
     const policy = await this.installation.policyFor(employeeId, at);
     const workdays = policy.isSolo ? policy.workingDays : schedule.workingDays;
     const rules = policy.isSolo ? policy.breakRules : schedule.breakRules;
@@ -293,7 +304,11 @@ export class TimeEntriesService {
       );
     }
 
-    const schedule = await this.schedules.resolveForEmployee(employee.id);
+    const schedule = await this.schedules.resolveForEmployee(
+      employee.id,
+      this.prisma,
+      parsed.clockIn,
+    );
     const workdays = policy.isSolo ? policy.workingDays : schedule.workingDays;
     const rules = policy.isSolo ? policy.breakRules : schedule.breakRules;
     const dailyNetMinutes = calculateDailyTargetMinutes(
@@ -732,7 +747,7 @@ export class TimeEntriesService {
             identity,
             employeeId,
           );
-          const schedule = await this.resolveProxySchedule(tx, employee);
+          await tx.$queryRaw`SELECT id FROM "WorkSchedule" ORDER BY id FOR SHARE`;
           const target = await this.resolveProxyBookingTarget(
             tx,
             employeeId,
@@ -741,6 +756,11 @@ export class TimeEntriesService {
           // Read the clock only after waiting for all authority/booking locks.
           // No client timestamp, identity, GPS or approval field is copied.
           const clockIn = interval?.clockIn ?? new Date();
+          const schedule = await this.schedules.resolveForEmployee(
+            employeeId,
+            tx,
+            clockIn,
+          );
           const clockOut = interval?.clockOut ?? null;
           if (clockOut) this.assertClosedInterval(clockIn, clockOut);
           await this.assertProxyCaptureAvailable(
@@ -823,7 +843,6 @@ export class TimeEntriesService {
     const policy = await this.installation.policyFor(employeeId);
     if (policy.isSolo) await this.installation.requireOwner(employeeId);
     assertWebTimeBookingAllowed(policy.isSolo, employee.allowWebTimeBooking);
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
     const updated = await this.prisma.$transaction(
       async (tx) => {
         await this.lockEmployee(tx, employeeId);
@@ -855,6 +874,11 @@ export class TimeEntriesService {
         if (bookingNow.getTime() <= open.clockIn.getTime()) {
           throw new BadRequestException('Clock-out must be after clock-in');
         }
+        const schedule = await this.schedules.resolveForEmployee(
+          employeeId,
+          tx,
+          open.clockIn,
+        );
         const requires =
           open.approvalMode !== 'Solo' &&
           requiresSpecialApproval(open.clockIn, bookingNow, schedule.frame);
@@ -947,12 +971,15 @@ export class TimeEntriesService {
         );
         const targetProject = projectId ?? entry.projectId;
         if (!targetProject || entry.voidedAt) return [];
+        const settings = await this.installation.getSettings(tx);
+        const showUnit =
+          settings.mode === 'Team' && settings.quantityCaptureEnabled;
         return tx.activity.findMany({
           where: this.catalogActivityEligibility(
             entry.employeeId,
             targetProject,
           ),
-          select: { id: true, name: true },
+          select: { id: true, name: true, quantityUnit: showUnit },
           orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
         });
       },
@@ -976,12 +1003,13 @@ export class TimeEntriesService {
       dto.projectId === undefined &&
       dto.serviceOrderId === undefined &&
       dto.activity === undefined &&
+      dto.quantity === undefined &&
       dto.activityId === undefined &&
       dto.billable === undefined &&
       dto.note === undefined
     ) {
       throw new BadRequestException(
-        'At least one of projectId, serviceOrderId, activity, activityId, billable, or note must be provided',
+        'At least one of projectId, serviceOrderId, activity, activityId, quantity, billable, or note must be provided',
       );
     }
     const entry = await this.findOrThrow(id);
@@ -1002,7 +1030,7 @@ export class TimeEntriesService {
         nextProjectId !== entry.projectId ||
         nextServiceOrderId !== entry.serviceOrderId);
     const activityOnly =
-      dto.activityId !== undefined &&
+      (dto.activityId !== undefined || dto.quantity !== undefined) &&
       !replacesTarget &&
       dto.activity === undefined &&
       dto.note === undefined &&
@@ -1077,6 +1105,54 @@ export class TimeEntriesService {
           );
         }
       }
+      const activityId =
+        dto.activityId !== undefined
+          ? dto.activityId
+          : nextProjectId === current.projectId
+            ? current.activityId
+            : null;
+      const changedActivity =
+        activityId !== current.activityId ||
+        nextProjectId !== current.projectId;
+      if (changedActivity) {
+        // A quantity belongs to the old segment, never transfer it to a new activity.
+        data.quantity = null;
+        data.quantityUnit = null;
+      }
+      if (dto.quantity !== undefined) {
+        if (
+          isSolo ||
+          current.approvalMode === 'Solo' ||
+          !(await this.installation.getSettings(tx)).quantityCaptureEnabled
+        )
+          throw new BadRequestException('Quantity capture is disabled');
+        if (
+          !activityId ||
+          !nextProjectId ||
+          !current.clockOut ||
+          nextServiceOrderId
+        )
+          throw new BadRequestException(
+            'Quantity requires a closed activity segment',
+          );
+        const activity = await tx.activity.findUnique({
+          where: { projectId_id: { projectId: nextProjectId, id: activityId } },
+          select: { quantityUnit: true, isActive: true },
+        });
+        if (
+          !activity ||
+          (!changedActivity && !current.quantityUnit && !activity.isActive) ||
+          (!activity.quantityUnit && (changedActivity || !current.quantityUnit))
+        )
+          throw new BadRequestException(
+            'Activity is not configured for quantities',
+          );
+        // A correction of existing output keeps its original unit, even after a catalog change.
+        const unit =
+          (!changedActivity && current.quantityUnit) || activity.quantityUnit;
+        data.quantity = dto.quantity;
+        data.quantityUnit = dto.quantity === null ? null : unit;
+      }
       // Catalog-only corrections do not change the frame facts a manager or
       // HR already reviewed. Keep any current manager sign-off on this revision.
       const invalidatesFrameApproval =
@@ -1122,6 +1198,7 @@ export class TimeEntriesService {
       if (
         isSolo ||
         current.approvalMode === 'Solo' ||
+        dto.quantity !== undefined ||
         dto.activityId !== undefined ||
         (!current.clockOut &&
           current.employeeId !== user.id &&
@@ -1185,13 +1262,22 @@ export class TimeEntriesService {
             dto.billable,
           );
 
-    const schedule = await this.schedules.resolveForEmployee(entry.employeeId);
+    const schedule = await this.schedules.resolveForEmployee(
+      entry.employeeId,
+      this.prisma,
+      entry.clockIn,
+    );
+    const secondSchedule = await this.schedules.resolveForEmployee(
+      entry.employeeId,
+      this.prisma,
+      at,
+    );
     const firstRequires =
       entry.approvalMode !== 'Solo' &&
       requiresSpecialApproval(entry.clockIn, at, schedule.frame);
     const secondRequires =
       entry.approvalMode !== 'Solo' &&
-      requiresSpecialApproval(at, entry.clockOut, schedule.frame);
+      requiresSpecialApproval(at, entry.clockOut, secondSchedule.frame);
     // A rejected entry must not be laundered into approved segments.
     const statusFor = (requires: boolean) =>
       entry.status === 'Rejected'
@@ -1359,7 +1445,6 @@ export class TimeEntriesService {
       dto.activity ?? null,
       dto.billable,
     );
-    const schedule = await this.schedules.resolveForEmployee(dto.employeeId);
     const rows = await this.prisma.$transaction(
       async (tx) => {
         await this.lockEmployee(tx, dto.employeeId);
@@ -1421,6 +1506,11 @@ export class TimeEntriesService {
           for (let index = 0; index < points.length - 1; index++) {
             const clockIn = points[index];
             const clockOut = points[index + 1];
+            const schedule = await this.schedules.resolveForEmployee(
+              dto.employeeId,
+              tx,
+              clockIn,
+            );
             const requiresApproval =
               entry.approvalMode !== 'Solo' &&
               requiresSpecialApproval(clockIn, clockOut, schedule.frame);
@@ -1437,6 +1527,10 @@ export class TimeEntriesService {
                 : ('Approved' as const),
               ...booking,
               activityId: this.activityForProject(entry, booking.projectId),
+              ...(booking.projectId !== entry.projectId && {
+                quantity: null,
+                quantityUnit: null,
+              }),
               ...(clockOut.getTime() === end.getTime()
                 ? this.clockOutAudit(entry)
                 : this.clearClockOutAudit()),
@@ -1708,6 +1802,10 @@ export class TimeEntriesService {
           ...target,
           ...(dto.note !== undefined ? { note: dto.note } : {}),
           activityId: this.activityForProject(current, target.projectId),
+          ...(target.projectId !== current.projectId && {
+            quantity: null,
+            quantityUnit: null,
+          }),
           // A corrected block becomes an ordinary interval; the audit retains its date.
           bookingDate:
             current.source === 'DailyBlock' ? null : current.bookingDate,
@@ -2266,27 +2364,6 @@ export class TimeEntriesService {
       );
   }
 
-  /** Resolve and snapshot the beneficiary's live Team schedule on this transaction. */
-  private async resolveProxySchedule(
-    tx: Prisma.TransactionClient,
-    employee: { workScheduleId: string | null },
-  ) {
-    // Schedule edits do not use the booking advisory lock. Row locks keep their
-    // frame/break policy stable while this transaction records its snapshot.
-    await tx.$queryRaw`SELECT id FROM "WorkSchedule" ORDER BY id FOR SHARE`;
-    const schedule = employee.workScheduleId
-      ? await tx.workSchedule.findUnique({
-          where: { id: employee.workScheduleId },
-        })
-      : await tx.workSchedule.findFirst({ where: { isDefault: true } });
-    return {
-      frame: schedule
-        ? toFrameRule(schedule.frameStart, schedule.frameEnd)
-        : DEFAULT_FRAME,
-      breakRules: schedule ? parseBreakRules(schedule.breakRules) : [],
-    };
-  }
-
   /** Existing project/order rules, evaluated for the beneficiary under booking locks. */
   private async resolveProxyBookingTarget(
     tx: Prisma.TransactionClient,
@@ -2349,8 +2426,18 @@ export class TimeEntriesService {
     rows: TimeEntry[],
   ): Promise<TimeEntryDto[]> {
     const summaries = await loadCaptureSummaries(this.prisma, rows);
+    const settings = await this.installation.getSettings();
+    const enabled = settings.mode === 'Team' && settings.quantityCaptureEnabled;
     return rows.map((row) => ({
       ...toTimeEntryDto(row),
+      ...(enabled &&
+        row.activityId &&
+        row.approvalMode !== 'Solo' && {
+          // A catalog segment keeps a stable nullable shape while running.
+          // An inactive feature still omits both fields entirely.
+          quantity: row.clockOut ? row.quantity : null,
+          quantityUnit: row.clockOut ? row.quantityUnit : null,
+        }),
       summary: summaries.get(row.id) ?? null,
     }));
   }

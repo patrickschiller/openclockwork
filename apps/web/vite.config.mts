@@ -58,47 +58,20 @@ export default defineConfig(() => ({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'icon.svg', 'apple-touch-icon.png'],
-      manifest: {
-        name: 'OpenClockwork',
-        short_name: 'Clockwork',
-        description: 'Self-hostable working-time tracker',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
-        display: 'standalone',
-        start_url: '/',
-        icons: [
-          {
-            src: '/pwa-192.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'any',
-          },
-          {
-            src: '/pwa-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any',
-          },
-          {
-            src: '/pwa-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
-          {
-            src: '/icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any',
-          },
-        ],
-      },
+      // Serve both manifests at runtime. A generated manifest would be
+      // automatically precached even when excluded by workbox.globIgnores.
+      manifest: false,
       workbox: {
         globIgnores: [
           '**/runtime-config.js',
           '**/kiosk.html',
           '**/*.webmanifest',
+          // Installers can use any of these without running React. They
+          // belong to the installation, not the version of the app shell.
+          '**/apple-touch-icon*.png',
+          '**/favicon.ico',
+          '**/icon.svg',
+          '**/pwa-*.png',
         ],
         // Kiosk challenges and scans are intentionally network-only. A stale
         // service-worker response must never resurrect an expired QR code.
@@ -138,7 +111,7 @@ export default defineConfig(() => ({
             throw new Error('Vite did not emit the expected index.html entry');
           }
           const employeeManifest =
-            '<link rel="manifest" href="/manifest.webmanifest">';
+            'rel="manifest" href="/manifest.webmanifest"';
           if (!indexHtml.source.includes(employeeManifest)) {
             throw new Error('Employee manifest tag is missing from index.html');
           }
@@ -154,7 +127,7 @@ export default defineConfig(() => ({
             .replace('content="#0f172a"', 'content="#020617"')
             .replace(
               employeeManifest,
-              '<link rel="manifest" href="/kiosk.webmanifest">',
+              'rel="manifest" href="/kiosk.webmanifest"',
             )
             .replace('</head>', `${kioskHead}</head>`);
           this.emitFile({

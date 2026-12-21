@@ -27,6 +27,39 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Required for 2.9.0
+
+From 2.8.0, back up the database, attachments and configuration together.
+Verify recovery in an isolated environment before upgrading. Keep existing
+PIN peppers, audit and signing keys, credentials and volume names. Deploy
+matching 2.9.0 web and API images. Apply migrations as the database owner;
+for PIN deployments use the existing runtime-role overlay to refresh grants.
+
+Verify that all five migrations applied:
+
+- `20261221090000_optional_employee_login`: existing login pairs are retained;
+  consumers of employee data must handle a null email. Only the Employee
+  role may have neither credential. Do not populate placeholder addresses.
+- `20261221091000_installation_branding`: empty configuration retains
+  OpenClockwork identity. Branding is visible before login; do not put
+  secrets or private information in operator names, logos or links.
+- `20261221092000_weekly_shift_plans`: no backfill or changes to direct or
+  default schedules. Confirm the deployment timezone before publishing plans.
+- `20261221093000_activity_quantities`: capture defaults to off. No historical
+  output is inferred. Disabling hides existing quantities without deleting them.
+- `20261221094000_terminal_quantity_grants`: adds a device-bound, one-use
+  continuation to short-lived PIN receipts. Leave the new fields empty for
+  previous receipts. Do not log request or response bodies on terminal routes.
+
+Check the health version, reopen installed PWAs, test a normal login and
+existing bookings, and review the [feature guide](docs/TEAM_290.md).
+With custom branding, test a newly saved shortcut as well as the app and
+terminal manifests. Do not clear browser storage on a paired terminal.
+For a shared demo, verify that branding can be previewed but not published.
+If reverting after adding workers without credentials, restore the matching
+backup and images together. An earlier API can assume a non-null email and
+password hash. Do not delete employee records to make a downgrade work.
+
 ## Required for 2.8.0
 
 From 2.7.2, back up PostgreSQL and attachments and follow the
@@ -624,7 +657,7 @@ opt-ins listed above.
 ## 2. Select and pull the release
 
 Set `OPENCLOCKWORK_VERSION` in `.env.prod` to the exact version from the GitHub
-Release, **`2.8.0` for this upgrade**, after preserving the old configuration in
+Release, **`2.9.0` for this upgrade**, after preserving the old configuration in
 the backup set. Pin matching API/web versions or verified digests. Do not use
 `latest`, a mutable `:local` image, or a source-build override for an unattended
 production upgrade. Keep the same PostgreSQL major version; a PostgreSQL major

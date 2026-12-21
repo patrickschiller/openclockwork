@@ -31,7 +31,10 @@ COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
 COPY --chmod=644 --from=builder /app/package.json /app/package.json
 COPY --chmod=644 ops/nginx.conf.template /etc/nginx/templates/default.conf.template
 USER root
-RUN chmod 755 /app /etc/nginx/templates
+# Vite preserves restrictive source modes on public icons and kiosk.webmanifest.
+# Grant read/traverse permission only on the built, public document root.
+RUN chmod 755 /app /etc/nginx/templates \
+ && chmod -R a+rX /usr/share/nginx/html
 USER nginx
 COPY --chmod=755 ops/15-validate-runtime-config.sh /docker-entrypoint.d/15-validate-runtime-config.sh
 COPY --chmod=755 ops/16-wait-for-compatible-api.sh /docker-entrypoint.d/16-wait-for-compatible-api.sh

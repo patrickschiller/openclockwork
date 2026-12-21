@@ -1,6 +1,6 @@
 # Solo mode
 
-Solo mode in OpenClockwork 2.8.0 is for one person managing their own work:
+Solo mode in OpenClockwork 2.9.0 is for one person managing their own work:
 freelancers, independent consultants, and owner-operated businesses. It provides
 time capture, customers, projects, service orders, personal calendar entries, and
 timesheets without manager approvals or a fictional HR department.
@@ -31,11 +31,11 @@ are **not implemented** in this release. See the [roadmap](../ROADMAP.md).
 
 Use the [container deployment guide](CONTAINER_DEPLOYMENT.md)
 for host requirements, independent secrets, TLS, persistent volumes, and backups.
-For release 2.8.0, set the following in your private
+For release 2.9.0, set the following in your private
 `.env.prod`:
 
 ```dotenv
-OPENCLOCKWORK_VERSION=2.8.0
+OPENCLOCKWORK_VERSION=2.9.0
 TZ=UTC
 ```
 
@@ -104,6 +104,11 @@ uses working days.
 German, English, and Swedish are available from the login screen and application header.
 The language choice is remembered; it does not select a country's calendar or
 working-time rules.
+
+In **Settings → Organisation branding**, the owner can set the public name,
+logo, colour and operator support link for this installation. The public demo
+only previews these edits. See [branding and PWA icons](TEAM_290.md#installation-branding-team-and-solo).
+Weekly shifts, PIN employee profiles and terminal output capture are Team features.
 
 ## A normal workday
 

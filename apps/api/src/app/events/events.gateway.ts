@@ -77,7 +77,11 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
             })
           : Promise.resolve(null),
       ]);
-      if (!employee?.isActive || employee.authVersion !== (payload.ver ?? 0))
+      if (
+        !employee?.isActive ||
+        !employee.email ||
+        employee.authVersion !== (payload.ver ?? 0)
+      )
         throw new Error('Session no longer valid');
       if (payload.sid && !session) throw new Error('Session no longer valid');
       await this.installation.assertActorAccess(employee.id);
@@ -199,6 +203,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         const employee = byId.get(connection.employeeId);
         if (
           !employee?.isActive ||
+          !employee.email ||
           employee.authVersion !== connection.authVersion ||
           (connection.sessionId !== null &&
             !validSessions.has(

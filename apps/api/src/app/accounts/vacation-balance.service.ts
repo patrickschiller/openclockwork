@@ -28,9 +28,14 @@ export class VacationBalanceService {
     db: Prisma.TransactionClient = this.prisma,
   ): Promise<VacationBalanceDto> {
     const allowance = await this.allowances.getOrDefault(employeeId, year, db);
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
     const yearStart = new Date(Date.UTC(year, 0, 1));
     const yearEnd = new Date(Date.UTC(year, 11, 31, 23, 59, 59));
+    const { base: schedule, workingDaysAt } = await this.schedules.calendar(
+      employeeId,
+      yearStart,
+      yearEnd,
+      db,
+    );
 
     const requests = await db.request.findMany({
       where: {
@@ -56,6 +61,7 @@ export class VacationBalanceService {
           ? Number(r.calculatedDays)
           : calculateWorkingDays(r.from, r.to, {
               workingDays: schedule.workingDays,
+              workingDaysAt,
               holidayProvider: schedule.holidayProvider,
             });
       if (r.workflowState === 'Approved') approvedDays += days;

@@ -29,6 +29,7 @@ export interface SoloPolicy {
   gpsEnabled: boolean;
 }
 export interface Installation {
+  quantityCaptureEnabled?: boolean;
   mode: 'Team' | 'Solo';
   ownerEmployeeId: string | null;
   setupCompleted: boolean;
