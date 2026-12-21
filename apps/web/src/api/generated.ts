@@ -4861,6 +4861,13 @@ export interface operations {
           'application/json': components['schemas']['PublicBrandingDto'];
         };
       };
+      /** @description Requires an administrator outside the shared demo. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   BrandingController_icon: {

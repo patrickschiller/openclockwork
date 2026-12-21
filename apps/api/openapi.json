@@ -480,6 +480,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Requires an administrator outside the shared demo."
           }
         },
         "security": [

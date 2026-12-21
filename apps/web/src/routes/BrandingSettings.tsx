@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { request } from '../api/client';
 import { useI18n } from '../app/i18n';
+import { isDemoMode } from '../app/runtime-config';
 import {
   brandingPath,
   brandingKey,
@@ -36,6 +37,7 @@ async function resizeLogo(file: File) {
 
 export function BrandingSettings() {
   const brand = useBranding();
+  const previewOnly = isDemoMode();
   const { t } = useI18n();
   const cache = useQueryClient();
   const [draft, setDraft] = useState<Branding | null>(null);
@@ -67,7 +69,8 @@ export function BrandingSettings() {
   };
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (!invalid && !busy && !save.isPending && draft) save.mutate();
+    if (!previewOnly && !invalid && !busy && !save.isPending && draft)
+      save.mutate();
   }
   return (
     <Card>
@@ -76,7 +79,9 @@ export function BrandingSettings() {
       </CardHeader>
       <CardContent>
         <form className="space-y-4" onSubmit={submit}>
-          <p className="text-sm text-muted-foreground">{t('brand.hint')}</p>
+          <p className="text-sm text-muted-foreground">
+            {t(previewOnly ? 'brand.demo' : 'brand.hint')}
+          </p>
           <fieldset
             className="grid min-w-0 gap-4 sm:grid-cols-2"
             disabled={busy || save.isPending}
@@ -177,9 +182,11 @@ export function BrandingSettings() {
               </span>
             </div>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
-              <Button type="submit" disabled={!draft || invalid}>
-                {t('brand.save')}
-              </Button>
+              {!previewOnly && (
+                <Button type="submit" disabled={!draft || invalid}>
+                  {t('brand.save')}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"

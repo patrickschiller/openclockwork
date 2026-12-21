@@ -39,6 +39,26 @@ describe('Installation branding', () => {
     png.data.fill(88);
     return 'data:image/png;base64,' + PNG.sync.write(png).toString('base64');
   };
+  it('keeps the shared demo identity unchanged even with the public HR account', async () => {
+    const { token } = await account('HRAdmin');
+    const original = await ctx.http.get(path).expect(200);
+    const publish = (demo: string) =>
+      ctx.http
+        .put(path)
+        .set('X-OpenClockwork-Demo', demo)
+        .auth(token, { type: 'bearer' })
+        .send(base);
+    await publish('true').expect(403);
+    const previous = process.env.DEMO_MODE;
+    try {
+      process.env.DEMO_MODE = 'true';
+      await publish('false').expect(403);
+    } finally {
+      if (previous === undefined) delete process.env.DEMO_MODE;
+      else process.env.DEMO_MODE = previous;
+    }
+    expect((await ctx.http.get(path).expect(200)).body).toEqual(original.body);
+  });
   it('only allows HR to publish a name, colour and sanitized app and kiosk icons; restores defaults', async () => {
     const { token } = await account('HRAdmin');
     const original = await ctx.http.get(path).expect(200);

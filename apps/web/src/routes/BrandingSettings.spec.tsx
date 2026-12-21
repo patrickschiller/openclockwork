@@ -6,6 +6,21 @@ import { BrandMark } from '../app/BrandMark';
 import { BrandingSettings } from './BrandingSettings';
 
 afterEach(() => vi.unstubAllGlobals());
+it('keeps the public demo preview local even when the form is submitted', () => {
+  vi.stubGlobal('__OPENClockwork_CONFIG__', { demoMode: true });
+  const send = vi.fn();
+  vi.stubGlobal('fetch', send);
+  renderWithProviders(<BrandingSettings />);
+  const name = screen.getByLabelText('Anzeigename');
+  fireEvent.change(name, { target: { value: 'Demo-Werkstatt' } });
+  expect(screen.getByText('Demo-Werkstatt')).toBeDefined();
+  expect(screen.getByText(/nur du die Vorschau/)).toBeDefined();
+  expect(
+    screen.queryByRole('button', { name: 'Firmenauftritt speichern' }),
+  ).toBeNull();
+  fireEvent.submit(name.closest('form')!);
+  expect(send).not.toHaveBeenCalled();
+});
 it('previews without publishing, applies branding and restores defaults with attribution', async () => {
   const send = vi.fn(async (_url: unknown, init?: RequestInit) => {
     const data = init?.body ? JSON.parse(String(init.body)) : null;

@@ -1,4 +1,6 @@
 export const brandingDe = {
+  'brand.demo':
+    'In der öffentlichen Demo siehst nur du die Vorschau. Deine Eingaben werden nicht gespeichert.',
   'brand.title': 'Firmenauftritt',
   'brand.hint':
     'Name, Logo, Farbe und Supportlink sind bereits vor der Anmeldung öffentlich sichtbar. Nur freigegebene Angaben verwenden.',
@@ -25,6 +27,8 @@ export const brandingDe = {
 };
 
 export const brandingEn = {
+  'brand.demo':
+    'Only you can see this preview in the public demo. Your changes are not saved.',
   'brand.title': 'Organisation branding',
   'brand.hint':
     'The name, logo, colour and support link are public before sign-in. Use approved information only.',
@@ -51,6 +55,8 @@ export const brandingEn = {
 };
 
 export const brandingSv = {
+  'brand.demo':
+    'I den offentliga demon är det bara du som ser förhandsvisningen. Dina ändringar sparas inte.',
   'brand.title': 'Organisationens profil',
   'brand.hint':
     'Namn, logotyp, färg och supportlänk visas offentligt före inloggning. Använd bara godkända uppgifter.',

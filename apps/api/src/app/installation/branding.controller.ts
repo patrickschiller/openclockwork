@@ -1,8 +1,10 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Header,
+  Headers,
   Param,
   Put,
   StreamableFile,
@@ -10,6 +12,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiForbiddenResponse,
   ApiOkResponse,
   ApiProduces,
   ApiTags,
@@ -37,8 +40,20 @@ export class BrandingController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('HRAdmin')
+  @ApiForbiddenResponse({
+    description: 'Requires an administrator outside the shared demo.',
+  })
   @ApiOkResponse({ type: PublicBrandingDto })
-  change(@CurrentUser() actor: JwtUser, @Body() dto: UpdateBrandingDto) {
+  change(
+    @CurrentUser() actor: JwtUser,
+    @Body() dto: UpdateBrandingDto,
+    @Headers('x-openclockwork-demo') demo: string | undefined,
+  ) {
+    // This flag can only restrict access, never grant it. The web proxy
+    // overwrites any caller-supplied value, including on shared demo hosts.
+    if (demo === 'true' || process.env.DEMO_MODE === 'true') {
+      throw new ForbiddenException('Branding is preview-only in the demo');
+    }
     return this.branding.change(actor, dto);
   }
 
