@@ -13,6 +13,11 @@ import {
   activityQuantityEn,
   activityQuantitySv,
 } from './activity-quantity-i18n';
+import {
+  serverErrorDe,
+  serverErrorEn,
+  serverErrorSv,
+} from './server-error-i18n';
 import { soloDe, soloEn, soloSv } from './solo-i18n';
 import {
   terminalPinDe,
@@ -73,6 +78,7 @@ const de: Catalog = {
   ...brandingDe,
   ...shiftPlanDe,
   ...activityQuantityDe,
+  ...serverErrorDe,
   ...employeeProfileDe,
   ...workingTimeDe,
   ...correctionPromptDe,
@@ -361,6 +367,7 @@ const de: Catalog = {
   'common.hrOnly': 'Diese Seite ist HR-Admins vorbehalten.',
   'nav.dashboard': 'Dashboard',
   'nav.booking': 'Buchen',
+  'nav.bookingShort': 'Buchen',
   'nav.terminalScan': 'Terminal',
   'nav.calendar': 'Kalender',
   'nav.requests': 'Anträge',
@@ -950,6 +957,7 @@ const en: Catalog = {
   ...brandingEn,
   ...shiftPlanEn,
   ...activityQuantityEn,
+  ...serverErrorEn,
   ...employeeProfileEn,
   ...workingTimeEn,
   ...correctionPromptEn,
@@ -1232,6 +1240,7 @@ const en: Catalog = {
   'common.hrOnly': 'This page is restricted to HR admins.',
   'nav.terminalScan': 'Terminal',
   'nav.booking': 'Booking',
+  'nav.bookingShort': 'Booking',
   'nav.calendar': 'Calendar',
   'nav.requests': 'Requests',
   'nav.substitute': 'Substitutions',
@@ -1814,6 +1823,7 @@ const sv: Catalog = {
   ...brandingSv,
   ...shiftPlanSv,
   ...activityQuantitySv,
+  ...serverErrorSv,
   ...employeeProfileSv,
   ...workingTimeSv,
   ...correctionPromptSv,
@@ -2104,6 +2114,7 @@ const sv: Catalog = {
     'Den här sidan är endast tillgänglig för HR-administratörer.',
   'nav.terminalScan': 'Terminal',
   'nav.booking': 'Tidsregistrering',
+  'nav.bookingShort': 'Tid',
   'nav.calendar': 'Kalender',
   'nav.requests': 'Ansökningar',
   'nav.substitute': 'Ersättare',

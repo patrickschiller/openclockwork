@@ -123,9 +123,10 @@ export function BrandingSettings() {
               )}
             </div>
             <div className="min-w-0 space-y-2">
-              <label className="block space-y-1 text-sm">
+              <label className="inline-flex min-h-9 cursor-pointer items-center rounded-md border px-3 py-2 text-sm font-medium focus-within:ring-2 focus-within:ring-ring">
                 {t('brand.logo')}
-                <Input
+                <input
+                  className="sr-only"
                   type="file"
                   accept="image/png,image/jpeg"
                   onChange={async (event) => {

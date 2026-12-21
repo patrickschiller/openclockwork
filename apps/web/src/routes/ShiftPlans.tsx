@@ -288,17 +288,22 @@ function Editor({
               >
                 {t('shift.template')}
               </Button>
-              <Input
-                className="max-w-xs"
-                ref={csvInput}
-                type="file"
-                accept=".csv,text/csv"
-                aria-label={t('shift.file')}
-                onChange={(e) => {
-                  setFile(e.target.files?.[0] ?? null);
-                  mutation.reset();
-                }}
-              />
+              <label className="inline-flex min-h-9 min-w-0 cursor-pointer items-center rounded-md border px-3 py-2 font-medium focus-within:ring-2 focus-within:ring-ring">
+                <span className="max-w-full break-all">
+                  {file?.name ?? t('shift.file')}
+                </span>
+                <input
+                  className="sr-only"
+                  ref={csvInput}
+                  type="file"
+                  accept=".csv,text/csv"
+                  aria-label={t('shift.file')}
+                  onChange={(e) => {
+                    setFile(e.target.files?.[0] ?? null);
+                    mutation.reset();
+                  }}
+                />
+              </label>
               <Button
                 disabled={!file || !name.trim()}
                 onClick={() => submit('import')}

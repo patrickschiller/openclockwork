@@ -93,12 +93,18 @@ function isWebTimeBookingDisabled(error: unknown): boolean {
 
 function dailyBlockErrorKey(error: unknown): string | null {
   if (!error || typeof error !== 'object') return null;
-  const candidate = error as { code?: unknown; message?: unknown };
+  const candidate = error as {
+    code?: unknown;
+    message?: unknown;
+    serverDetail?: string;
+  };
   const code =
     typeof candidate.code === 'string'
       ? candidate.code
       : typeof candidate.message === 'string'
-        ? LEGACY_DAILY_BLOCK_ERROR_CODES[candidate.message]
+        ? LEGACY_DAILY_BLOCK_ERROR_CODES[
+            candidate.serverDetail ?? candidate.message
+          ]
         : undefined;
   return code ? (DAILY_BLOCK_ERROR_KEYS[code] ?? null) : null;
 }

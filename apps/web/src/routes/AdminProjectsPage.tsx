@@ -26,6 +26,7 @@ import {
 } from '../api/client';
 import { useCurrentUser } from '../app/auth';
 import { useI18n } from '../app/i18n';
+import { useCompactTouchscreen } from '../app/use-compact-touchscreen';
 import { EntryEditDialog } from './BookingPage';
 import { QuantitySettings } from './QuantitySettings';
 import { ProjectActivityCatalog } from './ProjectActivityCatalog';
@@ -914,6 +915,7 @@ function ProjectReportDialog({
   });
 
   const [exportFailed, setExportFailed] = useState(false);
+  const compact = useCompactTouchscreen();
   const [editing, setEditing] = useState<string | null>(null);
   const allowEdit = !!report.data?.quantityTotals && !report.isError;
   const entry = useQuery({
@@ -951,7 +953,7 @@ function ProjectReportDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-h-[94dvh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {t('projects.report')} {project.code} · {project.name}
@@ -985,7 +987,12 @@ function ProjectReportDialog({
           <Button
             variant="outline"
             size="sm"
-            disabled={!report.data || report.data.rows.length === 0}
+            disabled={
+              report.isError ||
+              report.isFetching ||
+              !report.data ||
+              report.data.rows.length === 0
+            }
             onClick={downloadCsv}
           >
             <Download className="mr-1 h-4 w-4" /> {t('projects.downloadCsv')}
@@ -995,102 +1002,108 @@ function ProjectReportDialog({
         {exportFailed && <p role="alert">{t('quantities.downloadFailed')}</p>}
         <div className="max-h-[50dvh] overflow-auto">
           {!report.isError && report.data && report.data.rows.length > 0 ? (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="py-2 pr-3">{t('projects.reportDate')}</th>
-                  <th className="py-2 pr-3">{t('common.employee')}</th>
-                  <th className="py-2 pr-3">{t('projects.reportOrder')}</th>
-                  <th className="py-2 pr-3 text-right">{t('common.hours')}</th>
-                  <th className="py-2">{t('common.activity')}</th>
-                  {report.data.quantityTotals && (
-                    <>
-                      <th className="py-2 px-2 text-right">
-                        {t('quantities.quantity')}
-                      </th>
-                      <th className="py-2">{t('quantities.unit')}</th>
-                    </>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {report.data.rows.map((r, i) => (
-                  <tr key={i} className="border-b last:border-0 align-top">
-                    <td className="py-2 pr-3 whitespace-nowrap">
-                      {formatDate(r.date)}
-                    </td>
-                    <td className="py-2 pr-3">{r.employeeName}</td>
-                    <td className="py-2 pr-3">{r.orderNo ?? '—'}</td>
-                    <td className="py-2 pr-3 text-right">
-                      {fmtHours(r.grossMinutes, languageTag)}
-                    </td>
-                    <td className="py-2">{r.activity ?? '—'}</td>
-                    {report.data?.quantityTotals && (
+            compact ? (
+              <CompactReport report={report.data} onEdit={setEditing} />
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
+                    <th className="py-2 pr-3">{t('projects.reportDate')}</th>
+                    <th className="py-2 pr-3">{t('common.employee')}</th>
+                    <th className="py-2 pr-3">{t('projects.reportOrder')}</th>
+                    <th className="py-2 pr-3 text-right">
+                      {t('common.hours')}
+                    </th>
+                    <th className="py-2">{t('common.activity')}</th>
+                    {report.data.quantityTotals && (
                       <>
-                        <td className="px-2 py-2 text-right">
-                          {r.quantity?.toLocaleString(languageTag) ?? '—'}
-                        </td>
-                        <td className="py-2">
-                          {r.quantityUnit ?? '—'}
-                          {r.editableEntryId && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="ml-1"
-                              aria-label={
-                                t('booking.edit') +
-                                ' · ' +
-                                r.employeeName +
-                                ' · ' +
-                                formatDate(r.date)
-                              }
-                              onClick={() =>
-                                setEditing(r.editableEntryId ?? null)
-                              }
-                            >
-                              <Pencil aria-hidden="true" />
-                            </Button>
-                          )}
-                        </td>
+                        <th className="py-2 px-2 text-right">
+                          {t('quantities.quantity')}
+                        </th>
+                        <th className="py-2">{t('quantities.unit')}</th>
                       </>
                     )}
                   </tr>
-                ))}
-                <tr className="font-medium">
-                  <td className="py-2 pr-3" colSpan={3}>
-                    {t('projects.reportTotal')}
-                  </td>
-                  <td className="py-2 pr-3 text-right">
-                    {fmtHours(report.data.totalGrossMinutes, languageTag)}
-                  </td>
-                  <td colSpan={report.data.quantityTotals ? 3 : 1} />
-                </tr>
-              </tbody>
-              {report.data.quantityTotals && (
+                </thead>
                 <tbody>
-                  <tr>
-                    <th colSpan={7} className="pt-4 pb-2 text-left">
-                      {t('quantities.totals')}
-                    </th>
-                  </tr>
-                  {report.data.quantityTotals.map((r, i) => (
-                    <tr key={i} className="border-t">
-                      <td />
-                      <td className="pr-3 py-2">{r.employeeName}</td>
-                      <td />
-                      <td className="text-right pr-3">
+                  {report.data.rows.map((r, i) => (
+                    <tr key={i} className="border-b last:border-0 align-top">
+                      <td className="py-2 pr-3 whitespace-nowrap">
+                        {formatDate(r.date)}
+                      </td>
+                      <td className="py-2 pr-3">{r.employeeName}</td>
+                      <td className="py-2 pr-3">{r.orderNo ?? '—'}</td>
+                      <td className="py-2 pr-3 text-right">
                         {fmtHours(r.grossMinutes, languageTag)}
                       </td>
-                      <td>{r.activity ?? '—'}</td>
-                      <td className="px-2 text-right">
-                        {r.quantity?.toLocaleString(languageTag) ?? '—'}
-                      </td>
-                      <td>{r.quantityUnit ?? '—'}</td>
+                      <td className="py-2">{r.activity ?? '—'}</td>
+                      {report.data?.quantityTotals && (
+                        <>
+                          <td className="px-2 py-2 text-right">
+                            {r.quantity?.toLocaleString(languageTag) ?? '—'}
+                          </td>
+                          <td className="py-2">
+                            {r.quantityUnit ?? '—'}
+                            {r.editableEntryId && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="ml-1"
+                                aria-label={
+                                  t('booking.edit') +
+                                  ' · ' +
+                                  r.employeeName +
+                                  ' · ' +
+                                  formatDate(r.date)
+                                }
+                                onClick={() =>
+                                  setEditing(r.editableEntryId ?? null)
+                                }
+                              >
+                                <Pencil aria-hidden="true" />
+                              </Button>
+                            )}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
+                  <tr className="font-medium">
+                    <td className="py-2 pr-3" colSpan={3}>
+                      {t('projects.reportTotal')}
+                    </td>
+                    <td className="py-2 pr-3 text-right">
+                      {fmtHours(report.data.totalGrossMinutes, languageTag)}
+                    </td>
+                    <td colSpan={report.data.quantityTotals ? 3 : 1} />
+                  </tr>
                 </tbody>
-              )}
-            </table>
+                {report.data.quantityTotals && (
+                  <tbody>
+                    <tr>
+                      <th colSpan={7} className="pt-4 pb-2 text-left">
+                        {t('quantities.totals')}
+                      </th>
+                    </tr>
+                    {report.data.quantityTotals.map((r, i) => (
+                      <tr key={i} className="border-t">
+                        <td />
+                        <td className="pr-3 py-2">{r.employeeName}</td>
+                        <td />
+                        <td className="text-right pr-3">
+                          {fmtHours(r.grossMinutes, languageTag)}
+                        </td>
+                        <td>{r.activity ?? '—'}</td>
+                        <td className="px-2 text-right">
+                          {r.quantity?.toLocaleString(languageTag) ?? '—'}
+                        </td>
+                        <td>{r.quantityUnit ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                )}
+              </table>
+            )
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">
               {report.isLoading
@@ -1126,5 +1139,85 @@ function ProjectReportDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function CompactReport({
+  report,
+  onEdit,
+}: {
+  report: ProjectReportDto;
+  onEdit: (id: string) => void;
+}) {
+  const { t, formatDate, languageTag } = useI18n();
+  const amount = (row: {
+    quantity?: number | null;
+    quantityUnit?: string | null;
+  }) =>
+    report.quantityTotals && row.quantity != null ? (
+      <span className="font-semibold text-primary">
+        {row.quantity.toLocaleString(languageTag)} {row.quantityUnit}
+      </span>
+    ) : null;
+  return (
+    <div className="text-sm">
+      <ul className="divide-y">
+        {report.rows.map((row, index) => (
+          <li
+            className="flex items-center justify-between gap-2 py-3"
+            key={index}
+          >
+            <div className="min-w-0 break-words">
+              <div className="text-xs text-muted-foreground">
+                {formatDate(row.date)} · {row.employeeName}
+              </div>
+              <div className="font-medium">
+                {row.orderNo ? row.orderNo + ' · ' : ''}
+                {row.activity ?? '—'}
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {fmtHours(row.grossMinutes, languageTag)} {amount(row)}
+              </div>
+            </div>
+            {row.editableEntryId && (
+              <Button
+                variant="outline"
+                aria-label={
+                  t('booking.edit') +
+                  ' · ' +
+                  row.employeeName +
+                  ' · ' +
+                  formatDate(row.date)
+                }
+                onClick={() =>
+                  row.editableEntryId && onEdit(row.editableEntryId)
+                }
+              >
+                <Pencil aria-hidden="true" />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="border-t py-3 font-semibold">
+        {t('projects.reportTotal')} ·{' '}
+        {fmtHours(report.totalGrossMinutes, languageTag)}
+      </p>
+      {report.quantityTotals && (
+        <>
+          <h3 className="font-semibold">{t('quantities.totals')}</h3>
+          <ul className="divide-y">
+            {report.quantityTotals.map((row, index) => (
+              <li key={index} className="break-words py-2">
+                {row.employeeName} · {row.activity ?? '—'}
+                <div className="flex flex-wrap gap-3">
+                  {fmtHours(row.grossMinutes, languageTag)} {amount(row)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }

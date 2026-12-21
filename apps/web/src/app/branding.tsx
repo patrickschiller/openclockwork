@@ -93,6 +93,21 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
       });
     };
     document.title = kiosk ? name + ' Terminal' : name;
+    // iOS uses the first matching meta tag, including the static kiosk fallback.
+    const appleTitle =
+      brand.name && !kiosk ? document.createElement('meta') : null;
+    if (appleTitle) {
+      appleTitle.name = 'apple-mobile-web-app-title';
+      appleTitle.content = name;
+      document.head.appendChild(appleTitle);
+    } else if (brand.name && kiosk) {
+      replace(
+        'meta[name="apple-mobile-web-app-title"]',
+        'content',
+        name + ' Terminal',
+      );
+    }
+
     if (custom) {
       replace(
         'link[rel="manifest"]',
@@ -116,6 +131,7 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
       }
     }
     return () => {
+      appleTitle?.remove();
       style.removeProperty('--primary');
       style.removeProperty('--primary-foreground');
       original.forEach((value, el) =>
@@ -164,9 +180,7 @@ export function BrandLinks() {
                 target="_blank"
                 rel="noreferrer"
                 href={
-                  'https://github.com/patrickschiller/openclockwork/blob/v' +
-                  APP_VERSION +
-                  '/' +
+                  'https://github.com/patrickschiller/openclockwork/blob/main/' +
                   file
                 }
               >

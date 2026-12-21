@@ -1,3 +1,4 @@
+import { responseMessage } from './response-message';
 import type { components } from './generated';
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
@@ -1208,6 +1209,7 @@ export class ApiError extends Error {
     message: string,
     code?: string,
     readonly rows?: ShiftRowError[],
+    readonly serverDetail?: string,
   ) {
     super(message);
     this.status = status;
@@ -1230,7 +1232,13 @@ async function attempt(
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
   if (token) headers.Authorization = `Bearer ${token}`;
-  return fetch(`${baseUrl}${path}`, { ...init, headers });
+  try {
+    return await fetch(`${baseUrl}${path}`, { ...init, headers });
+  } catch (error) {
+    if (error instanceof TypeError)
+      throw new ApiError(0, responseMessage(0, ''), 'NETWORK_ERROR');
+    throw error;
+  }
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -1267,7 +1275,13 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // body not JSON
     }
-    throw new ApiError(response.status, message, code, rows);
+    throw new ApiError(
+      response.status,
+      responseMessage(response.status, message),
+      code,
+      rows,
+      message,
+    );
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

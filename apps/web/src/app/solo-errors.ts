@@ -76,7 +76,8 @@ export function formatSoloActionError(
 ): string {
   if (error instanceof ApiError) {
     const key =
-      (error.code && codeKeys[error.code]) || messageKeys[error.message];
+      (error.code && codeKeys[error.code]) ||
+      messageKeys[error.serverDetail ?? error.message];
     if (key) return t(key);
   }
   return `${t('solo.error')}${error instanceof Error && error.message ? ` ${error.message}` : ''}`;

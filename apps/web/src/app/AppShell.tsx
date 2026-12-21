@@ -313,7 +313,7 @@ function BottomNavLink({
   compactLabels?: boolean;
 }) {
   const Icon = item.icon;
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   return (
     <NavLink
       to={item.to}
@@ -324,8 +324,18 @@ function BottomNavLink({
       )}
     >
       <Icon className="h-7 w-7" aria-hidden="true" />
-      <span className={compactLabels ? compactBottomLabelClass : undefined}>
-        {t(item.labelKey)}
+      <span
+        className={
+          compactLabels
+            ? compactBottomLabelClass
+            : 'max-w-full px-0.5 text-center [overflow-wrap:anywhere] max-[430px]:text-[0.75rem]'
+        }
+      >
+        {t(
+          locale === 'sv' && item.labelKey === 'nav.booking'
+            ? 'nav.bookingShort'
+            : item.labelKey,
+        )}
       </span>
     </NavLink>
   );

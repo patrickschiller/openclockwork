@@ -1,3 +1,4 @@
+import { responseMessage } from './response-message';
 import {
   ApiError,
   type TerminalDto,
@@ -106,7 +107,13 @@ async function parseResponse<T>(response: Response): Promise<T> {
     } catch {
       // An unavailable reverse proxy may return HTML. Keep the status message.
     }
-    throw new ApiError(response.status, message, code);
+    throw new ApiError(
+      response.status,
+      responseMessage(response.status, message),
+      code,
+      undefined,
+      message,
+    );
   }
   return (await response.json()) as T;
 }
