@@ -105,6 +105,11 @@ German, English, and Swedish are available from the login screen and application
 The language choice is remembered; it does not select a country's calendar or
 working-time rules.
 
+In **Settings → Organisation branding**, the owner can set the public name,
+logo, colour and operator support link for this installation. The public demo
+only previews these edits. See [branding and PWA icons](TEAM_290.md#installation-branding-team-and-solo).
+Weekly shifts, PIN employee profiles and terminal output capture are Team features.
+
 ## A normal workday
 
 ### Create a booking target

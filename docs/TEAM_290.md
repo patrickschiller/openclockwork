@@ -6,14 +6,14 @@ are data, not translation keys.
 
 ## Employees without credentials
 
-HR can create an **Employee** without a web login in **Employees**.
+HR can create an **Employee** with **No personal login** in **Employees**.
 Do not enter a placeholder email address. Configure a PIN separately in the
 employee profile and pair a PIN-enabled terminal. An employee without a
 personal session cannot scan a QR code or use the PWA. HR and direct managers
 can still use their authorised proxy workflows. Managers and HR administrators
 must retain personal logins.
 
-In the profile, enable web access by providing the email and password together.
+In **Account & access → Enable login**, provide the email and password together.
 Revoking it removes both and invalidates login sessions. The employee number,
 PIN, working-time history and reporting relationship remain intact. The policy
 for direct web time booking is separate: review it before granting a login.
@@ -105,8 +105,14 @@ personal data or a logo you are not permitted to use.
 
 Check login, navigation, the terminal and a newly generated HR working-time
 PDF. A terminal-specific logo keeps priority. The installation provides
-app and kiosk manifests with 192- and 512-pixel icons. Installed launchers
-may cache the old name or icon; reopen the PWA or reinstall it if necessary.
+app and kiosk manifests with 192- and 512-pixel icons. Existing launchers
+may retain the old name or icon. Reopen the app, allow the update to finish,
+reload and check a newly saved shortcut. Do not clear site data on a paired
+terminal: that removes its device credential.
 Reset the settings to restore the product defaults. The product version,
 source and licence links remain available; the operator's support link does
 not represent official project endorsement.
+
+The shared online demos let you try the preview without publishing changes
+to other visitors. To test saving, PWA installation or PDF branding, use
+your own installation. See [demo deployment](CONTAINER_DEPLOYMENT.md#shared-demos).

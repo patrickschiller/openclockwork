@@ -53,6 +53,9 @@ Verify that all five migrations applied:
 
 Check the health version, reopen installed PWAs, test a normal login and
 existing bookings, and review the [feature guide](docs/TEAM_290.md).
+With custom branding, test a newly saved shortcut as well as the app and
+terminal manifests. Do not clear browser storage on a paired terminal.
+For a shared demo, verify that branding can be previewed but not published.
 If reverting after adding workers without credentials, restore the matching
 backup and images together. An earlier API can assume a non-null email and
 password hash. Do not delete employee records to make a downgrade work.

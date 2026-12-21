@@ -16,7 +16,7 @@ The roadmap describes planned scope and dependencies. See
 | ----- | -------------------------------------------------- | ---------------------------------- |
 | 1     | Country-neutral configuration and defaults         | Released in 1.4.0                  |
 | 2     | Personal Solo workflow alongside Team              | Released in 2.0.0                  |
-| 3     | Team terminals, approvals and working-time reports | Released across 2.1.0–2.8.0        |
+| 3     | Team terminals, shifts, approvals and reports      | Released across 2.1.0–2.9.0        |
 | 4     | Optional Team MCP server                           | Planned for 3.0.0                  |
 | 5     | Legal safeguards for operating OpenClockwork       | Planned for 3.1.0                  |
 | 6     | Single sign-on (SSO)                               | Planned for 3.2.0                  |
@@ -172,6 +172,16 @@ Remaining internationalisation work:
 - Managers and HR can ask employees to review a booking. Only an approved
   correction changes the recorded time.
   [Release 2.8.0](RELEASE_NOTES.md#openclockwork-v280)
+
+### Weekly shifts, terminal access, quantities and branding in 2.9.0
+
+- HR can activate week-specific assignments without replacing the employee's
+  regular schedule and create employees who clock in by PIN without a login.
+- Teams can opt in to recording output per activity. The time booking
+  finishes before the optional quantity prompt appears.
+- Solo owners and Team HR administrators can customise the installation's
+  identity without a separate build.
+  [Release 2.9.0](RELEASE_NOTES.md#openclockwork-v290) · [Guide](docs/TEAM_290.md)
 
 ## 4. Optional Team MCP server in 3.0.0
 

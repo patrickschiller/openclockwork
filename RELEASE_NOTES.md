@@ -22,7 +22,16 @@
   by default; review employee participation, access and retention before use.
   [Issue #84](https://github.com/patrickschiller/openclockwork/issues/84)
 - The new controls are available in German, English and Swedish.
-  [Feature guide](docs/TEAM_290.md)
+  [Feature guide and CSV example](https://github.com/patrickschiller/openclockwork/blob/v2.9.0/docs/TEAM_290.md)
+
+## Before you try it
+
+- In the shared demos, branding is a private preview, not a way to publish
+  an operator identity. Test installation, PIN pairing and custom PDF headers
+  on your own instance. Use only synthetic data in the public demos.
+- A previously installed shortcut may keep its old icon. Reload the page
+  after the update and try a new shortcut before removing an old one.
+  Do not clear the paired kiosk's browser storage.
 
 ## Upgrading from 2.8.0
 
@@ -30,8 +39,13 @@ Back up PostgreSQL and attachments and deploy matching API and web images.
 Five migrations preserve existing credentials and schedules. Integrations
 must accept a null employee email and must not assume every worker can
 authenticate. No existing installation is opted into quantity capture.
-Refresh open tabs and installed PWAs.
+Refresh open tabs and installed PWAs. Keep the existing PIN secrets and
+apply the runtime-role grants when using the PIN overlay. To roll back,
+restore the matching database backup as well as the earlier images.
 [Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.9.0/UPGRADING.md#required-for-290)
+· [Container setup](https://github.com/patrickschiller/openclockwork/blob/v2.9.0/docs/CONTAINER_DEPLOYMENT.md)
+· [PIN operations (German)](https://github.com/patrickschiller/openclockwork/blob/v2.9.0/docs/TERMINAL_AUTH_OPERATIONS.de.md)
+· [OpenAPI](https://github.com/patrickschiller/openclockwork/blob/v2.9.0/apps/api/openapi.json)
 
 ## Docker images
 
