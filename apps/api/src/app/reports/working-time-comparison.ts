@@ -52,6 +52,8 @@ export function compareWorkingTime(input: {
   from: string;
   to: string;
   /** Most recent effectiveFrom/revision first. Effective end dates are inclusive. */
+  /** Only a published, dated assignment can override a confirmed working-day mask. */
+  shifts?: ReadonlyMap<string, { workingDays: number }>;
   snapshots: readonly ContractSnapshot[];
   /** Approved Vacation/SpecialLeave and recorded Sickness/Training only. */
   excused: readonly ExcusedRange[];
@@ -87,8 +89,9 @@ export function compareWorkingTime(input: {
       (snapshot.employmentEnd && key > dateKey(snapshot.employmentEnd))
     )
       continue;
-    if ((snapshot.workingDays & (1 << ((day.getUTCDay() + 6) % 7))) === 0)
-      continue;
+    const workingDays =
+      input.shifts?.get(key)?.workingDays ?? snapshot.workingDays;
+    if ((workingDays & (1 << ((day.getUTCDay() + 6) % 7))) === 0) continue;
     let calendar = holidays.get(snapshot);
     if (!calendar) {
       calendar = holidayProviderForCalendar(
@@ -114,7 +117,7 @@ export function compareWorkingTime(input: {
     }
     const dailyTarget = calculateDailyTargetMinutes(
       Number(snapshot.weeklyHours),
-      snapshot.workingDays,
+      workingDays,
     );
     const remainingTarget = dailyTarget * (1 - dayCoverage);
     knownTarget += remainingTarget;

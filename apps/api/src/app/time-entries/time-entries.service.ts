@@ -8,7 +8,6 @@ import {
 import { Prisma, type TimeEntry } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import {
-  DEFAULT_FRAME,
   calculateBreakMinutes,
   calculateDailyTargetMinutes,
   calculateGrossMinutesForNet,
@@ -23,10 +22,7 @@ import {
 } from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../events/events.gateway';
-import {
-  WorkSchedulesService,
-  toFrameRule,
-} from '../work-schedules/work-schedules.service';
+import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
 import { ProjectsService } from '../projects/projects.service';
 import { InstallationService } from '../installation/installation.service';
 import { syncTerminalCapture } from '../terminals/terminal-booking.service';
@@ -224,7 +220,11 @@ export class TimeEntriesService {
     });
     if (!employee)
       throw new NotFoundException(`Employee ${employeeId} not found`);
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
+    const schedule = await this.schedules.resolveForEmployee(
+      employeeId,
+      this.prisma,
+      at,
+    );
     const policy = await this.installation.policyFor(employeeId, at);
     const workdays = policy.isSolo ? policy.workingDays : schedule.workingDays;
     const rules = policy.isSolo ? policy.breakRules : schedule.breakRules;
@@ -293,7 +293,11 @@ export class TimeEntriesService {
       );
     }
 
-    const schedule = await this.schedules.resolveForEmployee(employee.id);
+    const schedule = await this.schedules.resolveForEmployee(
+      employee.id,
+      this.prisma,
+      parsed.clockIn,
+    );
     const workdays = policy.isSolo ? policy.workingDays : schedule.workingDays;
     const rules = policy.isSolo ? policy.breakRules : schedule.breakRules;
     const dailyNetMinutes = calculateDailyTargetMinutes(
@@ -732,7 +736,7 @@ export class TimeEntriesService {
             identity,
             employeeId,
           );
-          const schedule = await this.resolveProxySchedule(tx, employee);
+          await tx.$queryRaw`SELECT id FROM "WorkSchedule" ORDER BY id FOR SHARE`;
           const target = await this.resolveProxyBookingTarget(
             tx,
             employeeId,
@@ -741,6 +745,11 @@ export class TimeEntriesService {
           // Read the clock only after waiting for all authority/booking locks.
           // No client timestamp, identity, GPS or approval field is copied.
           const clockIn = interval?.clockIn ?? new Date();
+          const schedule = await this.schedules.resolveForEmployee(
+            employeeId,
+            tx,
+            clockIn,
+          );
           const clockOut = interval?.clockOut ?? null;
           if (clockOut) this.assertClosedInterval(clockIn, clockOut);
           await this.assertProxyCaptureAvailable(
@@ -823,7 +832,6 @@ export class TimeEntriesService {
     const policy = await this.installation.policyFor(employeeId);
     if (policy.isSolo) await this.installation.requireOwner(employeeId);
     assertWebTimeBookingAllowed(policy.isSolo, employee.allowWebTimeBooking);
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
     const updated = await this.prisma.$transaction(
       async (tx) => {
         await this.lockEmployee(tx, employeeId);
@@ -855,6 +863,11 @@ export class TimeEntriesService {
         if (bookingNow.getTime() <= open.clockIn.getTime()) {
           throw new BadRequestException('Clock-out must be after clock-in');
         }
+        const schedule = await this.schedules.resolveForEmployee(
+          employeeId,
+          tx,
+          open.clockIn,
+        );
         const requires =
           open.approvalMode !== 'Solo' &&
           requiresSpecialApproval(open.clockIn, bookingNow, schedule.frame);
@@ -1185,13 +1198,22 @@ export class TimeEntriesService {
             dto.billable,
           );
 
-    const schedule = await this.schedules.resolveForEmployee(entry.employeeId);
+    const schedule = await this.schedules.resolveForEmployee(
+      entry.employeeId,
+      this.prisma,
+      entry.clockIn,
+    );
+    const secondSchedule = await this.schedules.resolveForEmployee(
+      entry.employeeId,
+      this.prisma,
+      at,
+    );
     const firstRequires =
       entry.approvalMode !== 'Solo' &&
       requiresSpecialApproval(entry.clockIn, at, schedule.frame);
     const secondRequires =
       entry.approvalMode !== 'Solo' &&
-      requiresSpecialApproval(at, entry.clockOut, schedule.frame);
+      requiresSpecialApproval(at, entry.clockOut, secondSchedule.frame);
     // A rejected entry must not be laundered into approved segments.
     const statusFor = (requires: boolean) =>
       entry.status === 'Rejected'
@@ -1359,7 +1381,6 @@ export class TimeEntriesService {
       dto.activity ?? null,
       dto.billable,
     );
-    const schedule = await this.schedules.resolveForEmployee(dto.employeeId);
     const rows = await this.prisma.$transaction(
       async (tx) => {
         await this.lockEmployee(tx, dto.employeeId);
@@ -1421,6 +1442,11 @@ export class TimeEntriesService {
           for (let index = 0; index < points.length - 1; index++) {
             const clockIn = points[index];
             const clockOut = points[index + 1];
+            const schedule = await this.schedules.resolveForEmployee(
+              dto.employeeId,
+              tx,
+              clockIn,
+            );
             const requiresApproval =
               entry.approvalMode !== 'Solo' &&
               requiresSpecialApproval(clockIn, clockOut, schedule.frame);
@@ -2264,27 +2290,6 @@ export class TimeEntriesService {
       throw new ConflictException(
         'There is already an open time entry — clock out first',
       );
-  }
-
-  /** Resolve and snapshot the beneficiary's live Team schedule on this transaction. */
-  private async resolveProxySchedule(
-    tx: Prisma.TransactionClient,
-    employee: { workScheduleId: string | null },
-  ) {
-    // Schedule edits do not use the booking advisory lock. Row locks keep their
-    // frame/break policy stable while this transaction records its snapshot.
-    await tx.$queryRaw`SELECT id FROM "WorkSchedule" ORDER BY id FOR SHARE`;
-    const schedule = employee.workScheduleId
-      ? await tx.workSchedule.findUnique({
-          where: { id: employee.workScheduleId },
-        })
-      : await tx.workSchedule.findFirst({ where: { isDefault: true } });
-    return {
-      frame: schedule
-        ? toFrameRule(schedule.frameStart, schedule.frameEnd)
-        : DEFAULT_FRAME,
-      breakRules: schedule ? parseBreakRules(schedule.breakRules) : [],
-    };
   }
 
   /** Existing project/order rules, evaluated for the beneficiary under booking locks. */

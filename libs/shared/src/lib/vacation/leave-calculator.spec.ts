@@ -220,3 +220,17 @@ describe('international holiday configuration', () => {
     expect(calendar.isHoliday(new Date('2026-06-04'))).toBe(true);
   });
 });
+
+it('counts rotating Saturdays and half-day boundaries with their own schedule', () => {
+  const friday = new Date('2026-08-07'),
+    monday = new Date('2026-08-10');
+  const options = { workingDaysAt: (day: Date) => (day < monday ? 63 : 30) };
+  expect(calculateWorkingDays(friday, monday, options)).toBe(2);
+  expect(
+    calculateVacationDays(friday, monday, {
+      ...options,
+      halfDayStart: true,
+      halfDayEnd: true,
+    }),
+  ).toBe(1.5);
+});

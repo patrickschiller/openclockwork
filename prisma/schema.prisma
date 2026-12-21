@@ -170,6 +170,8 @@ model Employee {
   projectAssignments            ProjectAssignment[]
   terminalChallengeRedemptions  TerminalChallengeRedemption[]
   terminalCredential            TerminalCredential?
+  shiftAssignments              ShiftPlanAssignment[]
+  shiftEvents                   ShiftPlanEvent[]
   authSessions                  AuthSession[]
   lastTerminalActivityId        String?                       @db.Uuid
   lastTerminalActivity          Activity?                     @relation(fields: [lastTerminalActivityId], references: [id], onDelete: SetNull)
@@ -239,6 +241,7 @@ model WorkSchedule {
   terminalRules Json?
   scheduledWorkday Json?
   coreTimes   WorkScheduleCoreTime[]
+  shiftAssignments ShiftPlanAssignment[]
   employees   Employee[]
   createdAt   DateTime               @default(now())
   updatedAt   DateTime               @updatedAt
@@ -887,4 +890,47 @@ model InstallationBranding {
   supportUrl String? @db.VarChar(500)
   icon192    Bytes?
   icon512    Bytes?
+}
+
+/// A single HR-managed draft or active plan per installation-local ISO week.
+model ShiftPlan {
+  id          String                @id @default(uuid()) @db.Uuid
+  weekStart   DateTime              @unique @db.Date
+  name        String                @db.VarChar(100)
+  status      String                @db.VarChar(12)
+  revision    Int
+  rows        Json
+  assignments ShiftPlanAssignment[]
+  events      ShiftPlanEvent[]
+}
+
+/// Inclusive local dates, independent of permanent employee/default schedules.
+model ShiftPlanAssignment {
+  id             String        @id @default(uuid()) @db.Uuid
+  planId         String        @db.Uuid
+  plan           ShiftPlan     @relation(fields: [planId], references: [id], onDelete: Restrict)
+  employeeId     String        @db.Uuid
+  employee       Employee      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  workScheduleId String?       @db.Uuid
+  workSchedule   WorkSchedule? @relation(fields: [workScheduleId], references: [id], onDelete: SetNull)
+  validFrom      DateTime      @db.Date
+  validUntil     DateTime      @db.Date
+  snapshot       Json
+  @@unique([employeeId, validFrom])
+  @@index([planId, validFrom])
+  @@index([workScheduleId])
+}
+
+model ShiftPlanEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  planId      String    @db.Uuid
+  plan        ShiftPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  actorId     String    @db.Uuid
+  actor       Employee  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  revision    Int
+  action      String    @db.VarChar(24)
+  occurredAt  DateTime  @default(now())
+  effectiveOn DateTime? @db.Date
+  details     Json
+  @@unique([planId, revision])
 }

@@ -1,3 +1,4 @@
+import { shiftCalendar } from '../work-schedules/shift-calendar';
 import {
   BadRequestException,
   ForbiddenException,
@@ -755,6 +756,12 @@ export class ReportsService {
           : [],
       ),
     ];
+    const shifts = await shiftCalendar(
+      tx,
+      employeeIds,
+      new Date(query.from),
+      new Date(query.to),
+    );
     const comparisons = employees.map((employee) => {
       const actual = actualByEmployee.get(employee.id);
       return compareWorkingTime({
@@ -762,6 +769,7 @@ export class ReportsService {
         employeeName: `${employee.firstName} ${employee.lastName}`,
         from: query.from,
         to: query.to,
+        shifts: shifts.get(employee.id),
         snapshots: contracts.filter(
           (period) => period.employeeId === employee.id,
         ),

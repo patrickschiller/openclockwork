@@ -1,3 +1,4 @@
+import { shiftCalendar } from '../work-schedules/shift-calendar';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { JwtUser } from '../auth/jwt.strategy';
@@ -189,12 +190,15 @@ export class TeamCockpitService {
               include: { coreTimes: { orderBy: { start: 'asc' } } },
             }),
           ]);
+        const shifts = await shiftCalendar(tx, ids, todayUtc, todayUtc);
         const rows = employees.map((employee) =>
           attendanceForEmployee({
             employee,
             now,
             contracts: contracts.filter((p) => p.employeeId === employee.id),
+            shiftWorkingDays: shifts.get(employee.id)?.get(today)?.workingDays,
             schedule:
+              shifts.get(employee.id)?.get(today) ??
               employee.workSchedule ??
               (defaults.length === 1 ? defaults[0] : null),
             requests: requests.filter((r) => r.employeeId === employee.id),

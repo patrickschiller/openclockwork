@@ -800,6 +800,20 @@ export interface ScheduledWorkdayDto {
   breakRules: BreakRuleDto[];
 }
 
+export type ShiftPlanDto = components['schemas']['ShiftPlanDto'];
+export type SaveShiftPlanDto = components['schemas']['SaveShiftPlanDto'];
+export type ShiftRowError = {
+  line: number;
+  code:
+    | 'header'
+    | 'columns'
+    | 'week'
+    | 'employee'
+    | 'schedule'
+    | 'duplicate'
+    | 'empty'
+    | 'limit';
+};
 export interface WorkScheduleDto {
   id: string;
   name: string;
@@ -1200,7 +1214,12 @@ async function tryRefreshOnce(): Promise<string | null> {
 export class ApiError extends Error {
   status: number;
   code?: string;
-  constructor(status: number, message: string, code?: string) {
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    readonly rows?: ShiftRowError[],
+  ) {
     super(message);
     this.status = status;
     this.code = code;
@@ -1242,20 +1261,24 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     let message = `HTTP ${response.status}`;
     let code: string | undefined;
+    let rows: ShiftRowError[] | undefined;
     try {
       const body = (await response.json()) as {
         code?: string;
         message?: string | string[];
+        errors?: ShiftRowError[];
         error?: string;
       };
       code = body.code;
+      if (code === 'SHIFT_ROWS' && Array.isArray(body.errors))
+        rows = body.errors;
       if (Array.isArray(body?.message)) message = body.message.join('; ');
       else if (typeof body?.message === 'string') message = body.message;
       else if (body?.error) message = body.error;
     } catch {
       // body not JSON
     }
-    throw new ApiError(response.status, message, code);
+    throw new ApiError(response.status, message, code, rows);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
@@ -1803,6 +1826,22 @@ export const api = {
     }),
   deleteAbsence: (id: string) =>
     request<void>(`/api/absences/${id}`, { method: 'DELETE' }),
+  shiftPlan: (week: string) =>
+    request<ShiftPlanDto>('/api/shift-plans/' + week),
+  saveShiftPlan: (week: string, data: SaveShiftPlanDto) =>
+    request<ShiftPlanDto>('/api/shift-plans/' + week, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  confirmShiftPlan: (
+    week: string,
+    action: 'activate' | 'revoke',
+    revision: number,
+  ) =>
+    request<ShiftPlanDto>('/api/shift-plans/' + week + '/' + action, {
+      method: 'PUT',
+      body: JSON.stringify({ revision, confirmed: true }),
+    }),
   workSchedules: () => request<WorkScheduleDto[]>('/api/work-schedules'),
   workSchedule: (id: string) =>
     request<WorkScheduleDto>(`/api/work-schedules/${id}`),

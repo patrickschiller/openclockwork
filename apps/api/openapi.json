@@ -1565,6 +1565,193 @@
         "tags": ["work-schedules"]
       }
     },
+    "/api/shift-plans/template.csv": {
+      "get": {
+        "operationId": "ShiftPlansController_template",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["shift-plans"]
+      }
+    },
+    "/api/shift-plans/{week}": {
+      "get": {
+        "operationId": "ShiftPlansController_get",
+        "parameters": [
+          {
+            "name": "week",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftPlanDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["shift-plans"]
+      },
+      "put": {
+        "operationId": "ShiftPlansController_save",
+        "parameters": [
+          {
+            "name": "week",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveShiftPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftPlanDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid CSV or assignments: SHIFT_ROWS with errors[{line,code}]. No changes applied."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["shift-plans"]
+      }
+    },
+    "/api/shift-plans/{week}/activate": {
+      "put": {
+        "operationId": "ShiftPlansController_activate",
+        "parameters": [
+          {
+            "name": "week",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmShiftPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftPlanDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["shift-plans"]
+      }
+    },
+    "/api/shift-plans/{week}/revoke": {
+      "put": {
+        "operationId": "ShiftPlansController_revoke",
+        "parameters": [
+          {
+            "name": "week",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmShiftPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftPlanDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["shift-plans"]
+      }
+    },
     "/api/projects": {
       "get": {
         "operationId": "ProjectsController_list",
@@ -7933,6 +8120,132 @@
           }
         },
         "required": ["timeModel"]
+      },
+      "ShiftRowDto": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workScheduleId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": ["employeeId", "workScheduleId"]
+      },
+      "ShiftEventDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effectiveOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "required": ["revision", "action", "actor", "occurredAt", "effectiveOn"]
+      },
+      "ShiftPlanDto": {
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["Empty", "Draft", "Active", "Revoked"]
+          },
+          "revision": {
+            "type": "number"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftRowDto"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftEventDto"
+            }
+          }
+        },
+        "required": [
+          "weekStart",
+          "today",
+          "name",
+          "status",
+          "revision",
+          "assignments",
+          "events"
+        ]
+      },
+      "SaveShiftPlanDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "assignments": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftRowDto"
+            }
+          },
+          "csv": {
+            "type": "string",
+            "maxLength": 80000,
+            "description": "UTF-8 CSV: personalNo;weekStart;workSchedule. Supply instead of assignments."
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Explicitly confirm replacement of an existing plan."
+          }
+        },
+        "required": ["revision", "name"]
+      },
+      "ConfirmShiftPlanDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "confirmed": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": ["revision", "confirmed"]
       },
       "ServiceOrderDto": {
         "type": "object",

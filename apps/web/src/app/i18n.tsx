@@ -6,7 +6,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import {brandingDe,brandingEn,brandingSv} from './branding-i18n';
+import { brandingDe, brandingEn, brandingSv } from './branding-i18n';
+import { shiftPlanDe, shiftPlanEn, shiftPlanSv } from './shift-plan-i18n';
 import { soloDe, soloEn, soloSv } from './solo-i18n';
 import {
   terminalPinDe,
@@ -65,6 +66,7 @@ const de: Catalog = {
   'reports.downloadStem': 'arbeitszeiten',
   ...employeeDirectoryDe,
   ...brandingDe,
+  ...shiftPlanDe,
   ...employeeProfileDe,
   ...workingTimeDe,
   ...correctionPromptDe,
@@ -940,6 +942,7 @@ const en: Catalog = {
   'reports.downloadStem': 'working-times',
   ...employeeDirectoryEn,
   ...brandingEn,
+  ...shiftPlanEn,
   ...employeeProfileEn,
   ...workingTimeEn,
   ...correctionPromptEn,
@@ -1802,6 +1805,7 @@ const sv: Catalog = {
   'reports.downloadStem': 'arbetstider',
   ...employeeDirectorySv,
   ...brandingSv,
+  ...shiftPlanSv,
   ...employeeProfileSv,
   ...workingTimeSv,
   ...correctionPromptSv,

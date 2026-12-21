@@ -744,7 +744,14 @@ export class TerminalAuthService {
                   open,
                   activity,
                   now,
-                  (await this.schedules.resolveForEmployee(employeeId, tx))
+                  (
+                    await this.schedules.resolveForEmployee(
+                      employeeId,
+                      tx,
+                      open.clockIn,
+                    )
+                  ).frame,
+                  (await this.schedules.resolveForEmployee(employeeId, tx, now))
                     .frame,
                 )
               : null;
@@ -886,11 +893,6 @@ export class TerminalAuthService {
             device.terminal,
             now,
           );
-          const schedule = await this.schedules.resolveForEmployee(
-            employeeId,
-            tx,
-            now,
-          );
           const activity =
             dto.activityId === undefined
               ? undefined
@@ -905,7 +907,7 @@ export class TerminalAuthService {
             employeeId,
             challenge,
             now,
-            schedule,
+            this.schedules,
             position,
             dto.action,
             { id: grant.pauseEntryId, revision: grant.pauseRevision },

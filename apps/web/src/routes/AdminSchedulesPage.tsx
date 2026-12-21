@@ -23,6 +23,7 @@ import {
   type TerminalRulesDto,
   type WorkScheduleDto,
 } from '../api/client';
+import { ShiftPlans } from './ShiftPlans';
 import { useCurrentUser } from '../app/auth';
 import { useI18n } from '../app/i18n';
 
@@ -430,6 +431,9 @@ export function AdminSchedulesPage() {
       </div>
 
       <div className="grid gap-4">
+        {employees.data && schedules.data && (
+          <ShiftPlans employees={employees.data} schedules={schedules.data} />
+        )}
         {schedules.data?.map((s) => (
           <ScheduleCard
             key={s.id}

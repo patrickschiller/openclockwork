@@ -7,6 +7,8 @@ import {
   calculateWorkingDays,
 } from 'shared';
 import type { HolidayProvider } from 'shared';
+import { isoDay, addDays } from '../work-schedules/shift-calendar';
+import { dateOnly, localDate } from '../installation/installation.service';
 import { EmployeesService } from '../employees/employees.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
@@ -28,10 +30,15 @@ export class AccountsService {
   async account(employeeId: string, actor: JwtUser): Promise<AccountDto> {
     await this.employees.assertCanRead(employeeId, actor);
     const employee = await this.employees.getById(employeeId);
-    const schedule = await this.schedules.resolveForEmployee(employeeId);
     const now = new Date();
-    const year = now.getUTCFullYear();
+    const today = dateOnly(localDate(now));
+    const year = today.getUTCFullYear();
     const yearStart = new Date(Date.UTC(year, 0, 1));
+    const {
+      base: schedule,
+      shifts,
+      workingDaysAt,
+    } = await this.schedules.calendar(employeeId, yearStart, today);
 
     // Sum net minutes from completed time entries YTD.
     const netMinutesYtd = await this.prisma.$transaction(
@@ -100,12 +107,14 @@ export class AccountsService {
             ),
           )
         : yearStart;
+    const excusedByDay = new Map<string, number>();
     const excusedDays = await this.excusedWorkingDays(
       employeeId,
       sollFrom,
-      now,
+      today,
       schedule.workingDays,
       schedule.holidayProvider,
+      shifts?.size ? excusedByDay : undefined,
     );
 
     // Soll counts from the employee's startDate using their working-day mask
@@ -113,13 +122,19 @@ export class AccountsService {
     const overtime = calculateOvertimeMinutes({
       startDate: employee.startDate,
       year,
-      now,
+      now: today,
       weeklyHours: Number(employee.weeklyHours),
       netMinutesYtd,
       openingBalanceMinutes: employee.overtimeOpeningBalanceMinutes,
       workingDays: schedule.workingDays,
       holidayProvider: schedule.holidayProvider,
       excusedDays,
+      ...(shifts?.size && {
+        dailyPlan: (day: Date) => ({
+          workingDays: workingDaysAt(day),
+          excused: excusedByDay.get(isoDay(day)) ?? 0,
+        }),
+      }),
     });
 
     const balance = await this.vacationBalance.compute(employeeId, year);
@@ -145,6 +160,7 @@ export class AccountsService {
     to: Date,
     workingDays: number,
     holidayProvider: HolidayProvider,
+    byDay?: Map<string, number>,
   ): Promise<number> {
     if (from.getTime() > to.getTime()) return 0;
     const [absences, vacationRequests] = await Promise.all([
@@ -168,6 +184,24 @@ export class AccountsService {
         select: { from: true, to: true, halfDayStart: true, halfDayEnd: true },
       }),
     ]);
+    if (byDay) {
+      for (const range of [...absences, ...vacationRequests]) {
+        const first = isoDay(range.from),
+          last = isoDay(range.to);
+        for (
+          let date = new Date(Math.max(+from, +dateOnly(first)));
+          date <= to && isoDay(date) <= last;
+          date = addDays(date, 1)
+        ) {
+          const key = isoDay(date);
+          const half =
+            ('halfDayStart' in range && range.halfDayStart && first === key) ||
+            ('halfDayEnd' in range && range.halfDayEnd && last === key);
+          byDay.set(key, Math.max(byDay.get(key) ?? 0, half ? 0.5 : 1));
+        }
+      }
+      return 0;
+    }
     let total = 0;
     for (const a of absences) {
       const start = a.from.getTime() < from.getTime() ? from : a.from;

@@ -564,6 +564,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/shift-plans/template.csv': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ShiftPlansController_template'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/shift-plans/{week}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ShiftPlansController_get'];
+    put: operations['ShiftPlansController_save'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/shift-plans/{week}/activate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['ShiftPlansController_activate'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/shift-plans/{week}/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['ShiftPlansController_revoke'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/projects': {
     parameters: {
       query?: never;
@@ -2859,6 +2923,47 @@ export interface components {
         | 'Gleitzeit';
       /** @default false */
       overrideExisting: boolean;
+    };
+    ShiftRowDto: {
+      /** Format: uuid */
+      employeeId: string;
+      /** Format: uuid */
+      workScheduleId: string;
+    };
+    ShiftEventDto: {
+      revision: number;
+      action: string;
+      actor: string;
+      /** Format: date-time */
+      occurredAt: string;
+      /** Format: date */
+      effectiveOn: string | null;
+    };
+    ShiftPlanDto: {
+      /** Format: date */
+      weekStart: string;
+      /** Format: date */
+      today: string;
+      name: string;
+      /** @enum {string} */
+      status: 'Empty' | 'Draft' | 'Active' | 'Revoked';
+      revision: number;
+      assignments: components['schemas']['ShiftRowDto'][];
+      events: components['schemas']['ShiftEventDto'][];
+    };
+    SaveShiftPlanDto: {
+      revision: number;
+      name: string;
+      assignments?: components['schemas']['ShiftRowDto'][];
+      /** @description UTF-8 CSV: personalNo;weekStart;workSchedule. Supply instead of assignments. */
+      csv?: string;
+      /** @description Explicitly confirm replacement of an existing plan. */
+      replace?: boolean;
+    };
+    ConfirmShiftPlanDto: {
+      revision: number;
+      /** @example true */
+      confirmed: boolean;
     };
     ServiceOrderDto: {
       /** Format: uuid */
@@ -5420,6 +5525,128 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  ShiftPlansController_template: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/csv': string;
+        };
+      };
+    };
+  };
+  ShiftPlansController_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        week: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShiftPlanDto'];
+        };
+      };
+    };
+  };
+  ShiftPlansController_save: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        week: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SaveShiftPlanDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShiftPlanDto'];
+        };
+      };
+      /** @description Invalid CSV or assignments: SHIFT_ROWS with errors[{line,code}]. No changes applied. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  ShiftPlansController_activate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        week: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConfirmShiftPlanDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShiftPlanDto'];
+        };
+      };
+    };
+  };
+  ShiftPlansController_revoke: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        week: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConfirmShiftPlanDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShiftPlanDto'];
+        };
       };
     };
   };

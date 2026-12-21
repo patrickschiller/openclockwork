@@ -13,6 +13,8 @@ export interface WorkingDaysOptions {
    * is a regular working day, or where Friday isn't.
    */
   workingDays?: number;
+  /** Optional date-specific shift mask. Input is a UTC-midnight calendar date. */
+  workingDaysAt?: (day: Date) => number;
 }
 
 export function isWeekend(date: Date): boolean {
@@ -49,7 +51,9 @@ export function calculateWorkingDays(
   const end = utcMidnight(to);
   while (cursor.getTime() <= end.getTime()) {
     if (
-      (weekdayBit(cursor) & workingDays) !== 0 &&
+      (weekdayBit(cursor) &
+        (options.workingDaysAt?.(cursor) ?? workingDays)) !==
+        0 &&
       !holidayProvider.isHoliday(cursor)
     ) {
       count += 1;
@@ -87,7 +91,8 @@ export function calculateVacationDays(
   const start = utcMidnight(from);
   const end = utcMidnight(to);
   const isWorkday = (d: Date) =>
-    (weekdayBit(d) & workingDays) !== 0 && !holidayProvider.isHoliday(d);
+    (weekdayBit(d) & (options.workingDaysAt?.(d) ?? workingDays)) !== 0 &&
+    !holidayProvider.isHoliday(d);
 
   // Single-day range: a half-day flag (either one) means 0.5; both = 0.5.
   if (start.getTime() === end.getTime()) {

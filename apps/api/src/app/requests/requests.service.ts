@@ -610,11 +610,17 @@ export class RequestsService {
         );
       }
     }
-    const schedule = await this.schedules.resolveForEmployee(employee.id);
+    const { base: schedule, workingDaysAt } = await this.schedules.calendar(
+      employee.id,
+      from,
+      to,
+      tx,
+    );
     const halfDayStart = vacation && !!dto.halfDayStart;
     const halfDayEnd = vacation && !!dto.halfDayEnd;
     const options = {
       workingDays: schedule.workingDays,
+      workingDaysAt,
       holidayProvider: schedule.holidayProvider,
       halfDayStart,
       halfDayEnd,

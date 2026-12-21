@@ -7,6 +7,7 @@ import {
   type ScheduledWorkdayInterval,
   type ScheduledWorkdaySummary,
 } from 'shared';
+import { shiftCalendar, isoDay } from '../work-schedules/shift-calendar';
 import { parseScheduledWorkdayPolicy } from '../work-schedules/scheduled-workday-policy';
 
 type EntrySelection = Pick<
@@ -52,6 +53,7 @@ export async function loadScheduledWorkdaySummaries(
 ): Promise<Map<string, ScheduledWorkdaySummary>> {
   const selectedIds = new Set<string>();
   const datesByEmployee = new Map<string, Set<number>>();
+  let firstDate = Number.POSITIVE_INFINITY;
   let lastDate = Number.NEGATIVE_INFINITY;
   for (const entry of entries) {
     if (!entry.clockOut || entry.approvalMode === 'Solo') continue;
@@ -60,10 +62,17 @@ export async function loadScheduledWorkdaySummaries(
     const days = datesByEmployee.get(entry.employeeId) ?? new Set<number>();
     days.add(date);
     datesByEmployee.set(entry.employeeId, days);
+    firstDate = Math.min(firstDate, date);
     lastDate = Math.max(lastDate, date);
   }
   if (!datesByEmployee.size) return new Map();
 
+  const shifts = await shiftCalendar(
+    tx,
+    [...datesByEmployee.keys()],
+    new Date(firstDate),
+    new Date(lastDate),
+  );
   const versions = await tx.scheduledWorkdayPolicyVersion.findMany({
     where: {
       employeeId: { in: [...datesByEmployee.keys()] },
@@ -82,13 +91,15 @@ export async function loadScheduledWorkdaySummaries(
   let minTime = Number.POSITIVE_INFINITY;
   let maxTime = Number.NEGATIVE_INFINITY;
   for (const [employeeId, dates] of datesByEmployee) {
-    const history = employeeVersions.get(employeeId);
-    if (!history) continue;
+    const history = employeeVersions.get(employeeId) ?? [];
     let version = 0;
     for (const date of [...dates].sort((a, b) => a - b)) {
       while (version < history.length && +history[version].effectiveOn <= date)
         version += 1;
-      const policy = parseScheduledWorkdayPolicy(history[version - 1]?.rule);
+      const shift = shifts.get(employeeId)?.get(isoDay(new Date(date)));
+      const policy = shift
+        ? shift.dayPolicy
+        : parseScheduledWorkdayPolicy(history[version - 1]?.rule);
       if (!policy) continue;
 
       const localDate = new Date(date);

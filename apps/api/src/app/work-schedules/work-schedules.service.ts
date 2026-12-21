@@ -22,6 +22,7 @@ import {
   type HolidayProvider,
   type TerminalRules,
 } from 'shared';
+import { shiftAt, shiftCalendar, isoDay } from './shift-calendar';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   parseScheduledWorkday,
@@ -306,6 +307,7 @@ export class WorkSchedulesService {
 
   /**
    * Resolves the active schedule for the given employee:
+   * 0. Published shift on the local calendar day, if applicable
    * 1. Employee.workScheduleId — if set
    * 2. The schedule with isDefault = true — fallback
    * 3. Built-in DEFAULT_FRAME with no core windows — final fallback
@@ -314,9 +316,13 @@ export class WorkSchedulesService {
     employeeId: string,
     db: Pick<
       Prisma.TransactionClient,
-      'employee' | 'workSchedule' | 'scheduledWorkdayPolicyVersion'
+      | 'employee'
+      | 'workSchedule'
+      | 'scheduledWorkdayPolicyVersion'
+      | 'shiftPlanAssignment'
     > = this.prisma,
     at = new Date(),
+    permanentOnly = false,
   ): Promise<ResolvedSchedule> {
     const employee = await db.employee.findUnique({
       where: { id: employeeId },
@@ -332,18 +338,22 @@ export class WorkSchedulesService {
       employee.holidayDates,
     );
 
-    const schedule = employee.workSchedule
-      ? employee.workSchedule
-      : await db.workSchedule.findFirst({
-          where: { isDefault: true },
-          include: { coreTimes: { orderBy: { start: 'asc' } } },
-        });
-    const terminalRules = await resolveEffectiveTerminalRules(
-      db,
-      employeeId,
-      schedule?.terminalRules,
-      at,
-    );
+    const shift = permanentOnly ? undefined : await shiftAt(db, employeeId, at);
+    const schedule =
+      shift ??
+      employee.workSchedule ??
+      (await db.workSchedule.findFirst({
+        where: { isDefault: true },
+        include: { coreTimes: { orderBy: { start: 'asc' } } },
+      }));
+    const terminalRules = shift
+      ? parseTerminalRules(shift.terminalRules)
+      : await resolveEffectiveTerminalRules(
+          db,
+          employeeId,
+          schedule?.terminalRules,
+          at,
+        );
     if (!schedule) {
       return {
         scheduleId: null,
@@ -371,6 +381,30 @@ export class WorkSchedulesService {
       terminalRules,
       terminalExactStart: employee.terminalExactStart,
       terminalScheduledStart: employee.terminalScheduledStart,
+    };
+  }
+
+  /** Apply overrides per requested date, never today's shift to the entire range. */
+  async calendar(
+    employeeId: string,
+    from: Date,
+    to: Date,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const base = await this.resolveForEmployee(
+      employeeId,
+      db,
+      new Date(),
+      true,
+    );
+    const shifts = (await shiftCalendar(db, [employeeId], from, to)).get(
+      employeeId,
+    );
+    return {
+      base,
+      shifts,
+      workingDaysAt: (day: Date) =>
+        shifts?.get(isoDay(day))?.workingDays ?? base.workingDays,
     };
   }
 
