@@ -1108,26 +1108,28 @@ function ProjectReportDialog({
                             {r.quantity?.toLocaleString(languageTag) ?? '—'}
                           </td>
                           <td className="py-2">
-                            {r.quantityUnit ?? '—'}
-                            {r.editableEntryId && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="ml-1"
-                                aria-label={
-                                  t('booking.edit') +
-                                  ' · ' +
-                                  r.employeeName +
-                                  ' · ' +
-                                  formatDate(r.date)
-                                }
-                                onClick={() =>
-                                  setEditing(r.editableEntryId ?? null)
-                                }
-                              >
-                                <Pencil aria-hidden="true" />
-                              </Button>
-                            )}
+                            <div className="flex items-start gap-1">
+                              <span>{r.quantityUnit ?? '—'}</span>
+                              {r.editableEntryId && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="-my-1.5 shrink-0"
+                                  aria-label={
+                                    t('booking.edit') +
+                                    ' · ' +
+                                    r.employeeName +
+                                    ' · ' +
+                                    formatDate(r.date)
+                                  }
+                                  onClick={() =>
+                                    setEditing(r.editableEntryId ?? null)
+                                  }
+                                >
+                                  <Pencil aria-hidden="true" />
+                                </Button>
+                              )}
+                            </div>
                           </td>
                         </>
                       )}

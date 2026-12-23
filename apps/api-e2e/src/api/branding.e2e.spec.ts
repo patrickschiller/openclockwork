@@ -141,6 +141,14 @@ describe('Installation branding', () => {
       ...original.body,
       revision: 2,
     });
+    // Default installations keep the product mark in exported documents.
+    const defaultReport = await ctx.http
+      .get(
+        '/api/reports/working-times.pdf?from=2026-08-01&to=2026-08-31&locale=de',
+      )
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+    expect(defaultReport.body.toString('latin1')).toContain('/Subtype /Image');
     await ctx.http.get(path + '/icon/512').expect(404);
   });
   it('serves only public presentation data in Solo and requires its owner to change it', async () => {

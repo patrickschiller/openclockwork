@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { downloadAuthenticated } from '../../api/client';
 import { soloApi } from '../../api/solo';
 import { useInstallation } from '../../app/installation';
+import { iconUrl, useBranding } from '../../app/branding';
 import { useI18n } from '../../app/i18n';
 import { dateInZone } from '../../app/solo-time';
 import {
@@ -32,6 +33,7 @@ export function periodDates(
 }
 export function SoloReportsPage() {
   const { t, languageTag, formatDateTime } = useI18n();
+  const brand = useBranding();
   const action = useSoloAction();
   const { data: installation } = useInstallation();
   const [search, setSearch] = useSearchParams();
@@ -265,30 +267,40 @@ export function SoloReportsPage() {
             </p>
           )}
           <section className="solo-print space-y-4">
-            <div>
-              <h2 className="text-xl font-semibold">
-                {t('solo.reportCustomerTitle')}
-              </h2>
-              <p className="text-sm">
-                {reportValue.from} – {reportValue.to}
-              </p>
-              {applied.get('customerId') && (
-                <p>
-                  {
-                    customers.data?.find(
-                      (c) => c.id === applied.get('customerId'),
-                    )?.name
-                  }
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-semibold">
+                  {t('solo.reportCustomerTitle')}
+                </h2>
+                <p className="text-sm">
+                  {reportValue.from} – {reportValue.to}
                 </p>
-              )}
-              <p className="text-xs text-muted-foreground">
-                {t('solo.reportDefinition', { timeZone: reportValue.timeZone })}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t('solo.reportSnapshot', {
-                  date: formatDateTime(new Date(report.dataUpdatedAt)),
-                })}
-              </p>
+                {applied.get('customerId') && (
+                  <p>
+                    {
+                      customers.data?.find(
+                        (c) => c.id === applied.get('customerId'),
+                      )?.name
+                    }
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {t('solo.reportDefinition', {
+                    timeZone: reportValue.timeZone,
+                  })}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t('solo.reportSnapshot', {
+                    date: formatDateTime(new Date(report.dataUpdatedAt)),
+                  })}
+                </p>
+              </div>
+              <img
+                src={iconUrl(brand)}
+                alt=""
+                aria-hidden="true"
+                className="h-10 w-10 shrink-0 object-contain"
+              />
             </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {(
