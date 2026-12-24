@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { PrismaClient } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
+import * as argon2 from 'argon2';
 import {
   createTestApp,
   seedEmployee,
@@ -60,6 +60,12 @@ describe('Local Solo owner password recovery', () => {
     return owner;
   }
 
+  async function expectRecoveredPassword(hash: string, password: string) {
+    expect(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/.test(hash)).toBe(true);
+    expect(await argon2.verify(hash, password)).toBe(true);
+    expect(await argon2.verify(hash, 'test1234')).toBe(false);
+  }
+
   it('retains the owner ID and working data, generates a strong password and invalidates existing sessions', async () => {
     const owner = await fixture();
     const beforeLogin = await ctx.http
@@ -83,9 +89,7 @@ describe('Local Solo owner password recovery', () => {
     expect(after.authVersion).toBe(owner.authVersion + 1);
     if (!after.passwordHash)
       throw new Error('Recovered owner needs a password');
-    expect(await bcrypt.compare(recovered.password, after.passwordHash)).toBe(
-      true,
-    );
+    await expectRecoveredPassword(after.passwordHash, recovered.password);
     expect(await ctx.prisma.employee.count()).toBe(1);
     expect(
       await ctx.prisma.timeEntry.findUnique({ where: { id: time.id } }),
@@ -196,7 +200,7 @@ describe('Local Solo owner password recovery', () => {
     });
     if (!after.passwordHash)
       throw new Error('Recovered owner needs a password');
-    expect(await bcrypt.compare(password, after.passwordHash)).toBe(true);
+    await expectRecoveredPassword(after.passwordHash, password);
     expect(result.stderr).not.toMatch(
       /Owner password recovery (failed|refused)/,
     );

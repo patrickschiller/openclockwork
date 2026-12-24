@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from 'react';
+import { SecurityDialog } from './SecurityDialog';
+import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   DropdownMenu,
@@ -34,7 +35,14 @@ export function AppShell({
   solo?: boolean;
   compactTouchscreen?: boolean;
 }) {
-  const { user, logout, birthdayGreeting, dismissBirthdayGreeting } = useAuth();
+  const {
+    user,
+    logout,
+    birthdayGreeting,
+    dismissBirthdayGreeting,
+    passwordResetRecommended,
+  } = useAuth();
+  const [securityOpen, setSecurityOpen] = useState(false);
   const { t, enumLabel } = useI18n();
   useRealtimeInvalidation();
   const install = useInstallPrompt();
@@ -133,6 +141,9 @@ export function AppShell({
               <div className="p-2">
                 <BrandLinks />
               </div>
+              <DropdownMenuItem onSelect={() => setSecurityOpen(true)}>
+                {t('security.title')}
+              </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={logout}
                 className="gap-2 text-destructive"
@@ -145,6 +156,14 @@ export function AppShell({
 
         <DemoNotice className="mx-4 mt-4 w-auto md:mx-6" />
 
+        {securityOpen && (
+          <SecurityDialog close={() => setSecurityOpen(false)} />
+        )}
+        {passwordResetRecommended && (
+          <p role="status" className="m-4 rounded border p-4">
+            {t('security.reset')}
+          </p>
+        )}
         {birthdayGreeting && !solo && <BirthdayCelebration />}
 
         {install.available && (

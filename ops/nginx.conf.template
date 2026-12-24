@@ -12,6 +12,13 @@
 server {
     listen 8080 default_server;
     server_name _;
+    client_max_body_size 11m;
+    proxy_ssl_verify on;
+    proxy_ssl_verify_depth 4;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_protocols TLSv1.2 TLSv1.3;
+    # Requests may include user IDs or one-time credentials, not log data.
+    access_log off;
 
     add_header Content-Security-Policy "default-src 'self'; connect-src 'self' ws: wss:; worker-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
     # The employee PWA needs same-origin camera access for terminal QR scans
@@ -79,12 +86,16 @@ server {
     # Serve the current public identity on the stable URLs as well. Keep the
     # bundled assets available on an unconfigured installation or API outage.
     location = /manifest.webmanifest {
+        proxy_set_header Cookie "";
+        proxy_set_header Authorization "";
         proxy_pass ${API_UPSTREAM}/api/installation/branding/app.webmanifest;
         proxy_ssl_server_name on;
         proxy_intercept_errors on;
         error_page 404 500 502 503 504 = @bundled_manifest;
     }
     location = /kiosk.webmanifest {
+        proxy_set_header Cookie "";
+        proxy_set_header Authorization "";
         proxy_pass ${API_UPSTREAM}/api/installation/branding/kiosk.webmanifest;
         proxy_ssl_server_name on;
         proxy_intercept_errors on;
@@ -95,25 +106,50 @@ server {
         expires -1;
         try_files $uri =404;
     }
+    # Resolve the current profile through the actual API on every cold
+    # start. No user or kiosk credentials, stale files or SPA fallback here.
+    location = /runtime-security.json {
+        limit_except GET { deny all; }
+        proxy_pass ${API_UPSTREAM}/api/auth/browser/profile;
+        proxy_ssl_server_name on;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-OpenClockwork-Demo ${DEMO_MODE};
+        proxy_set_header Cookie "";
+        proxy_set_header Authorization "";
+        proxy_set_header X-OCW-CSRF "";
+        proxy_hide_header Set-Cookie;
+        proxy_cache off;
+        proxy_buffering off;
+    }
     location = /runtime-config.js {
         default_type application/javascript;
         add_header Cache-Control "no-store";
-        # SUPPORT_URL is operator-controlled trusted configuration. Keep it a
-        # plain HTTPS URL without quotes; an empty value disables the button.
-        return 200 'window.__OPENClockwork_CONFIG__ = { demoMode: ${DEMO_MODE}, supportUrl: "${SUPPORT_URL}" };';
+        # nginx's stock envsubst hook renders validated settings plus
+        # the very same legacy-worker guard as the static web build.
+        alias /etc/nginx/conf.d/runtime-config.js;
+    }
+    location = /shell-update.json {
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        try_files $uri =404;
     }
 
     # Send the upstream hostname via SNI when API_UPSTREAM uses HTTPS.
-    location /api/ {
+    location ^~ /api/ {
+        proxy_request_buffering off;
+        proxy_buffering off;
         proxy_pass ${API_UPSTREAM};
         proxy_ssl_server_name on;
         proxy_http_version 1.1;
         # Override client input. The public demo shares administrative logins;
         # visitors may preview branding but cannot publish it for other users.
         proxy_set_header X-OpenClockwork-Demo ${DEMO_MODE};
-        proxy_set_header Host $proxy_host;
+        proxy_set_header Host $http_host;
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Forwarded-Port "";
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 60s;
     }
@@ -124,9 +160,12 @@ server {
         proxy_pass ${API_UPSTREAM};
         proxy_ssl_server_name on;
         proxy_http_version 1.1;
-        proxy_set_header Host $proxy_host;
+        proxy_set_header Host $http_host;
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Forwarded-Port "";
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_buffering off;
         proxy_hide_header Cache-Control;
@@ -156,9 +195,12 @@ server {
         add_header Pragma "no-cache" always;
         add_header Content-Security-Policy "default-src 'self'; connect-src 'self' ws: wss:; worker-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
         add_header Permissions-Policy "camera=(self), microphone=(), geolocation=(self)" always;
-        # Pairing may arrive as a query credential; never forward that URL as
-        # Referer while the kiosk shell loads its scripts and manifest.
-        add_header Referrer-Policy "no-referrer" always;
+        # WebKit sends a non-null Origin on same-origin POSTs only when the
+        # referrer policy permits an origin; "no-referrer" suppressed it and
+        # caused reproducible 403s on every kiosk restart. "strict-origin"
+        # keeps the Origin intact and sends at most the origin as Referer, so
+        # the pairing URL's path or query string never leaks.
+        add_header Referrer-Policy "strict-origin" always;
         add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-Frame-Options "DENY" always;
@@ -166,15 +208,19 @@ server {
     }
 
     # Socket.IO upgrades.
-    location /socket.io/ {
+    location ^~ /socket.io/ {
+        proxy_set_header Cookie "";
         proxy_pass ${API_UPSTREAM};
         proxy_ssl_server_name on;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
-        proxy_set_header Host $proxy_host;
+        proxy_set_header Host $http_host;
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Forwarded-Port "";
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 3600s;
     }

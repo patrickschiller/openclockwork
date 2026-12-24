@@ -1,0 +1,8 @@
+# Optional read-only sources. Never mount a vault root or archive/escrow keys here.
+services:
+  api:
+    volumes:
+      - ${OCW_API_KEYS_DIR:?Supply the dedicated API key directory}:/run/ocw-keys:ro
+  security:
+    volumes:
+      - ${OCW_API_KEYS_DIR:?Supply the dedicated API key directory}:/run/ocw-keys:ro

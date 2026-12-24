@@ -1,6 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import * as bcrypt from 'bcrypt';
+import { hashPassword } from '../../../api/src/app/security/passwords';
 // AppModule import is loaded lazily so that env vars set in globalSetup are
 // already in place by the time @nestjs/config / PrismaService construct.
 import { AppModule } from '../../../api/src/app/app.module';
@@ -129,7 +129,9 @@ export async function seedEmployee(
   prisma: PrismaService,
   input: SeedEmployeeInput,
 ) {
-  const passwordHash = await bcrypt.hash(input.password ?? 'test1234', 4);
+  // Current synthetic accounts follow the same KDF and per-user salt as
+  // production writes. Legacy migration cases supply a separate old hash.
+  const passwordHash = await hashPassword(input.password ?? 'test1234');
   // Default startDate is "Jan 1 of three years ago" so most tests don't have
   // to think about it; specs that care override it explicitly.
   const defaultStart = new Date(

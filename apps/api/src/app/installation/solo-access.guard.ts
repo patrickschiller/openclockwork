@@ -33,6 +33,15 @@ export class SoloAccessGuard extends AuthGuard('jwt') {
         /^\/installation\/branding(?:\/(?:icon\/(?:192|512)|(?:app|kiosk)\.webmanifest))?$/.test(
           path,
         )) ||
+      (req.method === 'GET' &&
+        ['/auth/browser/profile', '/auth/browser/context'].includes(path)) ||
+      (req.method === 'POST' &&
+        [
+          '/auth/browser/login',
+          '/auth/browser/refresh',
+          '/auth/browser/logout',
+          '/auth/browser/recovery/finish',
+        ].includes(path)) ||
       ['/health', '/auth/login', '/auth/refresh', '/auth/logout'].includes(path)
     )
       return true;

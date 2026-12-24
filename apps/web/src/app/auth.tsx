@@ -17,6 +17,14 @@ import {
   type ThemePreference,
 } from '../api/client';
 
+import {
+  securityProfile,
+  browserLogin,
+  browserLogout,
+  forgetAccess,
+  memoryAccess,
+} from '../api/browser-session';
+
 const USER_STORAGE_KEY = 'openclockwork.user';
 
 export interface AuthUser {
@@ -31,7 +39,13 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (
+    email: string,
+    password: string,
+    recoveryCode?: string,
+    recovered?: (codes: string[]) => void,
+  ) => Promise<void>;
+  passwordResetRecommended?: boolean;
   logout: () => void;
   /** Patch fields of the cached user in-place, e.g. after a preferences update. */
   patchUser: (patch: Partial<AuthUser>) => void;
@@ -68,6 +82,7 @@ function writeStored(key: string, value: string | null): void {
 }
 
 function readStoredUser(): AuthUser | null {
+  if (securityProfile.protectedBrowser) return null;
   const user = readStored<AuthUser>(USER_STORAGE_KEY);
   if (!user) return null;
 
@@ -84,23 +99,53 @@ function readStoredUser(): AuthUser | null {
   }
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(readStoredUser);
+export function AuthProvider({
+  children,
+  restored,
+}: {
+  children: ReactNode;
+  restored?: AuthUser | null;
+}) {
+  const [passwordResetRecommended, recommendReset] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(() =>
+    securityProfile.protectedBrowser && memoryAccess()
+      ? (restored ?? null)
+      : readStoredUser(),
+  );
   const [loading, setLoading] = useState(false);
   const [birthdayGreeting, setBirthdayGreeting] = useState(false);
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    writeStored(USER_STORAGE_KEY, user ? JSON.stringify(user) : null);
+    if (!securityProfile.protectedBrowser)
+      writeStored(USER_STORAGE_KEY, user ? JSON.stringify(user) : null);
   }, [user]);
 
   const login = useCallback(
-    async (email: string, password: string) => {
+    async (
+      email: string,
+      password: string,
+      code?: string,
+      recovered?: (codes: string[]) => void,
+    ) => {
       setLoading(true);
       try {
-        const result = await api.login({ email, password });
-        writeStored(TOKEN_STORAGE_KEY, result.accessToken);
-        writeStored(REFRESH_STORAGE_KEY, result.refreshToken);
+        const result = securityProfile.protectedBrowser
+          ? await browserLogin(email, password, code)
+          : await api.login({ email, password });
+        if ('codes' in result) {
+          recovered?.(result.codes);
+          return;
+        }
+        if (
+          'refreshToken' in result &&
+          typeof result.refreshToken === 'string' &&
+          !securityProfile.protectedBrowser
+        ) {
+          writeStored(TOKEN_STORAGE_KEY, result.accessToken);
+          writeStored(REFRESH_STORAGE_KEY, result.refreshToken);
+        }
+        recommendReset(!!result.passwordResetRecommended);
         setUser(result.employee);
         // The greeting belongs to this interactive login only. A restored,
         // refreshed or re-focused session must never re-trigger it.
@@ -120,12 +165,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // admin hands the same browser over to a shared paired kiosk and the page
     // is reloaded before React effects have a chance to run.
     writeStored(USER_STORAGE_KEY, null);
+    if (securityProfile.protectedBrowser) forgetAccess();
+    recommendReset(false);
     setUser(null);
     setBirthdayGreeting(false);
     queryClient.clear();
   }, [queryClient]);
 
   const logout = useCallback(() => {
+    if (securityProfile.protectedBrowser) {
+      clearSession();
+      browserLogout();
+      return;
+    }
     let refreshToken: string | null = null;
     try {
       refreshToken = window.localStorage?.getItem(REFRESH_STORAGE_KEY) ?? null;
@@ -142,6 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
+      if (securityProfile.protectedBrowser) return;
       if (event.key === USER_STORAGE_KEY) {
         const nextUser = readStoredUser();
         setUser((current) => {
@@ -165,6 +218,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     const handleExpiredSession = () => clearSession();
     const reconcileStoredSession = () => {
+      if (securityProfile.protectedBrowser) {
+        if (user && !memoryAccess()) clearSession();
+        return;
+      }
       const storedUser = readStoredUser();
       if (storedUser) setUser(storedUser);
       // A normal kiosk/login document has no employee user and may keep its
@@ -203,13 +260,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       loading,
+      passwordResetRecommended,
       login,
       logout,
       patchUser,
       birthdayGreeting,
       dismissBirthdayGreeting,
     }),
-    [user, loading, login, logout, patchUser, birthdayGreeting, dismissBirthdayGreeting],
+    [
+      user,
+      loading,
+      passwordResetRecommended,
+      login,
+      logout,
+      patchUser,
+      birthdayGreeting,
+      dismissBirthdayGreeting,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

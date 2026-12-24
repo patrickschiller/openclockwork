@@ -1,0 +1,24 @@
+# Add to docker-compose.prod.yml for Solo or QR. The PIN overlay uses
+# the same grants; this file never enables PIN authentication by itself.
+services:
+  migrate:
+    image: ${OPENCLOCKWORK_API_IMAGE:-ghcr.io/patrickschiller/openclockwork-api:${OPENCLOCKWORK_VERSION}}
+    restart: 'no'
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:?Specify a separate migration owner URL}
+      TERMINAL_RUNTIME_DB_ROLE: ${TERMINAL_RUNTIME_DB_ROLE:-openclockwork_runtime}
+      TERMINAL_RUNTIME_DB_PASSWORD: ${TERMINAL_RUNTIME_DB_PASSWORD:?Specify the restricted role password}
+    command: ['sh', '-ec', './node_modules/.bin/prisma migrate deploy && node ops/configure-terminal-runtime.mjs']
+  security:
+    environment:
+      OCW_RESTRICTED_RUNTIME: 'true'
+  api:
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      OCW_RESTRICTED_RUNTIME: 'true'
+    command: ['node', 'dist/main.js']

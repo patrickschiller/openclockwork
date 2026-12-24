@@ -6,6 +6,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { readyForRole } from '../security/factors.service';
 import { Prisma, type PersonalDay, type SoloPolicy } from '@prisma/client';
 import { parseBreakRules, type BreakRule } from 'shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -309,6 +310,20 @@ export class InstallationService {
       throw new ForbiddenException('Solo owner access required');
     if (settings.mode === mode) return [];
     const blockers: string[] = [];
+    const admins = await tx.employee.findMany({
+      where: {
+        isActive: true,
+        role: 'HRAdmin',
+        ...(mode === 'Solo' ? { id: actorId } : {}),
+      },
+      select: { id: true },
+    });
+    for (const admin of admins) {
+      if (!(await readyForRole(tx, admin.id))) {
+        blockers.push('MFA_SETUP_REQUIRED');
+        break;
+      }
+    }
     if (await tx.timeEntry.count({ where: { clockOut: null, voidedAt: null } }))
       blockers.push('OPEN_TIME_ENTRIES');
     if (mode === 'Solo') {
@@ -359,6 +374,9 @@ export class InstallationService {
           const blockers = await this.modeBlockers(actorId, dto.mode, tx);
           if (blockers.length)
             throw new ConflictException({
+              ...(blockers.includes('MFA_SETUP_REQUIRED')
+                ? { code: 'MFA_SETUP_REQUIRED' }
+                : {}),
               message: 'Resolve pending work before switching mode',
               blockers,
             });

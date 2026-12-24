@@ -34,4 +34,4 @@ What actually happened.
 
 Logs, screenshots, or anything else that helps reproduce the issue.
 
-> **Security vulnerabilities** must not be reported here — please follow [SECURITY.md](../SECURITY.md) instead.
+> **Security vulnerabilities** must not be reported here — please follow [SECURITY.md](../../SECURITY.md) instead.

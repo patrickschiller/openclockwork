@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1.7
+# Pass an independently verified API digest (2.10.0 tools read both supported schemas).
+ARG OCW_API_IMAGE
+FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS tools
+FROM postgres:16-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139 AS clients
+FROM ${OCW_API_IMAGE}
+USER root
+RUN apk add --no-cache zstd-libs lz4-libs krb5-libs libldap
+COPY --from=clients /usr/local/bin/pg_dump /usr/local/bin/pg_restore /usr/local/bin/
+COPY --from=clients /usr/local/lib/libpq.so.5* /usr/local/lib/
+COPY --from=tools /usr/bin/restic /usr/local/bin/restic
+COPY --chmod=644 ops/security-backup.mjs /app/ops/
+RUN restic version | grep -F 'restic 0.20.0 ' && pg_dump --version | grep -F '16.'
+USER app
+ENV NODE_ENV=maintenance
+HEALTHCHECK NONE
+ENTRYPOINT ["/sbin/tini","--","node","--import","tsx","ops/security-backup.mjs"]
+CMD []

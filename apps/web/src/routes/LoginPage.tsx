@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useShowCodes } from '../app/SecurityGate';
+import { BrowserFailure, securityProfile } from '../api/browser-session';
 import { useAuth } from '../app/auth';
 import { LanguageToggle } from '../app/LanguageToggle';
 import { useI18n } from '../app/i18n';
@@ -23,6 +25,7 @@ const DEMO_EMAIL = 'hannah.roth@openclockwork.test';
 const DEMO_PASSWORD = 'openclockwork';
 
 function loginErrorMessage(error: unknown, t: (key: string) => string): string {
+  if (error instanceof BrowserFailure) return t('security.' + error.reason);
   if (error instanceof ApiError) {
     if (error.status === 401) return t('login.invalidCredentials');
     if (error.status >= 500) return t('login.serverUnavailable');
@@ -34,6 +37,9 @@ function loginErrorMessage(error: unknown, t: (key: string) => string): string {
 
 export function LoginPage() {
   const { login, loading } = useAuth();
+  const showCodes = useShowCodes();
+  const [recovery, setRecovery] = useState(false);
+  const [code, setCode] = useState('');
   const { t } = useI18n();
   const demoMode = isDemoMode();
   const [email, setEmail] = useState(demoMode ? DEMO_EMAIL : '');
@@ -44,8 +50,10 @@ export function LoginPage() {
     e.preventDefault();
     setError(null);
     try {
-      await login(email, password);
+      if (recovery) await login(email, password, code.trim(), showCodes);
+      else await login(email, password);
     } catch (err) {
+      setCode('');
       setError(loginErrorMessage(err, t));
     }
   };
@@ -88,6 +96,38 @@ export function LoginPage() {
                   required
                 />
               </div>
+              {securityProfile.passkeys && !demoMode && (
+                <>
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="px-0"
+                    disabled={loading}
+                    onClick={() => {
+                      setRecovery(!recovery);
+                      setCode('');
+                    }}
+                  >
+                    {t(recovery ? 'security.normal' : 'security.useCode')}
+                  </Button>
+                  {recovery && (
+                    <div className="space-y-2">
+                      <Label htmlFor="recovery">{t('security.code')}</Label>
+                      <Input
+                        id="recovery"
+                        type="password"
+                        autoComplete="off"
+                        required
+                        value={code}
+                        onChange={(event) => setCode(event.target.value)}
+                      />
+                      <p className="text-sm text-muted-foreground">
+                        {t('security.replace')}
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
               {error && (
                 <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>

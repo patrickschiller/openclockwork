@@ -1,3 +1,4 @@
+import { acceptsPassword, securityProfile } from '../api/browser-session';
 import {
   useEffect,
   useId,
@@ -197,7 +198,7 @@ export function AdminEmployeeCreatePage() {
   const valid =
     isMasterDataValid(master, hasLogin) &&
     isWorkingTimeValid(workingTime) &&
-    (!hasLogin || password.length >= 8);
+    (!hasLogin || acceptsPassword(password));
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!valid || save.isPending) return;
@@ -280,7 +281,11 @@ export function AdminEmployeeCreatePage() {
               <>
                 <EmployeeRoleField value={role} onChange={setRole} />
                 <EmployeeField
-                  label={t('employees.initialPassword')}
+                  label={t(
+                    securityProfile.strongPasswords
+                      ? 'security.newPassword'
+                      : 'employees.initialPassword',
+                  )}
                   value={password}
                   onChange={setPassword}
                   type="password"
@@ -727,10 +732,7 @@ function PersonalLogin({ employee }: { employee: EmployeeDto }) {
     granting ? 'employeeProfile.grant' : 'employeeProfile.revoke',
   );
   const valid =
-    !granting ||
-    (/.+@.+\..+/.test(email.trim()) &&
-      password.length >= 8 &&
-      password.length <= 120);
+    !granting || (/.+@.+\..+/.test(email.trim()) && acceptsPassword(password));
   const change = useMutation({
     mutationFn: () =>
       api.changeEmployeeLogin(
@@ -789,7 +791,11 @@ function PersonalLogin({ employee }: { employee: EmployeeDto }) {
                   onChange={setEmail}
                 />
                 <EmployeeField
-                  label={t('employees.initialPassword')}
+                  label={t(
+                    securityProfile.strongPasswords
+                      ? 'security.newPassword'
+                      : 'employees.initialPassword',
+                  )}
                   type="password"
                   value={password}
                   onChange={setPassword}
@@ -880,12 +886,16 @@ function PasswordDialog({
             className="min-w-0 space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              if (password.length >= 8 && !set.isPending) set.mutate();
+              if (acceptsPassword(password) && !set.isPending) set.mutate();
             }}
           >
             <fieldset disabled={set.isPending} className="min-w-0">
               <EmployeeField
-                label={t('employees.newPassword')}
+                label={t(
+                  securityProfile.strongPasswords
+                    ? 'security.newPassword'
+                    : 'employees.newPassword',
+                )}
                 value={password}
                 onChange={setPassword}
                 type="password"
@@ -904,7 +914,7 @@ function PasswordDialog({
               </Button>
               <Button
                 type="submit"
-                disabled={password.length < 8 || set.isPending}
+                disabled={!acceptsPassword(password) || set.isPending}
               >
                 {t(
                   set.isPending

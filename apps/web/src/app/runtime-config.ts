@@ -2,6 +2,7 @@ declare global {
   interface Window {
     __OPENClockwork_CONFIG__?: {
       demoMode?: boolean;
+      securityRelay?: boolean;
       supportUrl?: string | null;
     };
   }

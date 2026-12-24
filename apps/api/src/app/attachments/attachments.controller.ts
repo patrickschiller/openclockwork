@@ -12,6 +12,8 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { AttachmentCapacityGuard } from './attachment-capacity.guard';
+import { originalLimit } from '../security/envelope';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -36,8 +38,13 @@ export class AttachmentsController {
       required: ['file'],
     },
   })
-  @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseGuards(JwtAuthGuard, AttachmentCapacityGuard)
+  // Busboy signals its limit inclusively; the service enforces <= 10 MiB.
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: originalLimit + 1, files: 1, fields: 0 },
+    }),
+  )
   upload(
     @CurrentUser() user: JwtUser,
     @Param('requestId', new ParseUUIDPipe()) requestId: string,
@@ -58,13 +65,14 @@ export class AttachmentsController {
 
   @Get('attachments/:id')
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, AttachmentCapacityGuard)
   async download(
     @CurrentUser() user: JwtUser,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Res() res: Response,
   ): Promise<void> {
     const { stream, meta } = await this.attachments.download(user, id);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Type', meta.mimeType);
     res.setHeader(
       'Content-Disposition',

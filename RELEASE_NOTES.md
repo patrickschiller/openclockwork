@@ -1,3 +1,63 @@
+# OpenClockwork v2.10.0
+
+## Security and post-quantum readiness
+
+**Before updating:** reserve downtime and stop writers. Keep current volumes,
+roles, configuration and historical keys. Verify the two image digests, take
+an encrypted recovery set, restore it in isolation and run the target image's
+read-only preflight **before** starting migrations. Do not copy the fresh
+environment over a live one. After migration or the first new hash or file,
+**switching back only the images is not a rollback**. Restore the complete old
+set and reconcile subsequent writes and revocations before reopening.
+[Required 2.10.0 procedure](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/UPGRADING.md#required-for-2100)
+
+- Two additive migrations. New passwords and safe completed legacy sign-ins
+  use Argon2id. At 72 UTF-8 bytes and above, replace ambiguous legacy
+  credentials explicitly. No blanket password/PIN reset, mandatory pairing or
+  automatic bulk encryption. JSON bearer, QR/PIN devices, ERP and cron
+  continue in the compatibility profile. A cached 2.9 app shell may require
+  an update and one fresh login even in compatibility mode; reopen online
+  without clearing kiosk storage.
+- Activate protected same-origin browser sessions and optional WebAuthn
+  second factors separately. Expect re-login, a PWA refresh and one handover
+  per installed kiosk storage context. Verify replacement access before
+  enforcing HR/owner MFA. Shared demos cannot register credentials.
+- Versioned application keys, read-only secret sources and optional separate
+  database roles. The new HTTPS template needs explicit initial activation.
+  Existing deployments retain their settings.
+- Opt in to AES-256-GCM attachments; plan key escrow and spare space for
+  legacy conversion. Encrypted backup/restore is an operator procedure,
+  not a scheduled service. Database fields and old exports are not encrypted
+  by this change.
+- Optional hybrid X25519MLKEM768 TLS 1.3 key exchange at the edge and
+  separate ML-DSA-65 signatures for offline audit archives. Test each hop,
+  ERP client and device before strict admission; old clients may be excluded.
+  This does not upgrade certificate signatures or guarantee quantum safety.
+- Verify both container images, their provenance and component inventories
+  before use. These are conventional supply-chain signatures.
+- The black W-hand mark now appears in the app, kiosk, Team PDFs and
+  Solo printouts. Custom installation logos still take priority. Project
+  quantities, their units and the edit button line up in reports.
+  [PR #98](https://github.com/patrickschiller/openclockwork/pull/98)
+- Fixed the iPad kiosk handover on restart. Reopen the original Home Screen
+  app without clearing website data. If a separate proxy sets response
+  headers, check the [iPad guide](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/docs/IPAD_TERMINAL_SETUP.de.md).
+
+[Cryptography reference](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/docs/POST_QUANTUM_CRYPTOGRAPHY.md)
+· [Deutsch](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/docs/POST_QUANTUM_CRYPTOGRAPHY.de.md)
+· [Installation](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/docs/INSTALLATION.md)
+· [Account and key operations](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/docs/ACCESS_OPERATIONS.md)
+· [Files and recovery](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/docs/SECURITY_OPERATIONS.md)
+· [Hybrid TLS](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/docs/HYBRID_TLS.md)
+· [PIN and archives (German)](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/docs/TERMINAL_AUTH_OPERATIONS.de.md)
+· [Verify images](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/docs/VERIFY_IMAGES.md)
+· [OpenAPI](https://github.com/patrickschiller/openclockwork/blob/v2.10.0/apps/api/openapi.json)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.10.0`
+- `ghcr.io/patrickschiller/openclockwork-web:2.10.0`
+
 # OpenClockwork v2.9.0
 
 ## Weekly shift plans, optional accounts, branding and activity quantities

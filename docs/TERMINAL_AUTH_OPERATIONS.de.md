@@ -152,9 +152,13 @@ Die Produktions-API verweigert den Start mit aktiven PIN-Secrets, wenn die
 Audit-Rechte oder Rollentrennung unsicher sind. Das optionale
 `docker-compose.terminal-pin.yml` trennt Migrationsjob und API-Start; es setzt
 `MIGRATION_DATABASE_URL`, Runtime-Passwort und unabhängige PIN-/Audit-Secrets
-voraus. Mit der Produktions-Compose-Datei und passenden API-/Web-Images ab
-Version 2.1.0 kombinieren. Für Release 2.9.0 gilt
-`OPENCLOCKWORK_VERSION=2.9.0`. Das Overlay
+voraus. Die aktuelle Fassung nur mit passender Produktions-Compose-Datei und
+`OPENCLOCKWORK_VERSION=2.10.0` kombinieren. Vor dem Start
+[Upgrade und Rückkehr](../UPGRADING.md#required-for-2100) lesen. Für die
+[Neuinstallation](INSTALLATION.md#production-installation-step-by-step) das PIN-Overlay
+**anstelle** des reinen Runtime-Overlays wählen. Bei bestehenden Installationen
+keine neuen Profilwerte übernehmen. Schlüsselrotation und Notfallverfahren
+stehen im [Betriebshandbuch](ACCESS_OPERATIONS.md). Das Overlay
 ersetzt den Migrationsstart in der API durch den getrennten Job. `DATABASE_URL`
 verwendet danach den Runtime-Benutzer mit demselben Passwort, das
 `TERMINAL_RUNTIME_DB_PASSWORD` für die Rolleneinrichtung bereitstellt.
@@ -216,3 +220,105 @@ Schema und Audit bleiben erhalten. Keine destruktive Down-Migration und kein
 ungeprüfter Rücksprung auf alte Binaries. Tablet/Safari/PWA, Sleep/Resume,
 Netzverlust, GPS und schnelle Mitarbeiterwechsel müssen auf der Zielhardware
 abgenommen werden; lokale Chromium-Tests ersetzen diese Betriebsabnahme nicht.
+
+## Optional ab 2.10: Archivsignatur mit ML-DSA-65
+
+Die HMAC-v1-Kette und der unabhängig aufbewahrte Anker bleiben verpflichtend,
+wo das PIN-Audit eingesetzt wird. Die zusätzliche Signatur ist ein separater
+Offline-Nachweis für **genau einen** Archivstand. Sie verschlüsselt nichts,
+belegt weder den tatsächlichen Signaturzeitpunkt noch die Richtigkeit einer
+Buchung und ist keine qualifizierte Signatur. Bei Ausfall des Signierers bleibt
+der PIN-Betrieb mit funktionsfähigem Pflichtaudit unabhängig; ein Archiv im
+Pflichtprofil ist dann **nicht freigegeben**.
+
+1. Auf einem abgetrennten Archivsystem Node 20+ und OpenSSL ab 3.5 mit
+   ML-DSA-65 bereitstellen. Optional `OCW_OPENSSL` auf den geprüften absoluten
+   Binärpfad setzen. `node ops/terminal-archive.mjs provider` prüft die
+   Anbieterangabe, eine echte Signatur und Gegenprüfung die Funktion.
+   Grundprinzip: [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final),
+   [OpenSSL ML-DSA](https://docs.openssl.org/3.5/man7/EVP_SIGNATURE-ML-DSA/).
+2. Den Archivschlüssel **nicht** in API, DB, CI oder Archiv erzeugen oder
+   ablegen. Ein Beispiel für einen getrennten, verschlüsselten Offline-Schlüssel
+   mit interaktiver Passphrase (in einem neuen privaten Verzeichnis):
+
+```sh
+umask 077
+openssl genpkey -algorithm ML-DSA-65 -aes-256-cbc -out signing.pem
+openssl pkey -in signing.pem -pubout -out verification.pem
+openssl dgst -sha384 verification.pem
+```
+
+3. Die Installations-UUID aus dem bestätigten Betriebsinventar bzw.
+   `SELECT "installationId" FROM "SecurityPolicy" WHERE id=1` unabhängig
+   bestätigen. Vor dem Archivtransfer `OCW_EXPECTED_INSTALLATION` und
+   `OCW_ARCHIVE_TRUST` (absoluter Pfad zu einer getrennt verwalteten,
+   schreibgeschützten JSON-Datei) auf dem Prüfgerät festlegen. Das Vertrauen
+   niemals aus dem zu prüfenden Paket übernehmen. Das Feld `sha384` ist der
+   hexadezimale SHA-384-Wert der **exakten** öffentlichen PEM-Datei.
+   Platzhalter ersetzen:
+
+```json
+{
+  "format": 1,
+  "installation": "<installations-uuid>",
+  "database": "<ursprungsdatenbank>",
+  "minimumSequence": "1",
+  "keys": [{
+    "id": "signer-1",
+    "state": "active",
+    "notBefore": "2026-01-01T00:00:00Z",
+    "notAfter": "2028-01-01T00:00:00Z",
+    "publicKey": "/trust/verification.pem",
+    "sha384": "<96-kleinbuchstaben-hexzeichen>"
+  }]
+}
+```
+
+4. Den bestehenden Audit-Export und den zugehörigen extern gesicherten
+   Anker **bytegenau** übertragen. Vor dem Signieren vollständige HMAC-Schlüssel
+   getrennt bereitstellen (`TERMINAL_AUDIT_KEY`, Version, bei Bedarf
+   `TERMINAL_AUDIT_PREVIOUS_KEYS`, hierfür auch `_FILE`, oder den verwalteten
+   Ring). Auf dem Signiersystem `OCW_ARCHIVE_PRIVATE_KEY` und für einen
+   verschlüsselten Schlüssel `OCW_ARCHIVE_PASSPHRASE_FILE` als absolute Pfade
+   auf getrennte 0600-Dateien setzen. Den Signierschlüssel separat sichern.
+   Ein Ausgabeordner darf noch nicht existieren.
+
+```sh
+node ops/terminal-archive.mjs sign snapshot.json anchor.json proof signer-1
+node ops/terminal-archive.mjs verify snapshot.json anchor.json proof
+node ops/terminal-archive.mjs audit snapshot.json anchor.json proof
+node ops/terminal-archive.mjs legacy snapshot.json anchor.json
+```
+
+- `sign` prüft Kette und exakte Bindung, signiert ein kanonisches,
+  versioniertes Manifest und prüft das Ergebnis mit dem unabhängigen
+  öffentlichen Schlüssel. Nur `manifest.json` und `signature.bin` gehören
+  in `proof`. Export und Anker sind sensible Daten. Export, Signatur,
+  Vertrauensbasis, unabhängigen Anker und Prüfprotokoll getrennt geschützt,
+  unveränderlich und mit angemessener Aufbewahrung sichern.
+- `verify` verwendet **kein HMAC-Geheimnis**. Es bestätigt nur Signatur
+  und genaue Bindung von Format, Installation, Zweck, Datenbank, Sequenz,
+  Kopf und beiden Dateidigesten. `chain: not-checked` und
+  `requiredProfile: false` sind dabei beabsichtigt.
+- `audit` ist die Gesamtprüfung inklusive HMAC-Historie. Bei Pflichtprofil
+  ausschließlich deren Erfolg mit `requiredProfile: true` akzeptieren.
+  `legacy` dokumentiert ältere unsignierte Bestände als `signature: absent`.
+  Ein älterer gültiger Anker kann ein Präfix einer längeren Kette belegen,
+  aber keine Signatur der Fortsetzung. Fehlende Signatur, unbekannter
+  Anbieter, falscher Kontext, gesperrter Schlüssel oder ein geändertes Byte
+  stoppen die Pflichtprüfung. Keine automatische Rückstufung.
+- Beim Wechsel eine zweite unabhängig bestätigte Schlüssel-ID verwenden.
+  Pro gültigem Stand die von `audit` ausgegebenen SHA-384-Werte
+  `retention.manifest` und `retention.signature` unabhängig archivieren.
+  Alte Schlüssel auf `state: retired` stellen und nur die bestätigten
+  Wertepaare als `retained: [{"manifest":"…","signature":"…"}]` der
+  Vertrauensdatei hinzufügen. Für abgelaufene Schlüssel gilt dieselbe
+  Nachweispflicht. `revoked` blockiert die Verifikation; Vorfälle gesondert
+  bewerten. Eine selbst angegebene Uhrzeit ersetzt keinen Zeitstempel.
+  Den Mindeststand pro Prüfauftrag extern vorgeben, um alte, ansonsten
+  gültige Stände nicht mit der aktuellen Historie zu verwechseln.
+- Wiederherstellung im isolierten Prüfnetz: zuerst die alte Generation mit
+  unabhängiger alter Zuordnung und ihren HMAC-Versionen prüfen, anschließend
+  den neuen Export mit neuem Anker und neuer ID. Nur öffentliche Daten zur
+  reinen Signaturprüfung herausgeben. Prüfende brauchen den privaten
+  Signierschlüssel nie.

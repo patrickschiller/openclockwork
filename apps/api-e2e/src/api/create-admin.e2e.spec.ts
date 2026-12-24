@@ -1,5 +1,5 @@
 import { spawn } from 'child_process';
-import * as bcrypt from 'bcrypt';
+import * as argon2 from 'argon2';
 import { createTestApp, type TestContext } from '../support/test-app';
 
 const ADA_ARGS = [
@@ -56,9 +56,10 @@ describe('Initial administrator command', () => {
     expect(Number(created.annualLeaveDays)).toBe(0);
     if (!created.passwordHash)
       throw new Error('Initial HR administrator needs a password');
-    expect(await bcrypt.compare(initialPassword, created.passwordHash)).toBe(
-      true,
-    );
+    const hash = created.passwordHash;
+    expect(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/.test(hash)).toBe(true);
+    expect(await argon2.verify(hash, initialPassword)).toBe(true);
+    expect(await argon2.verify(hash, initialPassword + 'x')).toBe(false);
     expect(await ctx.prisma.employee.count()).toBe(1);
   });
 

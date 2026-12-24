@@ -38,15 +38,27 @@ async function bootstrap() {
       .setDescription(
         'Self-hostable working-time tracker — REST + WebSocket surface.',
       )
-      .setVersion('2.9.0')
+      .setVersion('2.10.0')
       .addBearerAuth()
+      .addCookieAuth(
+        '__Host-ocw-refresh',
+        { type: 'apiKey', in: 'cookie' },
+        'browserRefresh',
+      )
+      .addCookieAuth(
+        '__Host-ocw-device',
+        { type: 'apiKey', in: 'cookie' },
+        'kioskDevice',
+      )
       .build();
     const document = SwaggerModule.createDocument(app, swaggerConfig);
     SwaggerModule.setup('api/docs', app, document);
   }
 
   const port = Number(config.get<string>('API_PORT', '3000'));
-  await app.listen(port);
+  const bind = config.get<string>('API_BIND_ADDRESS');
+  if (bind) await app.listen(port, bind);
+  else await app.listen(port);
   Logger.log(`OpenClockwork API listening on http://localhost:${port}/api`);
   if (swaggerEnabled)
     Logger.log(`Swagger docs at        http://localhost:${port}/api/docs`);

@@ -13,6 +13,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiCookieAuth,
+  ApiHeader,
   ApiBearerAuth,
   ApiCreatedResponse,
   ApiNoContentResponse,
@@ -82,6 +84,13 @@ export class TerminalsController {
 
   @Get('kiosk')
   @ApiBearerAuth()
+  @ApiCookieAuth('kioskDevice')
+  @ApiHeader({
+    name: 'X-OCW-CSRF',
+    required: false,
+    description:
+      'Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.',
+  })
   @UseGuards(TerminalDeviceGuard, TerminalRateLimitGuard)
   @TerminalRateLimit('kiosk')
   @Header('Cache-Control', 'no-store, no-cache, must-revalidate')

@@ -1,3 +1,10 @@
+import {
+  securityProfile,
+  BrowserFailure,
+  browserContext,
+  browserPost,
+  lockSession,
+} from './browser-session';
 import { responseMessage } from './response-message';
 import { ApiError, type TerminalDto, type TerminalPauseAction } from './client';
 import type { components } from './generated';
@@ -69,13 +76,72 @@ function localStorageOrNull(): Storage | null {
   }
 }
 
+// The marker is never a credential and is not accepted by either server contract.
+const paired = 'cookie-device';
+let confirmed = false;
+let unavailable = false;
+export function previousDeviceUnavailable() {
+  return unavailable;
+}
+async function confirmDevice() {
+  const proofs = await browserContext();
+  if (!proofs.confirm) return false;
+  const response = await browserPost(
+    '/api/terminals/browser/confirm',
+    'confirm',
+    {},
+    undefined,
+    proofs,
+  );
+  if (response.status === 401) return false;
+  if (!response.ok) throw new BrowserFailure('kiosk');
+  confirmed = true;
+  unavailable = false;
+  localStorage.removeItem(TERMINAL_DEVICE_TOKEN_STORAGE_KEY);
+  return true;
+}
+export async function restoreDevice() {
+  if (!securityProfile.protectedBrowser) return;
+  await lockSession(async () => {
+    if (await confirmDevice()) return;
+    const legacy = localStorage.getItem(TERMINAL_DEVICE_TOKEN_STORAGE_KEY);
+    if (!legacy) return;
+    const response = await browserPost(
+      '/api/terminals/browser/handover',
+      'handover',
+      {},
+      legacy,
+    );
+    if (response.status === 401) {
+      unavailable = true;
+      return;
+    }
+    if (!response.ok || !(await confirmDevice()))
+      throw new BrowserFailure('kiosk');
+  });
+}
+async function deviceHeaders(token: string): Promise<Record<string, string>> {
+  if (!securityProfile.protectedBrowser)
+    return { Authorization: 'Bearer ' + token };
+  const proof = (await browserContext()).kiosk;
+  if (!proof) {
+    confirmed = false;
+    throw new BrowserFailure('cookie');
+  }
+  return { 'X-OCW-CSRF': proof };
+}
 export function readTerminalDeviceToken(): string | null {
+  if (securityProfile.protectedBrowser) return confirmed ? paired : null;
   return (
     localStorageOrNull()?.getItem(TERMINAL_DEVICE_TOKEN_STORAGE_KEY) ?? null
   );
 }
 
 export function storeTerminalDeviceToken(token: string | null): void {
+  if (securityProfile.protectedBrowser) {
+    confirmed = token === paired;
+    return;
+  }
   const storage = localStorageOrNull();
   if (!storage) return;
   if (token) storage.setItem(TERMINAL_DEVICE_TOKEN_STORAGE_KEY, token);
@@ -114,6 +180,20 @@ async function parseResponse<T>(response: Response): Promise<T> {
 export async function pairTerminal(
   pairingCode: string,
 ): Promise<PairTerminalResultDto> {
+  if (securityProfile.protectedBrowser) {
+    return lockSession(async () => {
+      const response = await browserPost(
+        '/api/terminals/browser/pair',
+        'pair',
+        { pairingCode },
+      );
+      const { terminal } = await parseResponse<{ terminal: TerminalPublicDto }>(
+        response,
+      );
+      if (!(await confirmDevice())) throw new BrowserFailure('cookie');
+      return { deviceToken: paired, terminal };
+    });
+  }
   const response = await fetch(`${baseUrl}/api/terminals/pair`, {
     method: 'POST',
     cache: 'no-store',
@@ -135,14 +215,19 @@ export async function loadKioskState(
     cache: 'no-store',
     headers: {
       Accept: 'application/json',
-      Authorization: `Bearer ${deviceToken}`,
+      ...(await deviceHeaders(deviceToken)),
       'Cache-Control': 'no-store',
     },
   });
   try {
     return await parseResponse<KioskStateDto>(response);
   } catch (error) {
-    if (error instanceof ApiError && error.code === 'TERMINAL_DEVICE_REVOKED') {
+    if (
+      error instanceof ApiError &&
+      (error.code === 'TERMINAL_DEVICE_REVOKED' ||
+        (securityProfile.protectedBrowser &&
+          error.code === 'TERMINAL_DEVICE_INVALID'))
+    ) {
       storeTerminalDeviceToken(null);
     }
     throw error;
@@ -159,20 +244,25 @@ async function kioskPost<T>(
   try {
     const response = await fetch(`${baseUrl}/api/terminals/kiosk/${path}`, {
       method: 'POST',
-      credentials: 'omit',
+      credentials: securityProfile.protectedBrowser ? 'same-origin' : 'omit',
       cache: 'no-store',
       signal,
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
         'Cache-Control': 'no-store',
-        Authorization: `Bearer ${token}`,
+        ...(await deviceHeaders(token)),
       },
       body: JSON.stringify(payload),
     });
     return await parseResponse<T>(response);
   } catch (error) {
-    if (error instanceof ApiError && error.code === 'TERMINAL_DEVICE_REVOKED') {
+    if (
+      error instanceof ApiError &&
+      (error.code === 'TERMINAL_DEVICE_REVOKED' ||
+        (securityProfile.protectedBrowser &&
+          error.code === 'TERMINAL_DEVICE_INVALID'))
+    ) {
       storeTerminalDeviceToken(null);
     }
     throw error;

@@ -1,0 +1,8 @@
+# Use ONLY for a one-off attachment command with writers stopped.
+# Append last to the same operator stack. The base preflight remains read-only.
+services:
+  security:
+    volumes:
+      - openclockwork-attachments:/app/data/attachments:rw
+    entrypoint: ['node', '--import', 'tsx', 'ops/attachments.ts']
+    command: ['inspect']

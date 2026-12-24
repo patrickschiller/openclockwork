@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
+import { hashPassword } from '../apps/api/src/app/security/passwords';
 
 export class OwnerRecoveryRefusedError extends Error {
   constructor(message: string) {
@@ -60,9 +60,10 @@ export async function resetOwnerPassword(
   // Keep the slow hash outside the lock. The version/hash predicates below
   // prevent this operation from overwriting a password changed while hashing.
   const password = randomBytes(24).toString('base64url');
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashPassword(password);
   const authVersion = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(7261500)`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'auth-employee:' + initial.id}, 0))`;
     const settings = await tx.installationSettings.findUnique({
       where: { id: 1 },
     });
@@ -89,6 +90,15 @@ export async function resetOwnerPassword(
       throw new OwnerRecoveryRefusedError(
         'Owner credentials or identity changed during recovery; no password was replaced.',
       );
+    // Password recovery never removes enrolled factors or grants access.
+    // Invalidate pending ceremonies as well as all previous session families.
+    await tx.factorTransaction.deleteMany({
+      where: { employeeId: initial.id },
+    });
+    await tx.authSession.updateMany({
+      where: { employeeId: initial.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
     const nextVersion = initial.authVersion + 1;
     await tx.installationEvent.create({
       data: {

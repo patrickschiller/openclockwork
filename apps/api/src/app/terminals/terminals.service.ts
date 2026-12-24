@@ -8,6 +8,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { SecurityConfig } from '../security/security.module';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type Terminal } from '@prisma/client';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
@@ -66,29 +67,11 @@ export class TerminalsService {
     private readonly events: EventsGateway,
     private readonly audit: TerminalAuditService,
     private readonly pins: TerminalPinService,
+    private readonly security: SecurityConfig,
   ) {
-    const terminalSecret = this.config
-      .get<string>('TERMINAL_QR_SECRET')
-      ?.trim();
-    const jwtSecret = this.config.get<string>('JWT_SECRET')?.trim();
-    if (
-      this.config.get<string>('NODE_ENV') === 'production' &&
-      !terminalSecret
-    ) {
-      throw new Error('TERMINAL_QR_SECRET must be configured in production');
-    }
-    const master = terminalSecret || jwtSecret;
-    if (!master) {
-      throw new Error('TERMINAL_QR_SECRET or JWT_SECRET must be configured');
-    }
-    if (
-      this.config.get<string>('NODE_ENV') === 'production' &&
-      master.length < 32
-    ) {
-      throw new Error(
-        'Terminal QR master secret must be at least 32 characters',
-      );
-    }
+    const master =
+      this.security.keys.active('qr')?.value ||
+      this.security.keys.require('jwt').value.trim();
     this.qrMasterSecret = Buffer.from(master, 'utf8');
     this.challengeTtlSeconds = this.clampConfig(
       'TERMINAL_CHALLENGE_TTL_SECONDS',
@@ -297,13 +280,85 @@ export class TerminalsService {
     throw new ConflictException('Could not allocate a unique pairing code');
   }
 
-  async pair(dto: PairTerminalDto): Promise<PairedTerminalDto> {
-    const normalizedCode = this.normalizePairingCode(dto.pairingCode);
-    const pairingCodeHash = this.hashPairingCode(normalizedCode);
-    const candidate = await this.prisma.terminal.findUnique({
-      where: { pairingCodeHash },
-      select: { id: true },
+  async beginHandover(legacy: string) {
+    const token = 'ocdc_' + randomBytes(32).toString('base64url');
+    await this.prisma.$transaction(async (tx) => {
+      await lockTerminalSecurity(tx);
+      const changed = await tx.terminalDevice.updateMany({
+        where: {
+          tokenHash: this.hashOpaqueToken(legacy),
+          cookieOnly: false,
+          revokedAt: null,
+          terminal: { isActive: true },
+        },
+        data: {
+          pendingTokenHash: this.hashOpaqueToken(token),
+          pendingExpiresAt: new Date(Date.now() + 120000),
+        },
+      });
+      if (changed.count !== 1)
+        throw new UnauthorizedException('Device unavailable');
     });
+    return token;
+  }
+
+  async confirmHandover(token: string) {
+    const hash = this.hashOpaqueToken(token);
+    await this.prisma.$transaction(async (tx) => {
+      await lockTerminalSecurity(tx);
+      const active = await tx.terminalDevice.findFirst({
+        where: {
+          tokenHash: hash,
+          cookieOnly: true,
+          revokedAt: null,
+          terminal: { isActive: true },
+        },
+      });
+      if (active) return;
+      const changed = await tx.terminalDevice.updateMany({
+        where: {
+          pendingTokenHash: hash,
+          pendingExpiresAt: { gt: new Date() },
+          cookieOnly: false,
+          revokedAt: null,
+          terminal: { isActive: true },
+        },
+        data: {
+          tokenHash: hash,
+          cookieOnly: true,
+          pendingTokenHash: null,
+          pendingExpiresAt: null,
+          lastSeenAt: new Date(),
+        },
+      });
+      if (changed.count !== 1)
+        throw new UnauthorizedException('Device confirmation unavailable');
+    });
+  }
+
+  async pair(
+    dto: PairTerminalDto,
+    cookieOnly = false,
+  ): Promise<PairedTerminalDto> {
+    const normalizedCode = this.normalizePairingCode(dto.pairingCode);
+    const validHashes = () =>
+      this.security.keys.active('qr')
+        ? this.security.keys
+            .accepted('qr')
+            .map((k) =>
+              this.hashPairingCode(normalizedCode, Buffer.from(k.value)),
+            )
+        : [this.hashPairingCode(normalizedCode)];
+    const candidates = await this.prisma.terminal.findMany({
+      where: {
+        pairingCodeHash: { in: validHashes() },
+        isActive: true,
+        pairingExpiresAt: { gt: new Date() },
+      },
+      select: { id: true, pairingCodeHash: true },
+      take: 2,
+    });
+    const candidate = candidates.length === 1 ? candidates[0] : null;
     if (!candidate) throw new UnauthorizedException('Invalid pairing code');
 
     const now = new Date();
@@ -315,8 +370,11 @@ export class TerminalsService {
         where: {
           id: candidate.id,
           isActive: true,
-          pairingCodeHash,
-          pairingExpiresAt: { gt: now },
+          pairingCodeHash: {
+            equals: candidate.pairingCodeHash,
+            in: validHashes(),
+          },
+          pairingExpiresAt: { gt: new Date() },
         },
         data: { pairingCodeHash: null, pairingExpiresAt: null },
       });
@@ -332,6 +390,7 @@ export class TerminalsService {
           terminalId: candidate.id,
           name: dto.deviceName?.trim() || null,
           tokenHash,
+          cookieOnly,
           lastSeenAt: now,
         },
       });
@@ -483,6 +542,7 @@ export class TerminalsService {
         where: {
           deviceId: device.id,
           purpose: 'DisplayQr',
+          qrKeyId: this.security.keys.active('qr')?.id ?? '1',
           createdAt: { gt: new Date(now.getTime() - 60_000) },
         },
       });
@@ -530,6 +590,7 @@ export class TerminalsService {
           deviceId: device.id,
           tokenHash: this.hashOpaqueToken(payload),
           purpose: 'DisplayQr',
+          qrKeyId: this.security.keys.active('qr')?.id ?? '1',
           authConfigVersion: terminal.authConfigVersion,
           rootDate: new Date(`${rootDateKey}T00:00:00.000Z`),
           expiresAt,
@@ -626,6 +687,8 @@ export class TerminalsService {
       });
     }
     if (
+      (this.security.keys.active('qr') &&
+        !this.security.keys.find('qr', challenge.qrKeyId)) ||
       challenge.expiresAt <= now ||
       challenge.rootDate.toISOString().slice(0, 10) !==
         this.dateKey(now, challenge.terminal.timeZone)
@@ -682,6 +745,8 @@ export class TerminalsService {
             !fresh ||
             fresh.purpose !== 'DisplayQr' ||
             !fresh.terminal.allowedAuthMethods.includes('QR') ||
+            (this.security.keys.active('qr') &&
+              !this.security.keys.find('qr', fresh.qrKeyId)) ||
             fresh.expiresAt <= bookingNow ||
             !fresh.terminal.isActive ||
             fresh.device.revokedAt !== null ||
@@ -1046,8 +1111,8 @@ export class TerminalsService {
     return code;
   }
 
-  private hashPairingCode(code: string): string {
-    return createHmac('sha256', this.qrMasterSecret)
+  private hashPairingCode(code: string, secret = this.qrMasterSecret): string {
+    return createHmac('sha256', secret)
       .update(`openclockwork-pairing:v1:${code}`)
       .digest('hex');
   }

@@ -1,6 +1,6 @@
 # Solo mode
 
-Solo mode in OpenClockwork 2.9.0 is for one person managing their own work:
+Solo mode in OpenClockwork 2.10.0 is for one person managing their own work:
 freelancers, independent consultants, and owner-operated businesses. It provides
 time capture, customers, projects, service orders, personal calendar entries, and
 timesheets without manager approvals or a fictional HR department.
@@ -31,33 +31,17 @@ are **not implemented** in this release. See the [roadmap](../ROADMAP.md).
 
 Use the [container deployment guide](CONTAINER_DEPLOYMENT.md)
 for host requirements, independent secrets, TLS, persistent volumes, and backups.
-For release 2.9.0, set the following in your private
-`.env.prod`:
+For 2.10.0 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
+through step 4, including verification of both image digests, exact HTTPS
+origin, working timezone, separate database roles, read-only preflight,
+migration and explicit empty-installation activation. For an existing
+installation use [the upgrade procedure](../UPGRADING.md#required-for-2100)
+instead. Production does not run the demo seed.
 
-```dotenv
-OPENCLOCKWORK_VERSION=2.9.0
-TZ=UTC
-```
-
-Choose the actual IANA working timezone for your installation before recording
-real work; `UTC` is the neutral default, not a recommendation for every operator.
-Do not copy the two lines above as a complete configuration: all required
-credentials and browser origins from `.env.prod.example` must also be configured.
-
-Start the versioned release images:
+On a new, empty installation, retain the same Compose function and run:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod pull
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
-docker compose -f docker-compose.prod.yml --env-file .env.prod ps
-```
-
-The API container applies pending migrations. Production does not run the demo
-seed. On the still-empty installation, start the interactive bootstrap:
-
-```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod \
-  exec api node --import tsx prisma/create-admin.ts
+oc exec api node --import tsx prisma/create-admin.ts
 ```
 
 Do not add `-T` to that interactive command. Select **Solo**, then enter your
@@ -69,8 +53,7 @@ For scripted provisioning, the supported non-interactive fields can be inspected
 without creating an account:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod \
-  exec -T api node --import tsx prisma/create-admin.ts --help
+oc exec -T api node --import tsx prisma/create-admin.ts --help
 ```
 
 Pass `--mode Solo`, `--first-name`, `--last-name`, and `--email` together.
@@ -88,7 +71,7 @@ bootstrap.
 
 1. Sign in at your configured application URL using the generated credentials.
 2. Review your profile and change the initial password in **Settings → Password**.
-   The new password must contain at least 12 characters. Password changes
+   The new password must contain 15–128 characters (12–72 in the compatibility profile). Password changes
    invalidate existing access and refresh sessions, so sign in again afterward.
 3. Confirm the working timezone shown by the application. It comes from the
    installation's `TZ`; the settings page is not a timezone-migration tool.
@@ -254,8 +237,7 @@ active Solo owner without creating a new identity. On the production host,
 replace the placeholder with the owner's exact stored email:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod \
-  exec api node --import tsx prisma/reset-owner-password.ts --email '<owner-email>'
+oc exec api node --import tsx prisma/reset-owner-password.ts --email '<owner-email>'
 ```
 
 The placeholder is not an example account. The command generates a strong random

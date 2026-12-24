@@ -14,6 +14,63 @@
           "cwd": "."
         }
       },
+      "test-security-activation": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "options": {
+          "command": "node --import tsx ops/security-activation-smoke.mjs",
+          "cwd": "."
+        }
+      },
+      "test-security-upgrade": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "options": {
+          "command": "node ops/security-upgrade-smoke.mjs",
+          "cwd": "."
+        }
+      },
+      "test-security-tls": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "options": {
+          "command": "node ops/security-tls-smoke.mjs",
+          "cwd": "."
+        }
+      },
+      "test-security-backup": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "options": {
+          "command": "node --import tsx ops/security-backup-smoke.mjs",
+          "cwd": "."
+        }
+      },
+      "test-security-storage": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "options": {
+          "command": "node --import tsx ops/security-storage-smoke.mjs",
+          "cwd": "."
+        }
+      },
+      "test-security-browser": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "dependsOn": [
+          {
+            "projects": [
+              "api",
+              "web"
+            ],
+            "target": "build"
+          }
+        ],
+        "options": {
+          "command": "node ops/security-browser-smoke.mjs",
+          "cwd": "."
+        }
+      },
       "test-terminal-runtime": {
         "executor": "nx:run-commands",
         "cache": false,
@@ -31,6 +88,14 @@
           "jestConfig": "apps/api-e2e/jest.config.js",
           "passWithNoTests": true,
           "runInBand": true
+        }
+      },
+      "test-security-compose": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "options": {
+          "command": "node ops/security-compose-smoke.mjs",
+          "cwd": "."
         }
       }
     }

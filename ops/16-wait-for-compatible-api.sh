@@ -22,8 +22,8 @@ attempt=1
 max_attempts=15
 
 while [ "$attempt" -le "$max_attempts" ]; do
-  health_response="$(wget -qO- --timeout=5 "$health_url" 2>/dev/null || true)"
-  if printf '%s' "$health_response" | grep -Fq \
+  health_response="$(curl --noproxy '*' --silent --fail --max-time 5 --cacert /etc/ssl/certs/ca-certificates.crt --write-out '\n%{http_code}' "$health_url" 2>/dev/null || true)"
+  if [ "$(printf '%s' "$health_response" | tail -n 1)" = 200 ] && printf '%s' "$health_response" | grep -Fq \
     "\"version\":\"$expected_version\""; then
     echo "Compatible OpenClockwork API $expected_version is ready"
     exit 0

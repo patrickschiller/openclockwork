@@ -2,8 +2,14 @@
 
 OpenClockwork runs on a single host with Docker Engine, the Docker Compose
 plugin and persistent storage. A server, VM or local machine can run the same
-stack. Start with the [production installation steps](../README.md#production-installation-step-by-step)
+stack. Start with the [production installation steps](INSTALLATION.md#production-installation-step-by-step)
 to configure secrets and create the first account.
+
+**Before any start** read [upgrade and stop conditions](../UPGRADING.md#required-for-2100)
+or, for empty volumes, use the [two-profile bootstrap](INSTALLATION.md#production-installation-step-by-step).
+Use [activation and rotation](ACCESS_OPERATIONS.md), [files and recovery](SECURITY_OPERATIONS.md)
+and [transport checks](HYBRID_TLS.md) for separate changes. Do not use
+`up` as a read-only test or print the resolved environment.
 
 ## Services and persistent data
 
@@ -12,10 +18,12 @@ to configure secrets and create the first account.
 | `web` | `web:8080` | Serves the PWA and proxies `/api/` and `/socket.io/` to the API on the same origin |
 | `api` | `api:3000` | Runs OpenClockwork and stores attachment files in a mounted volume |
 | `db` | `db:5432` | Runs PostgreSQL 16 and stores its data in a mounted volume |
+| `security` | maintenance only | Target image for read-only inspection or explicitly confirmed activation |
+| `migrate` | role overlays only | One-off owner migrations and restricted grants |
 
-Compose publishes only `web`. On startup the API waits for PostgreSQL and applies
+The base file publishes only `web`. On legacy startup the API waits for PostgreSQL and applies
 pending Prisma migrations. The web container waits for the matching API version.
-With the optional PIN overlay, a separate `migrate` job applies migrations and
+With the new-installation runtime-role overlay or the PIN overlay, a separate `migrate` job applies migrations and
 sets permissions before the API starts with its restricted database role.
 
 | Volume name setting | Default name | Mount |
@@ -39,9 +47,15 @@ installation branding to a browser preview. Its reverse proxy replaces the
 `X-OpenClockwork-Demo` header; the API refuses branding writes in this mode.
 Publish only the web service. If running a separate proxy for a shared demo,
 also set `DEMO_MODE=true` on the API container to enforce this independently.
+Always set `OCW_SHARED_DEMO=true` for the API and maintenance services to
+deny passkey enrollment, enforced MFA and local factor recovery.
 Other demo changes may be visible to everyone until the next reset.
 
 ## Images and registries
+
+From 2.10.0, [verify both signed images](VERIFY_IMAGES.md) and configure the
+two approved index digests **before** starting any migration. A source build
+or merely matching version labels are not a signed release.
 
 The default Compose file pulls matching versioned API and web images. Set
 `OPENCLOCKWORK_VERSION` to a published release. To use a mirror or private
@@ -51,7 +65,7 @@ to a private registry with `docker login <registry>` before pulling. The PIN
 migration job uses the same API image setting.
 
 If release images are unavailable for the host architecture, or if you need to
-deploy a specific source revision, use the [source-build override](../README.md#variant-b-test-the-current-local-source-tree).
+deploy a specific source revision, use the [source-build override](INSTALLATION.md#variant-b-test-the-current-local-source-tree).
 The Dockerfiles build the images with the repository's pinned pnpm version.
 For a source build with PIN enabled, set `OPENCLOCKWORK_API_IMAGE=openclockwork-api:local`
 in that installation's environment file so the migration job uses the built
@@ -67,13 +81,20 @@ oc() {
 }
 
 oc build api web
-oc up -d --no-build
+oc config --images
+# Continue with the empty-installation procedure, not an unconditional up.
 ```
 
 See the [PIN and audit operations guide (German)](TERMINAL_AUTH_OPERATIONS.de.md)
 for the separate migration credentials, API role, secrets and archive requirements.
 
 ## HTTPS and network access
+
+See [hybrid TLS and per-hop acceptance](HYBRID_TLS.md) for a pinned, optional
+edge, strict admission, rollback and verified upstream certificates. An
+unchanged host remains **unverified** for hybrid key exchange until measured.
+The TLS certificate is not the selected key agreement group or the record
+cipher. The internal single-host HTTP segment is not end-to-end encryption.
 
 For production, use a reverse proxy that serves HTTPS with a certificate
 trusted by client devices and redirects HTTP to HTTPS. Caddy is a practical
@@ -160,12 +181,16 @@ the application. [API contract](../apps/api/openapi.json)
 
 ## Backups, upgrades and moving hosts
 
-Pause writers when capturing a matching PostgreSQL dump and attachment archive.
-Back up the private environment file, exact Compose file set, image references
-and any database roles and audit keys required by your installation. Keep an
-encrypted copy off the Docker host and test restoring it into a separate stack.
-The [backup procedure](../UPGRADING.md#1-prepare-and-back-up) includes commands
-for both PostgreSQL and file attachments.
+Stop all writers. Follow [encrypted generations and isolated recovery](SECURITY_OPERATIONS.md#encrypted-generations-and-isolated-recovery).
+Keep PostgreSQL, roles, attachments, configuration escrow references, exact
+image digests, archive anchors and all active/historical keys recoverable
+together. Keep the repository password independent. Do not produce plaintext
+dump or tar files. Protect disks including WAL, volumes, swap, temporary
+spaces, export destinations and off-host copies. Inventory, encrypt or
+expire existing plaintext backups separately. A lost key can make entire
+generations unreadable. Rehearse with the original versions on isolated
+storage first; reconcile later changes, revocations and retention decisions
+before returning a recovered system to service.
 
 For an upgrade, keep the existing Compose project and volume names, deploy
 matching API and web versions, and let the documented migration step complete

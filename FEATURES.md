@@ -1,9 +1,14 @@
 # OpenClockwork Features
 
-OpenClockwork 2.9.0 provides **Solo** personal work tracking and **Team** time and
+OpenClockwork 2.10.0 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
 data, and configuration under the operator's control, with German, English,
 and Swedish UI.
+
+[New in 2.10.0](UPGRADING.md#required-for-2100): Argon2id password writes,
+optional cookie sessions and passkeys, key rotation, encrypted attachments,
+recovery tooling, hybrid TLS and independently verifiable release and audit
+evidence. Existing deployments do not silently switch profiles.
 
 [New in 2.9.0](docs/TEAM_290.md): HR weekly shift plans with import, Team
 employees without a web login, optional activity quantities with separate
@@ -403,7 +408,12 @@ local rules and calendar coverage for each period in use.
 
 ## Security and data handling
 
-- JWT access/refresh authentication for interactive users
+- Short-lived JWT access plus rotating refresh credentials; optional
+  host-only, HttpOnly cookie renewal and in-memory access in the browser
+- Optional password plus user-verified WebAuthn passkey; checked recovery
+  and an owner/HR enforcement switch. Separate kiosk credentials
+- Restricted database role for Solo/QR as well as PIN; versioned application
+  keys, private file sources and an explicit incident procedure
 - Employee identity taken from the authenticated token for live booking APIs
 - Role-based guards for employee, manager, and HR endpoints
 - Personnel and account access scoped to self, direct reports, or HR.
@@ -427,7 +437,10 @@ local rules and calendar coverage for each period in use.
 - Optional server-enforced geofences with maximum-accuracy validation
 - Historical position/accuracy/radius snapshots retained when a terminal is
   deleted; pairing codes, devices, credentials, and QR challenges are removed
-- Private filesystem storage for request attachments
+- Private filesystem storage with optional authenticated AES-256-GCM file
+  encryption; separate operators' tools for encrypted backups and restore
+- Optional X25519MLKEM768 at the TLS edge and offline ML-DSA-65 audit
+  signatures. Neither changes certificate issuance or encrypts database fields
 - Public demo reset controls that are explicitly disabled by default
 
 OpenClockwork provides technical controls, but operators remain responsible for

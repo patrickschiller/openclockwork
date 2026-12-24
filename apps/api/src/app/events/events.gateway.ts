@@ -1,3 +1,4 @@
+import { SecurityConfig } from '../security/security.module';
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -17,6 +18,7 @@ interface AuthorizedSocket {
   sessionId: string | null;
   authVersion: number;
   expiresAt: number;
+  keyId: string;
   expiryTimer: ReturnType<typeof setTimeout>;
 }
 
@@ -37,11 +39,38 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(EventsGateway.name);
   private readonly connections = new Map<string, AuthorizedSocket>();
 
+  // The flag in SecurityPolicy is durable across processes. Even an idle
+  // socket must close on a change (fanout always rechecks synchronously).
+  private monitor?: ReturnType<typeof setInterval>;
+  private checking = false;
+  private monitorSessions() {
+    if (this.monitor) return;
+    this.monitor = setInterval(async () => {
+      if (!this.connections.size) {
+        this.onModuleDestroy();
+        return;
+      }
+      if (this.checking) return;
+      this.checking = true;
+      try {
+        await this.revalidateConnections();
+      } finally {
+        this.checking = false;
+      }
+    }, 2000);
+    this.monitor.unref();
+  }
+  onModuleDestroy() {
+    clearInterval(this.monitor);
+    this.monitor = undefined;
+  }
+
   @WebSocketServer()
   server!: Server;
 
   constructor(
     private readonly jwt: JwtService,
+    private readonly security: SecurityConfig,
     private readonly prisma: PrismaService,
     private readonly installation: InstallationService,
   ) {}
@@ -54,11 +83,22 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
     try {
+      await this.security.assertCurrent();
+      const origin = client.handshake.headers.origin;
+      if (
+        origin &&
+        this.security.policy.browserOrigin &&
+        origin !== this.security.policy.browserOrigin
+      )
+        throw new Error('Invalid origin');
       const payload = this.jwt.verify<JwtPayload & { exp?: number }>(token);
-      // Pre-typ access tokens remain compatible, exactly as in JwtStrategy.
+      const keyId =
+        this.jwt.decode<{ header: { kid?: string } }>(token, { complete: true })
+          .header.kid ?? '1';
       if (
         !payload.sub ||
-        (payload.typ && payload.typ !== 'access') ||
+        !payload.sid ||
+        payload.typ !== 'access' ||
         !Number.isFinite(payload.exp)
       ) {
         throw new Error('Invalid access token');
@@ -73,7 +113,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
                 revokedAt: null,
                 expiresAt: { gt: new Date() },
               },
-              select: { id: true },
+              select: { id: true, factorVerified: true },
             })
           : Promise.resolve(null),
       ]);
@@ -83,7 +123,14 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         employee.authVersion !== (payload.ver ?? 0)
       )
         throw new Error('Session no longer valid');
-      if (payload.sid && !session) throw new Error('Session no longer valid');
+      if (
+        !session ||
+        employee.recoveryRequired ||
+        ((employee.mfaConfirmedAt ||
+          (this.security.policy.adminMfa && employee.role === 'HRAdmin')) &&
+          !session.factorVerified)
+      )
+        throw new Error('Session no longer valid');
       await this.installation.assertActorAccess(employee.id);
       if (await this.installation.isSolo())
         await this.installation.requireOwner(employee.id);
@@ -109,8 +156,10 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         sessionId: payload.sid ?? null,
         authVersion: employee.authVersion,
         expiresAt,
+        keyId,
         expiryTimer,
       });
+      this.monitorSessions();
       this.logger.log(`socket connected: ${client.id}`);
     } catch {
       this.logger.warn(
@@ -154,6 +203,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const connections = [...this.connections.values()];
     if (!connections.length) return [];
     try {
+      await this.security.assertCurrent();
       const sessionIds = [
         ...new Set(
           connections
@@ -179,6 +229,8 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
             authVersion: true,
             email: true,
             role: true,
+            mfaConfirmedAt: true,
+            recoveryRequired: true,
           },
         }),
         sessionIds.length
@@ -188,7 +240,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
                 revokedAt: null,
                 expiresAt: { gt: new Date() },
               },
-              select: { id: true, employeeId: true },
+              select: { id: true, employeeId: true, factorVerified: true },
             })
           : Promise.resolve([]),
       ]);
@@ -196,7 +248,20 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         employees.map((employee) => [employee.id, employee]),
       );
       const validSessions = new Set(
-        sessions.map((session) => `${session.id}:${session.employeeId}`),
+        sessions
+          .filter((session) => {
+            const employee = byId.get(session.employeeId);
+            return (
+              employee &&
+              !employee.recoveryRequired &&
+              (!(
+                employee.mfaConfirmedAt ||
+                (this.security.policy.adminMfa && employee.role === 'HRAdmin')
+              ) ||
+                session.factorVerified)
+            );
+          })
+          .map((session) => `${session.id}:${session.employeeId}`),
       );
       const recipients: Socket[] = [];
       for (const connection of connections) {
@@ -209,6 +274,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
             !validSessions.has(
               `${connection.sessionId}:${connection.employeeId}`,
             )) ||
+          !this.security.keys.find('jwt', connection.keyId) ||
           connection.expiresAt <= Date.now() ||
           (settings.mode === 'Solo' &&
             (settings.ownerEmployeeId !== employee.id ||

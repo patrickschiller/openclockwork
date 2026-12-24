@@ -1,3 +1,4 @@
+import { AttachmentCapacityGuard } from './attachment-capacity.guard';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { AttachmentsController } from './attachments.controller';
@@ -10,6 +11,7 @@ import { STORAGE_ADAPTER } from './storage-adapter';
   controllers: [AttachmentsController],
   providers: [
     AttachmentsService,
+    AttachmentCapacityGuard,
     { provide: STORAGE_ADAPTER, useClass: LocalFsStorageAdapter },
   ],
   exports: [AttachmentsService],

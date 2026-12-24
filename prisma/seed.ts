@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { PrismaClient, type Prisma } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
+import { hashPassword } from '../apps/api/src/app/security/passwords';
 import safety from '../ops/db-target-safety.cjs';
 
 let prisma: PrismaClient;
@@ -46,7 +46,7 @@ async function ensureEmployee(input: {
   allowDailyBlockBooking?: boolean;
   managerEmail?: string;
 }) {
-  const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, 10);
+  const passwordHash = await hashPassword(DEFAULT_PASSWORD);
   const manager = input.managerEmail
     ? await prisma.employee.findUnique({ where: { email: input.managerEmail } })
     : null;
@@ -656,11 +656,11 @@ async function main() {
     }
   }
 
-  const demoTerminal = await ensureDemoTerminal();
+  await ensureDemoTerminal();
 
   // eslint-disable-next-line no-console
   console.log(
-    `Seed complete: ${created.length} employees (default password: "${DEFAULT_PASSWORD}"), terminal "${demoTerminal.name}" (ready to pair)`,
+    `Seed complete: ${created.length} synthetic employees, terminal prepared (ready to pair)`,
   );
 }
 

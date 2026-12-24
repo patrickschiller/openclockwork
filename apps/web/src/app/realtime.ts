@@ -1,8 +1,10 @@
-import { useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import type { Socket } from 'socket.io-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { TOKEN_STORAGE_KEY } from '../api/client';
+import { tokenChanged, readAccess } from '../api/browser-session';
 import { useAuth } from './auth';
+const readToken = () => readAccess(TOKEN_STORAGE_KEY);
 
 // socket.io-client is heavy and only needed after the user has
 // authenticated, so it gets loaded behind a dynamic import. That keeps
@@ -21,10 +23,12 @@ function disposeSocket(): void {
   }
 }
 
-async function ensureSocket(token: string): Promise<Socket> {
+async function ensureSocket(token: string): Promise<Socket | null> {
   if (sharedSocket && sharedToken === token) return sharedSocket;
   disposeSocket();
   const { io } = await import('socket.io-client');
+  if (readToken() !== token) return null;
+  if (sharedSocket && sharedToken === token) return sharedSocket;
   sharedToken = token;
   sharedSocket = io({
     // The web container and any external reverse proxy forward WebSocket upgrades.
@@ -35,17 +39,18 @@ async function ensureSocket(token: string): Promise<Socket> {
   return sharedSocket;
 }
 
-function readToken(): string | null {
-  try {
-    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
 export function useRealtimeInvalidation() {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    function changed() {
+      disposeSocket();
+      setRevision((old) => old + 1);
+    }
+    window.addEventListener(tokenChanged, changed);
+    return () => window.removeEventListener(tokenChanged, changed);
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -53,13 +58,16 @@ export function useRealtimeInvalidation() {
       return;
     }
     const token = readToken();
-    if (!token) return;
+    if (!token) {
+      disposeSocket();
+      return;
+    }
 
     let cancelled = false;
     let detach: (() => void) | undefined;
 
     ensureSocket(token).then((socket) => {
-      if (cancelled) return;
+      if (cancelled || !socket) return;
 
       const onTransition = () => {
         qc.invalidateQueries({ queryKey: ['team-cockpit'] });
@@ -122,5 +130,5 @@ export function useRealtimeInvalidation() {
       cancelled = true;
       detach?.();
     };
-  }, [qc, user]);
+  }, [qc, user, revision]);
 }

@@ -42,6 +42,11 @@ WORKDIR /app
 # Only the production-relevant artefacts.
 COPY --from=builder /app/apps/api/dist ./dist
 COPY --from=builder /app/prisma ./prisma
+# The bootstrap, recovery and migration CLIs use the same reviewed primitives
+# as the compiled service. No test fixtures, external keys or offline signers.
+COPY --from=builder /app/apps/api/src/app/security/passwords.ts /app/apps/api/src/app/security/profile.ts /app/apps/api/src/app/security/keys.ts /app/apps/api/src/app/security/envelope.ts ./apps/api/src/app/security/
+COPY --from=builder /app/apps/api/src/app/prisma/runtime-role.ts ./apps/api/src/app/prisma/
+COPY ops/security.ts ops/security-core.ts ops/recover-factor.ts ops/attachments.ts ops/attachment-migration.ts ./ops/
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
@@ -51,7 +56,7 @@ COPY --from=builder /app/ops/configure-terminal-runtime.mjs /app/ops/terminal-au
 
 # Source checkouts may use umask 077. Keep code root-owned/read-only for the
 # non-root runtime user, but do not inherit unreadable host source modes.
-RUN chmod -R a+rX /app/dist /app/prisma /app/ops \
+RUN chmod -R a+rX /app/dist /app/prisma /app/ops /app/apps \
  && chmod a+r /app/package.json /app/prisma.config.ts
 
 # Seed the mount point with app-user ownership. Docker copies this metadata

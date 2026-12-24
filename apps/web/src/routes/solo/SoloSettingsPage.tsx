@@ -1,3 +1,4 @@
+import { acceptsPassword, securityProfile } from '../../api/browser-session';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BrandingSettings } from '../BrandingSettings';
@@ -685,6 +686,14 @@ function PasswordEditor() {
             event.preventDefault();
             void action.run(
               async () => {
+                if (!acceptsPassword(password, true))
+                  throw new Error(
+                    t(
+                      securityProfile.strongPasswords
+                        ? 'security.newPassword'
+                        : 'security.compatPassword',
+                    ),
+                  );
                 if (password !== repeat)
                   throw new Error(t('solo.passwordMismatch'));
                 await soloApi.password(current, password);
@@ -707,13 +716,18 @@ function PasswordEditor() {
               onChange={(e) => setCurrent(e.target.value)}
             />
           </Field>
-          <Field label={t('solo.newPassword')}>
+          <Field
+            label={t(
+              securityProfile.strongPasswords
+                ? 'security.newPassword'
+                : 'solo.newPassword',
+            )}
+          >
             <Input
               type="password"
               autoComplete="new-password"
+              minLength={securityProfile.strongPasswords ? 15 : 12}
               required
-              minLength={12}
-              maxLength={128}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
@@ -722,9 +736,8 @@ function PasswordEditor() {
             <Input
               type="password"
               autoComplete="new-password"
+              minLength={securityProfile.strongPasswords ? 15 : 12}
               required
-              minLength={12}
-              maxLength={128}
               value={repeat}
               onChange={(e) => setRepeat(e.target.value)}
             />

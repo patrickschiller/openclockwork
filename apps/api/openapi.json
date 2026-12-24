@@ -900,6 +900,379 @@
         "tags": ["auth"]
       }
     },
+    "/api/auth/browser/profile": {
+      "get": {
+        "operationId": "BrowserController_profile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserProfileDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["browser"]
+      }
+    },
+    "/api/auth/browser/context": {
+      "get": {
+        "operationId": "BrowserController_context",
+        "parameters": [
+          {
+            "name": "X-OCW-Context",
+            "in": "header",
+            "description": "1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["browser"]
+      }
+    },
+    "/api/auth/browser/login": {
+      "post": {
+        "operationId": "BrowserController_login",
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Purpose-bound proof from browser/context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserLoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserLoginResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credentials, FACTOR_REQUIRED (assertion), or REGISTER_REPLACEMENT (registration only). No session until all factors succeed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FactorStepDto"
+                    },
+                    {
+                      "type": "object",
+                      "required": ["message"],
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing browser context or wrong origin."
+          },
+          "429": {
+            "description": "Login temporarily locked. Observe Retry-After."
+          }
+        },
+        "tags": ["browser"]
+      }
+    },
+    "/api/auth/browser/refresh": {
+      "post": {
+        "operationId": "BrowserController_refresh",
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Purpose-bound proof from browser/context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "browserRefresh": []
+          }
+        ],
+        "tags": ["browser"]
+      }
+    },
+    "/api/auth/browser/logout": {
+      "post": {
+        "operationId": "BrowserController_logout",
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Purpose-bound proof from browser/context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Refresh family revoked"
+          }
+        },
+        "security": [
+          {
+            "browserRefresh": []
+          }
+        ],
+        "tags": ["browser"]
+      }
+    },
+    "/api/auth/browser/factors": {
+      "get": {
+        "operationId": "BrowserController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactorStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["browser"]
+      }
+    },
+    "/api/auth/browser/register/options": {
+      "post": {
+        "operationId": "BrowserController_start",
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Purpose-bound proof from browser/context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [],
+            "browserRefresh": []
+          }
+        ],
+        "tags": ["browser"]
+      }
+    },
+    "/api/auth/browser/register/finish": {
+      "post": {
+        "operationId": "BrowserController_finish",
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Purpose-bound proof from browser/context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [],
+            "browserRefresh": []
+          }
+        ],
+        "tags": ["browser"]
+      }
+    },
+    "/api/auth/browser/recovery/finish": {
+      "post": {
+        "operationId": "BrowserController_recover",
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Purpose-bound proof from browser/context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodesDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["browser"]
+      }
+    },
+    "/api/auth/browser/recovery/check": {
+      "post": {
+        "operationId": "BrowserController_check",
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Purpose-bound proof from browser/context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryProofDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "verified": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": [],
+            "browserRefresh": []
+          }
+        ],
+        "tags": ["browser"]
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -3575,10 +3948,113 @@
         "tags": ["time-entries"]
       }
     },
+    "/api/terminals/browser/pair": {
+      "post": {
+        "operationId": "BrowserDeviceController_pair",
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Purpose-bound proof from browser/context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairTerminalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Device credential delivered as an HttpOnly cookie only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserPairedTerminalDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["terminal-browser"]
+      }
+    },
+    "/api/terminals/browser/handover": {
+      "post": {
+        "operationId": "BrowserDeviceController_handover",
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Purpose-bound proof from browser/context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Pending cookie; no booking rights yet"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["terminal-browser"]
+      }
+    },
+    "/api/terminals/browser/confirm": {
+      "post": {
+        "operationId": "BrowserDeviceController_confirm",
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Purpose-bound proof from browser/context",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Device active; confirmation may be retried after a lost response"
+          }
+        },
+        "security": [
+          {
+            "kioskDevice": []
+          }
+        ],
+        "tags": ["terminal-browser"]
+      }
+    },
     "/api/terminals/kiosk/challenge": {
       "post": {
         "operationId": "TerminalAuthController_challenge",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": "",
@@ -3594,6 +4070,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "kioskDevice": []
           }
         ],
         "tags": ["terminal-auth"]
@@ -3602,7 +4081,17 @@
     "/api/terminals/kiosk/identify": {
       "post": {
         "operationId": "TerminalAuthController_identify",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3628,6 +4117,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "kioskDevice": []
           }
         ],
         "tags": ["terminal-auth"]
@@ -3636,7 +4128,17 @@
     "/api/terminals/kiosk/activity-state": {
       "post": {
         "operationId": "TerminalAuthController_activityState",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3662,6 +4164,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "kioskDevice": []
           }
         ],
         "tags": ["terminal-auth"]
@@ -3670,7 +4175,17 @@
     "/api/terminals/kiosk/activity": {
       "post": {
         "operationId": "TerminalAuthController_selectActivity",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3696,6 +4211,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "kioskDevice": []
           }
         ],
         "tags": ["terminal-auth"]
@@ -3704,7 +4222,17 @@
     "/api/terminals/kiosk/book": {
       "post": {
         "operationId": "TerminalAuthController_book",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3730,6 +4258,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "kioskDevice": []
           }
         ],
         "tags": ["terminal-auth"]
@@ -3738,7 +4269,17 @@
     "/api/terminals/kiosk/quantity": {
       "post": {
         "operationId": "TerminalAuthController_quantity",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3757,6 +4298,9 @@
         "security": [
           {
             "bearer": []
+          },
+          {
+            "kioskDevice": []
           }
         ],
         "tags": ["terminal-auth"]
@@ -4050,7 +4594,17 @@
     "/api/terminals/kiosk": {
       "get": {
         "operationId": "TerminalsController_kiosk",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-OCW-CSRF",
+            "in": "header",
+            "description": "Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -4064,6 +4618,9 @@
           }
         },
         "security": [
+          {
+            "kioskDevice": []
+          },
           {
             "bearer": []
           }
@@ -6162,7 +6719,7 @@
   "info": {
     "title": "OpenClockwork API",
     "description": "Self-hostable working-time tracker — REST + WebSocket surface.",
-    "version": "2.9.0",
+    "version": "2.10.0",
     "contact": {}
   },
   "tags": [],
@@ -6173,6 +6730,16 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "type": "http"
+      },
+      "browserRefresh": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-ocw-refresh"
+      },
+      "kioskDevice": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-ocw-device"
       }
     },
     "schemas": {
@@ -6981,7 +7548,10 @@
             "type": "string"
           },
           "newPassword": {
-            "type": "string"
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 128,
+            "description": "12–72 code points in compatibility mode; 15–128 with the strong policy."
           }
         },
         "required": ["currentPassword", "newPassword"]
@@ -6999,6 +7569,10 @@
           }
         },
         "required": ["email", "password"]
+      },
+      "Role": {
+        "type": "string",
+        "enum": ["Employee", "Manager", "HRAdmin"]
       },
       "ThemePreference": {
         "type": "string",
@@ -7022,7 +7596,11 @@
             "type": "string"
           },
           "role": {
-            "type": "string"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              }
+            ]
           },
           "themePreference": {
             "allOf": [
@@ -7044,6 +7622,10 @@
       "LoginResponseDto": {
         "type": "object",
         "properties": {
+          "passwordResetRecommended": {
+            "type": "boolean",
+            "description": "Legacy bcrypt ambiguity; use independently confirmed recovery."
+          },
           "accessToken": {
             "type": "string"
           },
@@ -7105,6 +7687,266 @@
         },
         "required": ["themePreference"]
       },
+      "FactorStepDto": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "options": {
+            "type": "object",
+            "description": "WebAuthn public key options"
+          },
+          "code": {
+            "type": "string",
+            "enum": ["FACTOR_REQUIRED", "REGISTER_REPLACEMENT"]
+          }
+        },
+        "required": ["challengeId", "options", "code"]
+      },
+      "BrowserProfileDto": {
+        "type": "object",
+        "properties": {
+          "protectedBrowser": {
+            "type": "boolean"
+          },
+          "strongPasswords": {
+            "type": "boolean"
+          },
+          "passkeys": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "protectedBrowser",
+          "strongPasswords",
+          "passkeys",
+          "version"
+        ]
+      },
+      "ContextDto": {
+        "type": "object",
+        "properties": {
+          "proofs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Short-lived purpose-bound CSRF proofs; not credentials."
+          }
+        },
+        "required": ["proofs"]
+      },
+      "BrowserLoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "hannah.roth@openclockwork.test"
+          },
+          "password": {
+            "type": "string",
+            "example": "openclockwork"
+          },
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assertion": {
+            "type": "object",
+            "description": "WebAuthn AuthenticationResponseJSON with user verification"
+          },
+          "recoveryCode": {
+            "type": "string"
+          }
+        },
+        "required": ["email", "password"]
+      },
+      "BrowserLoginResponseDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "number"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/EmployeeProfileDto"
+          },
+          "showBirthdayGreeting": {
+            "type": "boolean"
+          },
+          "passwordResetRecommended": {
+            "type": "boolean"
+          }
+        },
+        "required": ["accessToken", "expiresIn", "employee"]
+      },
+      "SessionDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "number"
+          }
+        },
+        "required": ["accessToken", "expiresIn"]
+      },
+      "CredentialDetailDto": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "rpId": {
+            "type": "string"
+          }
+        },
+        "required": ["createdAt", "lastUsedAt", "rpId"]
+      },
+      "SecurityEventDto": {
+        "type": "object",
+        "properties": {
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": ["occurredAt", "kind"]
+      },
+      "ControlStatusDto": {
+        "type": "object",
+        "properties": {
+          "strongPasswords": {
+            "type": "boolean"
+          },
+          "restrictedRole": {
+            "type": "boolean"
+          },
+          "protectedFiles": {
+            "type": "boolean"
+          },
+          "adminMfa": {
+            "type": "boolean"
+          },
+          "managedKeys": {
+            "type": "boolean"
+          },
+          "unmigrated": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "strongPasswords",
+          "restrictedRole",
+          "protectedFiles",
+          "adminMfa",
+          "managedKeys",
+          "unmigrated"
+        ]
+      },
+      "FactorStatusDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "codesRemaining": {
+            "type": "number"
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CredentialDetailDto"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityEventDto"
+            }
+          },
+          "controls": {
+            "$ref": "#/components/schemas/ControlStatusDto"
+          }
+        },
+        "required": [
+          "enabled",
+          "confirmed",
+          "codesRemaining",
+          "credentials",
+          "events"
+        ]
+      },
+      "ChallengeDto": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "options": {
+            "type": "object",
+            "description": "WebAuthn public key options"
+          }
+        },
+        "required": ["challengeId", "options"]
+      },
+      "RegistrationDto": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attestation": {
+            "type": "object",
+            "description": "WebAuthn RegistrationResponseJSON"
+          }
+        },
+        "required": ["challengeId", "attestation"]
+      },
+      "CodesDto": {
+        "type": "object",
+        "properties": {
+          "codes": {
+            "description": "Shown once. Store separately.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["codes"]
+      },
+      "RecoveryProofDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": ["code"]
+      },
       "HealthResponseDto": {
         "type": "object",
         "properties": {
@@ -7118,7 +7960,7 @@
           },
           "version": {
             "type": "string",
-            "example": "2.9.0"
+            "example": "2.10.0"
           },
           "utcTimestamp": {
             "type": "string",
@@ -7400,8 +8242,8 @@
           "password": {
             "type": "string",
             "minLength": 8,
-            "maxLength": 120,
-            "description": "Initial password — bcrypt-hashed on the server."
+            "maxLength": 128,
+            "description": "New Argon2id password: 8–120 code points in compatibility mode, 15–128 with the strong policy."
           },
           "role": {
             "type": "string",
@@ -7685,7 +8527,8 @@
           "password": {
             "type": "string",
             "minLength": 8,
-            "maxLength": 120
+            "maxLength": 128,
+            "description": "8–120 code points in compatibility mode; 15–128 with the strong policy."
           },
           "email": {
             "type": "string",
@@ -7701,7 +8544,8 @@
           "password": {
             "type": "string",
             "minLength": 8,
-            "maxLength": 120
+            "maxLength": 128,
+            "description": "8–120 code points in compatibility mode; 15–128 with the strong policy."
           }
         },
         "required": ["password"]
@@ -10453,6 +11297,73 @@
         },
         "required": ["at"]
       },
+      "PairTerminalDto": {
+        "type": "object",
+        "properties": {
+          "pairingCode": {
+            "type": "string",
+            "example": "ABC23-DEFG4"
+          },
+          "deviceName": {
+            "type": "string",
+            "example": "iPad Empfang"
+          }
+        },
+        "required": ["pairingCode"]
+      },
+      "KioskTerminalDto": {
+        "type": "object",
+        "properties": {
+          "allowedAuthMethods": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["QR", "PIN"]
+            }
+          },
+          "authConfigVersion": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "displayText": {
+            "type": "string"
+          },
+          "locationLabel": {
+            "type": "string"
+          },
+          "logoUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "timeZone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowedAuthMethods",
+          "authConfigVersion",
+          "id",
+          "name",
+          "displayText",
+          "locationLabel",
+          "timeZone"
+        ]
+      },
+      "BrowserPairedTerminalDto": {
+        "type": "object",
+        "properties": {
+          "terminal": {
+            "$ref": "#/components/schemas/KioskTerminalDto"
+          }
+        },
+        "required": ["terminal"]
+      },
       "IdentifyChallengeDto": {
         "type": "object",
         "properties": {
@@ -10911,64 +11822,6 @@
             "nullable": true
           }
         }
-      },
-      "PairTerminalDto": {
-        "type": "object",
-        "properties": {
-          "pairingCode": {
-            "type": "string",
-            "example": "ABC23-DEFG4"
-          },
-          "deviceName": {
-            "type": "string",
-            "example": "iPad Empfang"
-          }
-        },
-        "required": ["pairingCode"]
-      },
-      "KioskTerminalDto": {
-        "type": "object",
-        "properties": {
-          "allowedAuthMethods": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": ["QR", "PIN"]
-            }
-          },
-          "authConfigVersion": {
-            "type": "number"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "displayText": {
-            "type": "string"
-          },
-          "locationLabel": {
-            "type": "string"
-          },
-          "logoUrl": {
-            "type": "string",
-            "nullable": true
-          },
-          "timeZone": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "allowedAuthMethods",
-          "authConfigVersion",
-          "id",
-          "name",
-          "displayText",
-          "locationLabel",
-          "timeZone"
-        ]
       },
       "PairedTerminalDto": {
         "type": "object",

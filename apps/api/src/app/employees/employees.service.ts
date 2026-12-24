@@ -5,9 +5,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { assertReadyForRole } from '../security/factors.service';
 import { localDate } from '../installation/installation.service';
 import type { Employee, Prisma } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
+import { hashPassword, passwordAllowed } from '../security/passwords';
+import { SecurityConfig } from '../security/security.module';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { PrismaService } from '../prisma/prisma.service';
 import { TerminalAuditService } from '../terminals/terminal-audit.service';
@@ -23,14 +25,22 @@ import {
   type UpdateEmployeeDto,
 } from './employees.dto';
 
-const BCRYPT_ROUNDS = 10;
-
 @Injectable()
 export class EmployeesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly terminalAudit: TerminalAuditService,
+    private readonly security: SecurityConfig,
   ) {}
+
+  private newPassword(value: string) {
+    if (!passwordAllowed(value, this.security.policy.strongPasswords, 'hr'))
+      throw new BadRequestException({
+        code: 'PASSWORD_POLICY',
+        message: 'Password length outside configured range',
+      });
+    return hashPassword(value);
+  }
 
   async directory(): Promise<EmployeeDirectoryDto[]> {
     return this.prisma.employee.findMany({
@@ -125,7 +135,7 @@ export class EmployeesService {
     if (!dto.email && dto.role !== 'Employee')
       throw new BadRequestException('Supervisors require a personal login');
     const passwordHash = dto.password
-      ? await bcrypt.hash(dto.password, BCRYPT_ROUNDS)
+      ? await this.newPassword(dto.password)
       : null;
     try {
       const created = await this.prisma.$transaction(async (tx) => {
@@ -137,6 +147,7 @@ export class EmployeesService {
           throw new ForbiddenException(
             'Enable Team mode before creating another employee',
           );
+        if (dto.role === 'HRAdmin') await assertReadyForRole(tx);
         const employee = await tx.employee.create({
           data: {
             personalNo: dto.personalNo,
@@ -286,6 +297,12 @@ export class EmployeesService {
               'Cannot remove the last active administrator',
             );
         }
+        if (
+          (dto.role ?? lockedCurrent.role) === 'HRAdmin' &&
+          (dto.isActive ?? lockedCurrent.isActive) &&
+          (lockedCurrent.role !== 'HRAdmin' || !lockedCurrent.isActive)
+        )
+          await assertReadyForRole(tx, id);
         const affectsScheduledWorkday =
           dto.workScheduleId !== undefined ||
           dto.bundesland !== undefined ||
@@ -294,6 +311,14 @@ export class EmployeesService {
         const saveVersions = affectsScheduledWorkday
           ? await prepareScheduledWorkdayVersions(tx, { id })
           : undefined;
+        if (dto.isActive === false && lockedCurrent.isActive) {
+          data.authVersion = { increment: 1 };
+          await tx.authSession.updateMany({
+            where: { employeeId: id, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+          await tx.factorTransaction.deleteMany({ where: { employeeId: id } });
+        }
         const employee = await tx.employee.update({
           where: { id },
           data,
@@ -336,7 +361,7 @@ export class EmployeesService {
     actor: JwtUser,
   ): Promise<EmployeeDto> {
     const passwordHash = credentials
-      ? await bcrypt.hash(credentials.password, BCRYPT_ROUNDS)
+      ? await this.newPassword(credentials.password)
       : null;
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -381,13 +406,21 @@ export class EmployeesService {
 
   async setPassword(id: string, password: string): Promise<void> {
     await this.getById(id);
-    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    const changed = await this.prisma.employee.updateMany({
-      where: { id, email: { not: null } },
-      data: { passwordHash, authVersion: { increment: 1 } },
+    const passwordHash = await this.newPassword(password);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'auth-employee:' + id}, 0))`;
+      const changed = await tx.employee.updateMany({
+        where: { id, email: { not: null } },
+        data: { passwordHash, authVersion: { increment: 1 } },
+      });
+      if (!changed.count)
+        throw new BadRequestException('Grant a personal login first');
+      await tx.authSession.updateMany({
+        where: { employeeId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await tx.factorTransaction.deleteMany({ where: { employeeId: id } });
     });
-    if (!changed.count)
-      throw new BadRequestException('Grant a personal login first');
   }
 
   async deactivate(id: string, actorId?: string): Promise<EmployeeDto> {

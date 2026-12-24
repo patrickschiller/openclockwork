@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { securityDe, securityEn, securitySv } from './src/app/security-i18n';
 
 const openClockworkPackage = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, '../../package.json'), 'utf8'),
@@ -64,6 +65,7 @@ export default defineConfig(() => ({
       workbox: {
         globIgnores: [
           '**/runtime-config.js',
+          '**/runtime-security.json',
           '**/kiosk.html',
           '**/*.webmanifest',
           // Installers can use any of these without running React. They
@@ -81,6 +83,19 @@ export default defineConfig(() => ({
           /^\/kiosk(?:\/|$|\?)/,
         ],
         runtimeCaching: [
+          {
+            urlPattern: /\/runtime-security\.json(?:\?|$)/,
+            handler: 'NetworkOnly',
+          },
+          {
+            urlPattern: /\/api\/(?:auth|attachments|terminals)\//,
+            handler: 'NetworkOnly',
+          },
+          {
+            urlPattern: /\/api\/(?:auth|terminals)\//,
+            handler: 'NetworkOnly',
+            method: 'POST',
+          },
           {
             urlPattern: /\/api\/terminals\/kiosk(?:\?|$)/,
             handler: 'NetworkOnly',
@@ -115,6 +130,23 @@ export default defineConfig(() => ({
           if (!indexHtml.source.includes(employeeManifest)) {
             throw new Error('Employee manifest tag is missing from index.html');
           }
+          // A pre-profile shell cannot load React's current translation catalogue.
+          const notices = { de: securityDe, en: securityEn, sv: securitySv };
+          this.emitFile({
+            type: 'asset',
+            fileName: 'shell-update.json',
+            source: JSON.stringify(
+              Object.fromEntries(
+                Object.entries(notices).map(([lang, strings]) => [
+                  lang,
+                  [
+                    strings['security.oldShell'],
+                    strings['security.reloadShell'],
+                  ],
+                ]),
+              ),
+            ),
+          });
           const kioskHead = [
             '<meta name="robots" content="noindex,nofollow,noarchive">',
             '<meta name="apple-mobile-web-app-title" content="Clockwork Terminal">',

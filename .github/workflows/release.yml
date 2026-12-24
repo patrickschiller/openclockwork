@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   verify-release:
     runs-on: ubuntu-latest
@@ -38,17 +42,18 @@ jobs:
 
     steps:
       - name: Checkout release tag
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9.15.9
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24.24.0
           cache: pnpm
@@ -94,73 +99,159 @@ jobs:
       - name: Run API end-to-end tests
         run: pnpm nx e2e api-e2e
 
-  publish-images:
+  build-candidates:
+    if: github.repository == 'patrickschiller/openclockwork' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: verify-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      api: ${{ steps.api.outputs.digest }}
+      web: ${{ steps.web.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build api by digest only
+        id: api
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.api
+          platforms: linux/amd64
+          outputs: type=image,name=ghcr.io/patrickschiller/openclockwork-api,push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true,oci-artifact=false
+          provenance: mode=min
+          labels: |
+            org.opencontainers.image.title=OpenClockwork api
+            org.opencontainers.image.description=OpenClockwork api release image
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.verify-release.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - name: Build web by digest only
+        id: web
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.web
+          platforms: linux/amd64
+          outputs: type=image,name=ghcr.io/patrickschiller/openclockwork-web,push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true,oci-artifact=false
+          provenance: mode=min
+          labels: |
+            org.opencontainers.image.title=OpenClockwork web
+            org.opencontainers.image.description=OpenClockwork web release image
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.verify-release.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+  sign-images:
+    needs: build-candidates
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-    strategy:
-      matrix:
-        include:
-          - image: api
-            dockerfile: Dockerfile.api
-          - image: web
-            dockerfile: Dockerfile.web
-
+      id-token: write
+    env:
+      API_DIGEST: ${{ needs.build-candidates.outputs.api }}
+      WEB_DIGEST: ${{ needs.build-candidates.outputs.web }}
+      SYFT_CHECK_FOR_APP_UPDATE: 'false'
     steps:
-      - name: Checkout release tag
-        uses: actions/checkout@v6
-
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install checked Cosign 3.1.7
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64 -o cosign
+          echo '51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe  cosign' | sha256sum --check
+          chmod 755 cosign
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Install checked Syft 1.58.0
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz -o syft.tar.gz
+          echo '8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8  syft.tar.gz' | sha256sum --check
+          tar xzf syft.tar.gz syft
+      - run: node ops/release-proof.mjs sign
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Generate image metadata
-        id: metadata
-        uses: docker/metadata-action@v6
+  verify-and-promote:
+    needs: [build-candidates, sign-images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      API_DIGEST: ${{ needs.build-candidates.outputs.api }}
+      WEB_DIGEST: ${{ needs.build-candidates.outputs.web }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/openclockwork-${{ matrix.image }}
-          tags: |
-            type=raw,value=${{ needs.verify-release.outputs.version }}
-            type=raw,value=latest
-          labels: |
-            org.opencontainers.image.title=OpenClockwork ${{ matrix.image }}
-            org.opencontainers.image.description=OpenClockwork ${{ matrix.image }} release image
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.version=${{ needs.verify-release.outputs.version }}
-            org.opencontainers.image.revision=${{ github.sha }}
-
-      - name: Build and publish image
-        uses: docker/build-push-action@v7
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          context: .
-          file: ${{ matrix.dockerfile }}
-          push: true
-          tags: ${{ steps.metadata.outputs.tags }}
-          labels: ${{ steps.metadata.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install checked Cosign 3.1.7
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64 -o cosign
+          echo '51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe  cosign' | sha256sum --check
+          chmod 755 cosign
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Verify the complete pair, create only absent version tags, then check tags again
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: node ops/release-proof.mjs promote
 
   publish-release:
-    needs:
-      - verify-release
-      - publish-images
+    needs: [verify-release, build-candidates, verify-and-promote]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
-
+      packages: read
+    env:
+      API_DIGEST: ${{ needs.build-candidates.outputs.api }}
+      WEB_DIGEST: ${{ needs.build-candidates.outputs.web }}
     steps:
-      - name: Checkout release tag
-        uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install checked Cosign 3.1.7
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64 -o cosign
+          echo '51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe  cosign' | sha256sum --check
+          chmod 755 cosign
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Recheck the stable pair before announcing the release
+        env:
+          VERSION: ${{ needs.verify-release.outputs.version }}
+        run: node ops/verify-release-images.mjs "$VERSION" "$GITHUB_SHA" "$API_DIGEST" "$WEB_DIGEST" > release-images.json
 
       - name: Publish GitHub Release with curated and generated notes
         env:
@@ -168,7 +259,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           release_notes=$(node ops/release-notes.mjs)
-          gh release create "$RELEASE_TAG" \
+          gh release create "$RELEASE_TAG" release-images.json \
             --verify-tag \
             --fail-on-no-commits \
             --latest \

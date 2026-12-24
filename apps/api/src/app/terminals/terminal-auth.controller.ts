@@ -12,6 +12,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiCookieAuth,
+  ApiHeader,
   ApiBearerAuth,
   ApiCreatedResponse,
   ApiNoContentResponse,
@@ -70,6 +72,13 @@ export class TerminalAuthController {
     }
   }
   @Post('kiosk/challenge')
+  @ApiCookieAuth('kioskDevice')
+  @ApiHeader({
+    name: 'X-OCW-CSRF',
+    required: false,
+    description:
+      'Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.',
+  })
   @UseGuards(TerminalDeviceGuard)
   @Header('Cache-Control', 'no-store')
   @ApiCreatedResponse({ type: IdentifyChallengeDto })
@@ -80,6 +89,13 @@ export class TerminalAuthController {
     return this.limitedResponse(response, () => this.auth.challenge(device));
   }
   @Post('kiosk/identify')
+  @ApiCookieAuth('kioskDevice')
+  @ApiHeader({
+    name: 'X-OCW-CSRF',
+    required: false,
+    description:
+      'Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.',
+  })
   @UseGuards(TerminalDeviceGuard)
   @Header('Cache-Control', 'no-store')
   @ApiCreatedResponse({ type: IdentifyTerminalResultDto })
@@ -93,6 +109,13 @@ export class TerminalAuthController {
     );
   }
   @Post('kiosk/activity-state')
+  @ApiCookieAuth('kioskDevice')
+  @ApiHeader({
+    name: 'X-OCW-CSRF',
+    required: false,
+    description:
+      'Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.',
+  })
   @UseGuards(TerminalDeviceGuard)
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
@@ -107,6 +130,13 @@ export class TerminalAuthController {
     );
   }
   @Post('kiosk/activity')
+  @ApiCookieAuth('kioskDevice')
+  @ApiHeader({
+    name: 'X-OCW-CSRF',
+    required: false,
+    description:
+      'Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.',
+  })
   @UseGuards(TerminalDeviceGuard)
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
@@ -121,6 +151,13 @@ export class TerminalAuthController {
     );
   }
   @Post('kiosk/book')
+  @ApiCookieAuth('kioskDevice')
+  @ApiHeader({
+    name: 'X-OCW-CSRF',
+    required: false,
+    description:
+      'Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.',
+  })
   @UseGuards(TerminalDeviceGuard)
   @Header('Cache-Control', 'no-store')
   @ApiCreatedResponse({ type: BookTerminalResultDto })
@@ -132,6 +169,13 @@ export class TerminalAuthController {
     return this.limitedResponse(response, () => this.auth.book(dto, device));
   }
   @Post('kiosk/quantity')
+  @ApiCookieAuth('kioskDevice')
+  @ApiHeader({
+    name: 'X-OCW-CSRF',
+    required: false,
+    description:
+      'Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices.',
+  })
   @UseGuards(TerminalDeviceGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   @Header('Cache-Control', 'no-store')

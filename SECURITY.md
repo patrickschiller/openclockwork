@@ -44,6 +44,17 @@ Good-faith security research conducted in line with this policy will not be purs
 
 Thank you for helping keep OpenClockwork and its users safe.
 
+## Deployment boundary from 2.10.0
+
+Follow [the preflight and rollback procedure](UPGRADING.md#required-for-2100)
+before starting the new images, and [verify both images](docs/VERIFY_IMAGES.md).
+An upgrade does not automatically protect legacy browser storage, files,
+backups, TLS or old keys. Separate [access controls](docs/ACCESS_OPERATIONS.md)
+from [file encryption and restore](docs/SECURITY_OPERATIONS.md) and
+[transport evidence](docs/HYBRID_TLS.md). Keep independent evidence of
+archive keys and accepted checkpoints. Never send live recovery codes, key
+material, database dumps, account details or unredacted logs in a report.
+
 ## Terminal PIN and audit deployment
 
 Terminal PINs are separate from employee login passwords, use Argon2id with a

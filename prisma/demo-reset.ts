@@ -14,7 +14,8 @@ async function truncateApplicationTables(): Promise<void> {
     SELECT tablename
     FROM pg_tables
     WHERE schemaname = 'public'
-      AND tablename <> '_prisma_migrations'
+      -- Installation identity and approved security controls outlive demo data.
+      AND tablename NOT IN ('_prisma_migrations', 'SecurityPolicy')
     ORDER BY tablename
   `;
 
