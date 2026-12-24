@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
 import type { WorkingTimeReportRowDto } from './reports.dto';
@@ -160,6 +160,20 @@ function fontPath(fileName: string): string | undefined {
   ].find((candidate) => existsSync(candidate));
 }
 
+// Default installations keep the committed product mark in their documents;
+// an uploaded installation logo always takes priority over this fallback.
+let productMarkCache: Buffer | null | undefined;
+function productMark(): Buffer | null {
+  if (productMarkCache === undefined) {
+    const candidate = [
+      join(__dirname, 'assets/brand/openclockwork-mark.png'),
+      join(__dirname, '../../assets/brand/openclockwork-mark.png'),
+    ].find((path) => existsSync(path));
+    productMarkCache = candidate ? readFileSync(candidate) : null;
+  }
+  return productMarkCache;
+}
+
 function seconds(minutes: number): number {
   return Math.max(0, Math.round(minutes * 60));
 }
@@ -301,7 +315,7 @@ export async function renderWorkingTimePdf(
   };
 
   const brandHeading = (gap: number) => {
-    const icon = input.branding?.icon192;
+    const icon = input.branding?.icon192 ?? productMark();
     if (icon) {
       doc.image(Buffer.from(icon), MARGIN + contentWidth - 26, y, {
         fit: [25, 25],

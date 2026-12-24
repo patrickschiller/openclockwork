@@ -1,7 +1,10 @@
 # OpenClockwork
 
 <p align="center">
-  <img src="assets/brand/openclockwork-mark.svg" alt="OpenClockwork clock and location-pin mark" width="112">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/icon.svg">
+    <img src="assets/brand/openclockwork-mark.svg" alt="OpenClockwork clock with a W-shaped hand" width="112">
+  </picture>
 </p>
 
 <p align="center">

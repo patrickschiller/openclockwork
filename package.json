@@ -28,6 +28,7 @@
     "db:reset-owner-password": "node --import tsx prisma/reset-owner-password.ts",
     "db:reset": "node ops/safe-db-reset.mjs",
     "db:demo-reset": "node --import tsx prisma/demo-reset.ts",
+    "brand:render": "node ops/render-brand-assets.mjs",
     "generate:api": "nx build shared && ts-node --project apps/api/tsconfig.app.json --transpile-only apps/api/src/generate-openapi.ts && openapi-typescript apps/api/openapi.json -o apps/web/src/api/generated.ts && nx format:write --files=apps/api/openapi.json,apps/web/src/api/generated.ts",
     "verify:api": "pnpm generate:api && git diff --exit-code -- apps/api/openapi.json apps/web/src/api/generated.ts",
     "release:verify-tag": "node ops/verify-release-version.mjs"
