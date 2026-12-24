@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { useI18n } from './i18n';
 import { APP_VERSION } from './app-version';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
   Dialog,
   DialogTrigger,
@@ -146,25 +147,40 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function BrandLinks() {
+export function BrandLinks({ inMenu = false }: { inMenu?: boolean }) {
   const { t } = useI18n();
   const brand = useBranding();
+  const support = brand.supportUrl && (
+    <a
+      className={inMenu ? undefined : 'underline underline-offset-4'}
+      href={brand.supportUrl}
+      rel="noreferrer"
+      target="_blank"
+    >
+      {t('brand.support')}
+    </a>
+  );
   return (
-    <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-      {brand.supportUrl && (
-        <a
-          className="underline underline-offset-4"
-          href={brand.supportUrl}
-          rel="noreferrer"
-          target="_blank"
-        >
-          {t('brand.support')}
-        </a>
-      )}
+    <div
+      className={
+        inMenu
+          ? undefined
+          : 'flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-muted-foreground'
+      }
+    >
+      {!inMenu && support}
       <Dialog>
-        <DialogTrigger className="underline underline-offset-4">
-          {t('brand.about')}
-        </DialogTrigger>
+        {inMenu ? (
+          <DialogTrigger asChild>
+            <DropdownMenuItem onSelect={(event) => event.preventDefault()}>
+              {t('brand.about')}
+            </DropdownMenuItem>
+          </DialogTrigger>
+        ) : (
+          <DialogTrigger className="underline underline-offset-4">
+            {t('brand.about')}
+          </DialogTrigger>
+        )}
         <DialogContent className="max-w-[min(94vw,28rem)]">
           <DialogHeader>
             <DialogTitle>OpenClockwork {APP_VERSION}</DialogTitle>
@@ -196,6 +212,9 @@ export function BrandLinks() {
           </div>
         </DialogContent>
       </Dialog>
+      {inMenu && support && (
+        <DropdownMenuItem asChild>{support}</DropdownMenuItem>
+      )}
     </div>
   );
 }
