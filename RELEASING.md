@@ -25,6 +25,44 @@ public-contract impact. Use matching metadata in five places:
 5. Run `RELEASE_TAG=vMAJOR.MINOR.PATCH pnpm release:verify-tag` and the full CI
    suite.
 
+For 2.10.0, complete the [operator rehearsal](UPGRADING.md#required-for-2100)
+using frozen 2.9.0 images as well as fresh Solo, Team/QR and PIN stacks.
+For local candidates, use three **local** tags with no registry prefix in
+`OCW_TEST_API_IMAGE`, `OCW_TEST_WEB_IMAGE` and `OCW_TEST_BACKUP_IMAGE`.
+Build API and web with their respective Dockerfiles, and the [backup
+helper](docs/SECURITY_OPERATIONS.md) against that exact API. Pre-pull the
+explicit baseline and test-only database and proxy digests in the smoke
+scripts on a dedicated local engine. The upgrade test needs amd64 support.
+Use a guarded localhost PostgreSQL 16 test cluster with privileges to create
+temporary databases, a 16.x client, restic 0.20.0, OpenSSL supporting both
+X25519MLKEM768 and ML-DSA-65, and local Playwright Chromium, Firefox and
+WebKit. Use only a dedicated test database, never a deployment. Follow the
+existing API-E2E environment setup first. Build the production bundles.
+
+```sh
+pnpm nx run api-e2e:test-security-activation
+pnpm nx run api-e2e:test-security-storage
+pnpm nx run api-e2e:test-security-backup
+OCW_TEST_PWA_UPGRADE=true pnpm nx run api-e2e:test-security-browser
+pnpm nx run api-e2e:test-security-compose
+pnpm nx run api-e2e:test-security-upgrade
+pnpm nx run api-e2e:test-security-tls
+OCW_TEST_ARCHIVE_PROVIDER=true pnpm nx run api-e2e:test-ops
+```
+
+The worker transition uses the pinned 2.9.0 web image already on the local
+engine and fresh test accounts. It cannot replace a physical device test.
+Set `OCW_OPENSSL` and `OCW_TEST_OPENSSL` to the required executable if needed.
+Record the
+source tree, local build fingerprints, actual tools, timing and refusal
+cases. Check each locale, enrolled and unprepared accounts, distribution
+and revocation, alternate domain, legacy documents, interrupted transitions,
+two generations of encrypted backups, key loss and return to 2.9.0. Recheck
+real devices (including installed iPad kiosk and sleep/wake), client versions
+and actual proxy paths. A simulated authenticator, WebKit engine or successful
+TLS connection alone is not device or deployment evidence. Retain the
+existing CI, database upgrade and multi-process PIN checks.
+
 For 2.9.0, test an isolated 2.8.0 upgrade, a new installation and a
 production-shaped PIN stack with a non-owner runtime. Confirm account
 revocation, week boundaries, invalid CSV atomicity, branding reset and
@@ -53,13 +91,24 @@ annotated tag on the exact merge commit and push it:
 ```bash
 git switch main
 git pull --ff-only
-git tag -a v2.9.0 -m "OpenClockwork v2.9.0"
-git push origin v2.9.0
+git tag -a v2.10.0 -m "OpenClockwork v2.10.0"
+git push origin v2.10.0
 ```
 
-The release workflow verifies the tag and notes, runs Nx and API end-to-end
-tests, publishes the API and web images to GHCR, and finally creates a GitHub
-Release. Only the current section of `RELEASE_NOTES.md` is published; historical
+Protect stable tags, release approvals and package write access. Authorize
+only one publisher. The release workflow checks tag and notes, Nx and API
+tests, then builds API and web by digest for linux/amd64. Only the signing
+job receives OIDC. It signs index and platform subjects and produces signed
+provenance and component inventories. A separate job verifies both before
+adding version tags and reads back both. The release job re-checks them
+before creating a GitHub Release. Never promote an incomplete pair or rely
+on a mutable latest tag; no transaction spans two registry packages. If a
+step fails, stop clients and automated release consumers from promoting,
+preserve the last approved digests, record partial writes and investigate.
+Never move an existing stable tag. Have a separate decision for public
+release, registry verification and any automatic downstream rollouts.
+A local fixture cannot validate public issuer, transparency log, GHCR
+referrers, permissions or tag immutability. Only the current section of `RELEASE_NOTES.md` is published; historical
 release notes remain in the repository. GitHub appends a generated changelog
 using the categories in `.github/release.yml`.
 
@@ -70,10 +119,15 @@ pulled anonymously by self-hosted installations.
 ## Verify the published release
 
 ```bash
-docker pull ghcr.io/patrickschiller/openclockwork-api:2.9.0
-docker pull ghcr.io/patrickschiller/openclockwork-web:2.9.0
+version=2.10.0
+revision=$(git rev-parse "v$version^{commit}")
+node ops/verify-release-images.mjs "$version" "$revision" > pair.json &&
+  jq -r '.images[] | .image + "@" + .index' pair.json
 ```
 
+[Independently verify and pull by digest](docs/VERIFY_IMAGES.md), including
+the expected platform descriptor for **each** image (linux/amd64).
+Record the complete pair, workflow run, SBOM, identities and approved revision.
 Confirm that the GitHub Release is marked latest, contains the curated upgrade
 notes, links to the tag, and lists both image tags. Then perform the documented
 upgrade smoke test against a backed-up non-production installation.

@@ -5,7 +5,9 @@ import {
 } from '../app/server-error-i18n';
 
 type MessageKey = keyof typeof serverErrorEn;
-function errorKey(status: number, detail: string): MessageKey {
+function errorKey(status: number, detail: string, code?: string): MessageKey {
+  if (code === 'MFA_SETUP_REQUIRED') return 'errors.mfaSetup';
+  if (code === 'PASSWORD_RESET_CONFIRMATION') return 'errors.resetConfirmation';
   if (/last active (HR )?admin/i.test(detail)) return 'errors.lastAdmin';
   if (/personal login|supervisors require|grant a login/i.test(detail))
     return 'errors.loginRequired';
@@ -35,7 +37,7 @@ function errorKey(status: number, detail: string): MessageKey {
 }
 
 /** The document language follows the active UI even when browser storage is unavailable. */
-export function responseMessage(status: number, detail: string) {
+export function responseMessage(status: number, detail: string, code?: string) {
   const language =
     typeof document === 'undefined'
       ? 'en'
@@ -46,5 +48,5 @@ export function responseMessage(status: number, detail: string) {
       : language === 'de'
         ? serverErrorDe
         : serverErrorEn;
-  return catalog[errorKey(status, detail)];
+  return catalog[errorKey(status, detail, code)];
 }

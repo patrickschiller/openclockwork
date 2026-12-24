@@ -1,5 +1,9 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import {
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { SecurityConfig } from '../security/security.module';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { Role } from '@prisma/client';
@@ -16,6 +20,7 @@ export interface JwtPayload {
   /** Token type — guards against using a refresh-token as an access-token. */
   typ: TokenType;
   ver?: number;
+  exp?: number;
 }
 
 export interface JwtUser {
@@ -23,32 +28,52 @@ export interface JwtUser {
   email: string;
   role: Role;
   authVersion?: number;
+  sessionId?: string;
+  factorVerified?: boolean;
 }
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
-    config: ConfigService,
+    private readonly security: SecurityConfig,
     private readonly prisma: PrismaService,
   ) {
-    const secret = config.get<string>('JWT_SECRET');
-    if (!secret) throw new Error('JWT_SECRET is not configured');
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: secret,
+      algorithms: ['HS256'],
+      secretOrKeyProvider: (
+        _req: unknown,
+        token: string,
+        done: (err: Error | null, key?: string) => void,
+      ) => {
+        try {
+          done(null, security.keys.jwtSecret(token));
+        } catch {
+          done(new UnauthorizedException());
+        }
+      },
     });
   }
 
   async validate(payload: JwtPayload): Promise<JwtUser> {
-    if (!payload?.sub) throw new UnauthorizedException('Malformed token');
-    // Reject refresh tokens here — they belong only to /api/auth/refresh.
-    // Tokens issued before this guard existed lack `typ`; treat those as
-    // access tokens so existing sessions keep working.
-    if (payload.typ && payload.typ !== 'access') {
-      throw new UnauthorizedException(
-        'Refresh tokens are not valid for API access',
-      );
+    // Passport already verified the signature. Pre-session credentials are
+    // a retired authorization class, not an alternative to a live family.
+    // Preserve the forbidden response for signed legacy role claims.
+    if (
+      payload?.sub &&
+      payload.typ === undefined &&
+      payload.sid === undefined
+    ) {
+      throw new ForbiddenException('Session-bound credentials required');
+    }
+    if (
+      !payload?.sub ||
+      !payload.sid ||
+      payload.typ !== 'access' ||
+      !Number.isFinite(payload.exp)
+    ) {
+      throw new UnauthorizedException('Invalid access token');
     }
     const employee = await this.prisma.employee.findUnique({
       where: { id: payload.sub },
@@ -59,23 +84,30 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       (payload.ver ?? 0) !== employee.authVersion
     )
       throw new UnauthorizedException('Session no longer valid');
-    if (payload.sid) {
-      const session = await this.prisma.authSession.findFirst({
-        where: {
-          id: payload.sid,
-          employeeId: employee.id,
-          revokedAt: null,
-          expiresAt: { gt: new Date() },
-        },
-        select: { id: true },
-      });
-      if (!session) throw new UnauthorizedException('Session no longer valid');
-    }
+    const session = await this.prisma.authSession.findFirst({
+      where: {
+        id: payload.sid,
+        employeeId: employee.id,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { id: true, factorVerified: true },
+    });
+    if (
+      !session ||
+      employee.recoveryRequired ||
+      ((employee.mfaConfirmedAt ||
+        (this.security.policy.adminMfa && employee.role === 'HRAdmin')) &&
+        !session.factorVerified)
+    )
+      throw new UnauthorizedException('Session no longer valid');
     return {
       id: employee.id,
       email: employee.email,
       role: employee.role,
       authVersion: payload.ver ?? 0,
+      sessionId: session.id,
+      factorVerified: session.factorVerified,
     };
   }
 }

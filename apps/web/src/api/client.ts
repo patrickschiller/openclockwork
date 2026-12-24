@@ -1,3 +1,9 @@
+import {
+  readAccess,
+  refreshBrowser,
+  sameBrowserSession,
+  securityProfile,
+} from './browser-session';
 import { responseMessage } from './response-message';
 import type { components } from './generated';
 
@@ -1029,6 +1035,7 @@ export interface LoginResponse {
   employee: EmployeeProfile;
   /** True when the installation local calendar day matches the account birthday. */
   showBirthdayGreeting?: boolean;
+  passwordResetRecommended?: boolean;
 }
 
 export interface RefreshResponse {
@@ -1054,7 +1061,7 @@ function safeLocalStorage(): Storage | null {
 }
 
 function readToken(): string | null {
-  return safeLocalStorage()?.getItem(TOKEN_STORAGE_KEY) ?? null;
+  return readAccess(TOKEN_STORAGE_KEY);
 }
 
 function readRefreshToken(): string | null {
@@ -1242,7 +1249,8 @@ async function attempt(
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response = await attempt(path, init, readToken());
+  const original = readToken();
+  let response = await attempt(path, init, original);
 
   // 401 → try to refresh once, then retry the original request.
   // /auth/refresh and /auth/login are excluded — they can't refresh themselves.
@@ -1251,10 +1259,13 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     !path.startsWith('/api/auth/refresh') &&
     !path.startsWith('/api/auth/login')
   ) {
-    const fresh = await tryRefreshOnce();
+    const fresh = securityProfile.protectedBrowser
+      ? await refreshBrowser(original)
+      : await tryRefreshOnce();
     if (fresh) response = await attempt(path, init, fresh);
   }
 
+  if (!sameBrowserSession(original)) throw new ApiError(401, 'Session changed');
   if (!response.ok) {
     let message = `HTTP ${response.status}`;
     let code: string | undefined;
@@ -1277,7 +1288,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(
       response.status,
-      responseMessage(response.status, message),
+      responseMessage(response.status, message, code),
       code,
       rows,
       message,
@@ -1295,14 +1306,19 @@ export async function downloadAuthenticated(
     fetch(`${baseUrl}${path}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     });
-  let response = await fetchOnce(readToken());
+  const original = readToken();
+  let response = await fetchOnce(original);
   if (response.status === 401) {
-    const fresh = await tryRefreshOnce();
+    const fresh = securityProfile.protectedBrowser
+      ? await refreshBrowser(original)
+      : await tryRefreshOnce();
     if (fresh) response = await fetchOnce(fresh);
   }
   if (!response.ok)
     throw new ApiError(response.status, `Download failed (${response.status})`);
-  const url = URL.createObjectURL(await response.blob());
+  const blob = await response.blob();
+  if (!sameBrowserSession(original)) throw new ApiError(401, 'Session changed');
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = fileName;
@@ -1987,12 +2003,15 @@ export const api = {
       });
     let res = await fetchOnce(token);
     if (res.status === 401) {
-      const fresh = await tryRefreshOnce();
+      const fresh = securityProfile.protectedBrowser
+        ? await refreshBrowser(token)
+        : await tryRefreshOnce();
       if (fresh) res = await fetchOnce(fresh);
     }
     if (!res.ok)
       throw new ApiError(res.status, `Download failed (${res.status})`);
     const blob = await res.blob();
+    if (!sameBrowserSession(token)) throw new ApiError(401, 'Session changed');
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

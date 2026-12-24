@@ -11,13 +11,38 @@ Ein-/Aus anschließend ausdrücklich. [PIN-Betrieb und Audit](TERMINAL_AUTH_OPER
 und die [isolierte Docker-PIN-Testversion](LOCAL_PIN_DOCKER_TEST.de.md) ergänzen
 diese bestehende QR-/HTTPS-Anleitung.
 
+## Beim Update auf 2.10.0
+
+- Vorherige Adresse einschließlich Port, Gerätebindung und funktionierende
+  HTTPS-Konfiguration erhalten. Ohne Aktivierung des Browserprofils ist keine
+  Neukopplung allein wegen des Updates vorgesehen. Niemals den Speicher vor
+  der Übernahme löschen. Eine ursprüngliche Kopplung in der installierten App
+  dort aktualisieren, nicht in einem Safari-Tab: die Speicher können getrennt
+  sein. Keine Zugangsdaten kopieren oder fotografieren.
+- Beim Wechsel zum geschützten Browserprofil übertragen zwei bestätigte
+  Schritte die gültige Bindung auf ein sicheres HttpOnly-Gerätecookie. Erst
+  nach Bestätigung wird der alte lokale Wert entfernt. Bei Unterbrechung
+  dieselbe App erneut öffnen, Verbindung und Cookie-Zulassung prüfen. Bei
+  Widerruf, verlorener Bindung oder neuer Domain durch HR kontrolliert
+  neu koppeln. Die Mitarbeiteranmeldung bleibt davon getrennt.
+- Safari und Home-Screen-App mit Testdaten separat prüfen: Update, Neustart,
+  Netzverlust, Schlafen/Aufwachen, QR, PIN, Kamera sowie erneute Verbindung.
+  Falls die Cookies gesperrt sind, nicht auf sichtbare Tokens zurückstellen.
+  Keine echte PIN, Namen, Cookies oder Kopplungslinks protokollieren.
+- [TLS-Pilot und Rückweg](HYBRID_TLS.md): Zertifikat (Identität), Gruppe
+  (Schlüsselvereinbarung) und Nutzdatenverschlüsselung sind verschiedene
+  Prüfungen. Ohne Nachweis der Gruppe am tatsächlichen Endpunkt ist der
+  Hybridstatus unbekannt. Für striktes TLS sind die funktionierende App
+  **und** die Messung der benötigten Verbindungen am Gerät erforderlich.
+  Bleibt ein Test offen, bisheriges freigegebenes HTTPS beibehalten.
+
 ## Sicherheitsmodell in Kürze
 
 - Nur ein `HRAdmin` darf Terminals anlegen, ändern, koppeln, neu koppeln,
   deaktivieren oder dauerhaft löschen.
 - Ein neuer Kiosk wird über einen einmalig verwendbaren Pairing-Code bzw.
   Pairing-Link gekoppelt. Danach entfernt die Anwendung das Geheimnis aus der
-  sichtbaren URL und speichert nur das widerrufbare Geräte-Credential lokal.
+  sichtbaren URL und hält nur die widerrufbare Gerätebindung (im geschützten Profil per HttpOnly-Cookie).
 - Das Kiosk-Credential kann keine normalen Zeit-/Admin-/Personal-APIs aufrufen.
   PIN-Buchungen benötigen zusätzlich einen geprüften Mitarbeiter-PIN, eine
   gerätegebundene Challenge und eine kurzlebige einmalige Buchungsfreigabe.
@@ -491,6 +516,20 @@ auf dem konkreten Gerät statt.
   Messwerte und passen Sie Radius sowie maximale Ungenauigkeit getrennt an.
 - Eine vom Gerät gemeldete zu große Ungenauigkeit wird bewusst serverseitig
   abgewiesen.
+
+### „Geräteübernahme nicht bestätigt“ nach einem Neustart
+
+- Öffnen Sie den Kiosk über **dasselbe Symbol auf dem Home-Bildschirm** wie
+  bei der Kopplung, nicht in einem Safari-Tab. Löschen Sie keine Website-Daten
+  und koppeln Sie das Gerät nicht vorsorglich neu.
+- Scheitert „Erneut versuchen“ wiederholt, prüfen Sie bei einer HTTP-Antwort
+  `403` auf die Geräteübernahme die Antwort für `/kiosk` am äußeren Proxy.
+  Sie muss genau einmal `Referrer-Policy: strict-origin` enthalten.
+  Mit `no-referrer` fehlte bei unserem iPad-Test der erwartete Origin bei
+  der Übernahme. Die Origin- und CSRF-Prüfungen der API müssen aktiv bleiben.
+- Nach der Korrektur die App vollständig schließen und über das gleiche Symbol
+  erneut öffnen. Der QR-Code muss auch beim zweiten Start ohne erneute Kopplung
+  erscheinen.
 
 ### Kiosk zeigt einen alten oder keinen QR-Code
 

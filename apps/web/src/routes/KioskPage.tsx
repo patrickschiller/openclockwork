@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label';
 import { useBranding, brandingPath } from '../app/branding';
 import { BrandMark } from '../app/BrandMark';
 import { LanguageToggle } from '../app/LanguageToggle';
+import { BrowserFailure, securityProfile } from '../api/browser-session';
 import { useAuth } from '../app/auth';
 import { useI18n } from '../app/i18n';
 import { useOnline } from '../app/use-online';
@@ -29,6 +30,7 @@ import { KioskPinPanel } from './KioskPinPanel';
 import {
   loadKioskState,
   pairTerminal,
+  previousDeviceUnavailable,
   readTerminalDeviceToken,
   storeTerminalDeviceToken,
   type KioskStateDto,
@@ -115,9 +117,11 @@ export function KioskPage() {
     } catch (refreshError) {
       setQrDataUrl(null);
       setError(
-        refreshError instanceof Error
-          ? refreshError.message
-          : t('kiosk.refreshFailed'),
+        refreshError instanceof BrowserFailure
+          ? t('security.' + refreshError.reason)
+          : refreshError instanceof Error
+            ? refreshError.message
+            : t('kiosk.refreshFailed'),
       );
       if (!readTerminalDeviceToken()) {
         setDeviceToken(null);
@@ -145,9 +149,11 @@ export function KioskPage() {
         setPairingCode('');
       } catch (pairError) {
         setError(
-          pairError instanceof Error
-            ? pairError.message
-            : t('kiosk.pairFailed'),
+          pairError instanceof BrowserFailure
+            ? t('security.' + pairError.reason)
+            : pairError instanceof Error
+              ? pairError.message
+              : t('kiosk.pairFailed'),
         );
       } finally {
         setPairing(false);
@@ -263,6 +269,9 @@ export function KioskPage() {
               </CardTitle>
               <p className="text-sm text-muted-foreground">
                 {t('kiosk.setupDescription')}
+                {securityProfile.protectedBrowser &&
+                  previousDeviceUnavailable() &&
+                  ' ' + t('security.deviceUnavailable')}
               </p>
             </CardHeader>
             <CardContent className="space-y-5">

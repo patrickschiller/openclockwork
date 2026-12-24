@@ -8,8 +8,21 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import {
+  FactorsService,
+  FactorStepRequired,
+  type FactorContext,
+} from '../security/factors.service';
+import { SecurityConfig } from '../security/security.module';
 import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcrypt';
+import {
+  hashPassword,
+  HashQueueFull,
+  canUpgrade,
+  isBcrypt,
+  verifyPassword,
+  passwordAllowed,
+} from '../security/passwords';
 import { ThemePreference, type Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -31,14 +44,10 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
 const ACCOUNT_ATTEMPT_LIMIT = 5;
 const SOURCE_ATTEMPT_LIMIT = 100;
-// A fixed cost-10 bcrypt hash keeps unknown accounts on the same expensive
-// password-verification path as production employee accounts.
-const DUMMY_PASSWORD_HASH =
-  '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
-
 interface LoginLimitKey {
   key: string;
   limit: number;
+  reservedWindow?: Date;
 }
 
 @Injectable()
@@ -46,6 +55,8 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly security: SecurityConfig,
+    private readonly factors: FactorsService,
     private readonly installation: InstallationService,
   ) {}
 
@@ -53,6 +64,7 @@ export class AuthService {
     email: string,
     password: string,
     source: string,
+    context?: FactorContext,
   ): Promise<LoginResponse> {
     const normalizedEmail = email.trim().toLowerCase();
     const limitKeys = this.loginLimitKeys(normalizedEmail, source);
@@ -64,10 +76,17 @@ export class AuthService {
       this.prisma.employee.findUnique({ where: { email: normalizedEmail } }),
       this.installation.getSettings(),
     ]);
-    const passwordMatches = await bcrypt.compare(
+    // A capacity refusal is not an incorrect password. Release just this
+    // reservation without resetting preceding failures or a parallel lock.
+    const unavailable = async (error: unknown): Promise<never> => {
+      if (error instanceof HashQueueFull)
+        await this.completeSuccessfulLogin(limitKeys, true);
+      throw error;
+    };
+    const passwordMatches = await verifyPassword(
       password,
-      employee?.passwordHash ?? DUMMY_PASSWORD_HASH,
-    );
+      employee?.passwordHash,
+    ).catch(unavailable);
     const actorAllowed =
       employee?.isActive &&
       (settings.mode !== 'Solo' || settings.ownerEmployeeId === employee.id);
@@ -79,7 +98,29 @@ export class AuthService {
     ) {
       throw new UnauthorizedException('Invalid credentials');
     }
-    await this.completeSuccessfulLogin(limitKeys);
+    const protectedAccount =
+      !!employee.mfaConfirmedAt ||
+      employee.recoveryRequired ||
+      (this.security.policy.adminMfa && employee.role === 'HRAdmin');
+    let factorVerified = false;
+    if (protectedAccount) {
+      try {
+        factorVerified = await this.factors.authenticate(employee, context);
+      } catch (error) {
+        if (error instanceof FactorStepRequired)
+          await this.completeSuccessfulLogin(limitKeys, true);
+        throw error;
+      }
+    }
+    if (
+      !protectedAccount &&
+      (context?.challengeId || context?.assertion || context?.recoveryCode)
+    )
+      throw new UnauthorizedException('Invalid credentials');
+    const upgrade = canUpgrade(password, employee.passwordHash);
+    const replacement = upgrade
+      ? await hashPassword(password).catch(unavailable)
+      : null;
 
     const sessionId = randomUUID();
     const issued = await this.issueTokenPair(sessionId, {
@@ -88,18 +129,52 @@ export class AuthService {
       role: employee.role,
       ver: employee.authVersion,
     });
-    await this.prisma.authSession.create({
-      data: {
-        id: sessionId,
-        employeeId: employee.id,
-        refreshTokenHash: issued.refreshTokenHash,
-        expiresAt: issued.refreshExpiresAt,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(7261500)`;
+      await this.lockEmployeeAuth(tx, employee.id);
+      // Lock the account also against owner/HR recovery outside this service.
+      await tx.$queryRaw`SELECT id FROM "Employee" WHERE id=${employee.id}::uuid FOR UPDATE`;
+      const current = await tx.employee.findUnique({
+        where: { id: employee.id },
+      });
+      const mode = await this.installation.getSettings(tx);
+      if (
+        !current?.isActive ||
+        current.email !== employee.email ||
+        current.role !== employee.role ||
+        current.authVersion !== employee.authVersion ||
+        current.passwordHash !== employee.passwordHash ||
+        !!current.mfaConfirmedAt !== !!employee.mfaConfirmedAt ||
+        current.recoveryRequired ||
+        mode.revision !== settings.revision ||
+        (mode.mode === 'Solo' && mode.ownerEmployeeId !== employee.id)
+      )
+        throw new UnauthorizedException('Invalid credentials');
+      if (replacement)
+        await tx.employee.update({
+          where: { id: current.id },
+          data: { passwordHash: replacement },
+        });
+      await tx.authSession.create({
+        data: {
+          transport: context?.transport ?? 'bearer',
+          factorVerified,
+          id: sessionId,
+          initialKeyId: this.security.keys.require('jwt').id,
+          employeeId: employee.id,
+          refreshTokenHash: issued.refreshTokenHash,
+          expiresAt: issued.refreshExpiresAt,
+        },
+      });
     });
+    await this.completeSuccessfulLogin(limitKeys);
     const showBirthdayGreeting =
       settings.mode === 'Team' && isBirthdayToday(employee.birthDate);
     return {
       ...issued.tokens,
+      ...(isBcrypt(employee.passwordHash) && !upgrade
+        ? { passwordResetRecommended: true }
+        : {}),
       employee: this.toProfile(employee),
       showBirthdayGreeting,
     };
@@ -119,6 +194,7 @@ export class AuthService {
     employeeId: string,
     currentPassword: string,
     newPassword: string,
+    factorVerified = false,
   ) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
@@ -126,17 +202,43 @@ export class AuthService {
     if (
       !employee?.isActive ||
       !employee.passwordHash ||
-      !(await bcrypt.compare(currentPassword, employee.passwordHash))
+      !(await verifyPassword(currentPassword, employee.passwordHash))
     )
       throw new UnauthorizedException('Current password is incorrect');
-    const passwordHash = await bcrypt.hash(newPassword, 10);
+    if (
+      isBcrypt(employee.passwordHash) &&
+      !canUpgrade(currentPassword, employee.passwordHash) &&
+      !factorVerified
+    )
+      throw new UnauthorizedException({
+        code: 'PASSWORD_RESET_CONFIRMATION',
+        message: 'Confirm with a registered factor or use authorized recovery',
+      });
+    if (
+      !passwordAllowed(
+        newPassword,
+        this.security.policy.strongPasswords,
+        'self',
+      )
+    )
+      throw new BadRequestException({
+        code: 'PASSWORD_POLICY',
+        message: 'Password length outside configured range',
+      });
+    const passwordHash = await hashPassword(newPassword);
     const changed = await this.prisma.$transaction(async (tx) => {
       await this.lockEmployeeAuth(tx, employeeId);
       const result = await tx.employee.updateMany({
-        where: { id: employeeId, passwordHash: employee.passwordHash },
+        where: {
+          id: employeeId,
+          isActive: true,
+          authVersion: employee.authVersion,
+          passwordHash: employee.passwordHash,
+        },
         data: { passwordHash, authVersion: { increment: 1 } },
       });
       if (result.count) {
+        await tx.factorTransaction.deleteMany({ where: { employeeId } });
         await tx.authSession.updateMany({
           where: { employeeId, revokedAt: null },
           data: { revokedAt: new Date() },
@@ -209,14 +311,22 @@ export class AuthService {
     };
   }
 
-  async refresh(refreshToken: string): Promise<RefreshResponse> {
+  async refresh(
+    refreshToken: string,
+    transport: 'bearer' | 'browser' = 'bearer',
+  ): Promise<RefreshResponse> {
     let payload: JwtPayload;
     try {
       payload = await this.jwt.verifyAsync<JwtPayload>(refreshToken);
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
     }
-    if (payload.typ !== 'refresh' || !payload.sid || !payload.sub) {
+    if (
+      payload.typ !== 'refresh' ||
+      !payload.sid ||
+      !payload.sub ||
+      !Number.isFinite(payload.exp)
+    ) {
       throw new UnauthorizedException('Invalid refresh token');
     }
     const employeeId = payload.sub;
@@ -231,6 +341,11 @@ export class AuthService {
         tx.employee.findUnique({ where: { id: employeeId } }),
       ]);
       const now = new Date();
+      if (
+        session &&
+        (session.transport !== transport || session.employeeId !== employeeId)
+      )
+        return null;
       const sessionMatches =
         session?.employeeId === employeeId &&
         !session.revokedAt &&
@@ -242,7 +357,11 @@ export class AuthService {
         !sessionMatches ||
         !employeeMatches ||
         !employee.email ||
-        !employee.passwordHash
+        !employee.passwordHash ||
+        employee.recoveryRequired ||
+        ((employee.mfaConfirmedAt ||
+          (this.security.policy.adminMfa && employee.role === 'HRAdmin')) &&
+          !session?.factorVerified)
       ) {
         // A validly signed token for an existing family that is no longer the
         // current token is a replay. Revoke the family so the token minted by
@@ -275,7 +394,10 @@ export class AuthService {
     return tokens;
   }
 
-  async logout(refreshToken: string): Promise<void> {
+  async logout(
+    refreshToken: string,
+    transport: 'bearer' | 'browser' = 'bearer',
+  ): Promise<void> {
     let payload: JwtPayload;
     try {
       // Logout remains useful when the short-lived access or refresh token has
@@ -286,7 +408,13 @@ export class AuthService {
     } catch {
       return;
     }
-    if (payload.typ !== 'refresh' || !payload.sid || !payload.sub) return;
+    if (
+      payload.typ !== 'refresh' ||
+      !payload.sid ||
+      !payload.sub ||
+      !Number.isFinite(payload.exp)
+    )
+      return;
     const employeeId = payload.sub;
     const sessionId = payload.sid;
     await this.prisma.$transaction(async (tx) => {
@@ -294,6 +422,7 @@ export class AuthService {
       await tx.authSession.updateMany({
         where: {
           id: sessionId,
+          transport,
           employeeId,
           revokedAt: null,
         },
@@ -375,13 +504,15 @@ export class AuthService {
       }
 
       let retryAfter = 0;
-      for (const { key, limit } of keys) {
+      for (const reservation of keys) {
+        const { key, limit } = reservation;
         const current = rowsByKey.get(key);
         const reset =
           !current ||
           now.getTime() - current.windowStartedAt.getTime() >= LOGIN_WINDOW_MS;
         const attemptCount = reset ? 1 : current.attemptCount + 1;
         const windowStartedAt = reset ? now : current.windowStartedAt;
+        reservation.reservedWindow = windowStartedAt;
         const windowExpiresAt = windowStartedAt.getTime() + LOGIN_WINDOW_MS;
         const lockedUntil =
           attemptCount > limit
@@ -419,26 +550,29 @@ export class AuthService {
     });
   }
 
-  private async completeSuccessfulLogin(keys: LoginLimitKey[]): Promise<void> {
+  private async completeSuccessfulLogin(
+    keys: LoginLimitKey[],
+    intermediate = false,
+  ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await this.lockLoginKeys(tx, keys);
-      await tx.loginAttemptState.deleteMany({ where: { key: keys[0].key } });
-      const source = await tx.loginAttemptState.findUnique({
-        where: { key: keys[1].key },
-      });
       const now = new Date();
-      // Remove only this successful request's reservation. If other parallel
-      // attempts already locked the source, preserving that lock takes priority.
-      if (source && (!source.lockedUntil || source.lockedUntil <= now)) {
-        if (source.attemptCount <= 1) {
-          await tx.loginAttemptState.delete({ where: { key: source.key } });
+      // Refund only this reservation. A verified password awaiting a
+      // passkey does not clear account failures, a parallel lock, or a new window.
+      for (const { key, reservedWindow } of keys) {
+        const state = await tx.loginAttemptState.findUnique({ where: { key } });
+        if (
+          !state ||
+          state.windowStartedAt.getTime() !== reservedWindow?.getTime() ||
+          (state.lockedUntil && state.lockedUntil > now)
+        )
+          continue;
+        if ((!intermediate && key === keys[0].key) || state.attemptCount <= 1) {
+          await tx.loginAttemptState.delete({ where: { key } });
         } else {
           await tx.loginAttemptState.update({
-            where: { key: source.key },
-            data: {
-              attemptCount: { decrement: 1 },
-              lockedUntil: null,
-            },
+            where: { key },
+            data: { attemptCount: { decrement: 1 }, lockedUntil: null },
           });
         }
       }

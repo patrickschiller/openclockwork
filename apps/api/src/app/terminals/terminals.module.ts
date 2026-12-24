@@ -1,3 +1,4 @@
+import { BrowserDeviceController } from './browser-device.controller';
 import { Global, Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { TerminalDeviceGuard } from './terminal-device.guard';
@@ -16,6 +17,7 @@ import { TerminalAuthController } from './terminal-auth.controller';
 @Module({
   imports: [AuthModule],
   controllers: [
+    BrowserDeviceController,
     TerminalAuthController,
     TerminalCredentialsController,
     TerminalsController,

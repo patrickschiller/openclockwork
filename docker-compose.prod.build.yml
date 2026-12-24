@@ -5,6 +5,9 @@
 #     --env-file .env.prod up -d --build
 
 services:
+  security:
+    image: openclockwork-api:local
+    pull_policy: never
   api:
     image: openclockwork-api:local
     pull_policy: never

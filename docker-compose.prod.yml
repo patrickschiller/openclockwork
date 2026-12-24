@@ -1,14 +1,56 @@
 # Production-flavoured stack for a single-host deployment.
 #
 # Usage:
-#   docker compose -f docker-compose.prod.yml --env-file .env.prod pull
-#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+#   Read UPGRADING.md before pulling; for a fresh deployment see
+#   docs/CONTAINER_DEPLOYMENT.md. Do not copy new defaults over a live file.
 #
 # Required env (see .env.prod.example):
 #   OPENCLOCKWORK_VERSION
 #   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
 #   DATABASE_URL  (must match the postgres credentials above)
 #   JWT_SECRET, TERMINAL_QR_SECRET, ERP_API_KEY, CRON_API_KEY, API_CORS_ORIGINS
+
+x-application: &application
+  NODE_ENV: production
+  API_PORT: 3000
+  # Wall-clock timezone for core-time + off-hours reasoning.
+  TZ: ${TZ:-UTC}
+  JWT_SECRET: ${JWT_SECRET:-}
+  # Keep QR signing cryptographically separate from interactive JWTs.
+  TERMINAL_QR_SECRET: ${TERMINAL_QR_SECRET:-}
+  TERMINAL_CHALLENGE_TTL_SECONDS: ${TERMINAL_CHALLENGE_TTL_SECONDS:-45}
+  TERMINAL_PAIRING_TTL_SECONDS: ${TERMINAL_PAIRING_TTL_SECONDS:-600}
+  ERP_API_KEY: ${ERP_API_KEY:-}
+  CRON_API_KEY: ${CRON_API_KEY:-}
+  API_CORS_ORIGINS: ${API_CORS_ORIGINS}
+  # Pass through legacy settings so the API can reject unsupported values.
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-}
+  ATTACHMENTS_DIR: ${ATTACHMENTS_DIR:-/app/data/attachments}
+  OCW_STRONG_PASSWORDS: ${OCW_STRONG_PASSWORDS:-}
+  OCW_BROWSER_ORIGIN: ${OCW_BROWSER_ORIGIN:-}
+  OCW_ADMIN_MFA: ${OCW_ADMIN_MFA:-}
+  OCW_ENCRYPT_ATTACHMENTS: ${OCW_ENCRYPT_ATTACHMENTS:-}
+  OCW_HARDEN_KEYS: ${OCW_HARDEN_KEYS:-}
+  OCW_RESTRICTED_RUNTIME: ${OCW_RESTRICTED_RUNTIME:-}
+  OCW_SHARED_DEMO: ${OCW_SHARED_DEMO:-}
+  OCW_REPLICA_ID: ${OCW_REPLICA_ID:-}
+  OCW_REPLICA_IDS: ${OCW_REPLICA_IDS:-}
+  ATTACHMENT_KEK: ${ATTACHMENT_KEK:-}
+  JWT_SECRET_FILE: ${JWT_SECRET_FILE:-}
+  JWT_SECRET_RING: ${JWT_SECRET_RING:-}
+  JWT_SECRET_RING_FILE: ${JWT_SECRET_RING_FILE:-}
+  TERMINAL_QR_SECRET_FILE: ${TERMINAL_QR_SECRET_FILE:-}
+  TERMINAL_QR_SECRET_RING: ${TERMINAL_QR_SECRET_RING:-}
+  TERMINAL_QR_SECRET_RING_FILE: ${TERMINAL_QR_SECRET_RING_FILE:-}
+  ERP_API_KEY_FILE: ${ERP_API_KEY_FILE:-}
+  ERP_API_KEY_RING: ${ERP_API_KEY_RING:-}
+  ERP_API_KEY_RING_FILE: ${ERP_API_KEY_RING_FILE:-}
+  CRON_API_KEY_FILE: ${CRON_API_KEY_FILE:-}
+  CRON_API_KEY_RING: ${CRON_API_KEY_RING:-}
+  CRON_API_KEY_RING_FILE: ${CRON_API_KEY_RING_FILE:-}
+  ATTACHMENT_KEK_FILE: ${ATTACHMENT_KEK_FILE:-}
+  ATTACHMENT_KEK_RING: ${ATTACHMENT_KEK_RING:-}
+  ATTACHMENT_KEK_RING_FILE: ${ATTACHMENT_KEK_RING_FILE:-}
 
 services:
   db:
@@ -26,6 +68,31 @@ services:
       timeout: 5s
       retries: 10
 
+  # Explicit one-off tool using the target image. Never starts the API or
+  # runs migrations. Preflight sets the Postgres transaction read-only too.
+  security:
+    profiles: ['maintenance']
+    image: ${OPENCLOCKWORK_API_IMAGE:-ghcr.io/patrickschiller/openclockwork-api:${OPENCLOCKWORK_VERSION}}
+    restart: 'no'
+    read_only: true
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    environment:
+      <<: *application
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:-${DATABASE_URL}}
+      OCW_RUNTIME_ROLE: ${TERMINAL_RUNTIME_DB_ROLE:-openclockwork_runtime}
+      OCW_WEB_VERSION: ${OPENCLOCKWORK_VERSION}
+      OPENCLOCKWORK_DB_VOLUME: ${OPENCLOCKWORK_DB_VOLUME:-openclockwork-db-data-prod}
+      OPENCLOCKWORK_ATTACHMENTS_VOLUME: ${OPENCLOCKWORK_ATTACHMENTS_VOLUME:-openclockwork-attachments-prod}
+      OCW_ARCHIVED_AUDIT_IDS: ${OCW_ARCHIVED_AUDIT_IDS:-}
+      OCW_REPLICA_REPORTS: ${OCW_REPLICA_REPORTS:-}
+    volumes:
+      - openclockwork-attachments:/app/data/attachments:ro
+    entrypoint: ['node', '--import', 'tsx', 'ops/security.ts']
+    command: ['preflight']
+
   api:
     image: ${OPENCLOCKWORK_API_IMAGE:-ghcr.io/patrickschiller/openclockwork-api:${OPENCLOCKWORK_VERSION}}
     restart: unless-stopped
@@ -33,31 +100,18 @@ services:
       db:
         condition: service_healthy
     environment:
-      NODE_ENV: production
-      API_PORT: 3000
-      # Wall-clock timezone for core-time + off-hours reasoning.
-      TZ: ${TZ:-UTC}
+      <<: *application
       DATABASE_URL: ${DATABASE_URL}
-      JWT_SECRET: ${JWT_SECRET}
-      # Keep QR signing cryptographically separate from interactive JWTs.
-      TERMINAL_QR_SECRET: ${TERMINAL_QR_SECRET:?Set an independent TERMINAL_QR_SECRET in .env.prod}
-      TERMINAL_CHALLENGE_TTL_SECONDS: ${TERMINAL_CHALLENGE_TTL_SECONDS:-45}
-      TERMINAL_PAIRING_TTL_SECONDS: ${TERMINAL_PAIRING_TTL_SECONDS:-600}
-      ERP_API_KEY: ${ERP_API_KEY}
-      CRON_API_KEY: ${CRON_API_KEY}
-      API_CORS_ORIGINS: ${API_CORS_ORIGINS}
-      # Pass through legacy settings so the API can reject unsupported values.
-      STORAGE_BACKEND: ${STORAGE_BACKEND:-}
-      ATTACHMENTS_DIR: ${ATTACHMENTS_DIR:-/app/data/attachments}
     volumes:
       - openclockwork-attachments:/app/data/attachments
-    # Apply pending migrations on container start, then hand off to the API.
+    # Validate required key sources before the legacy automatic migration.
+    # Use the security service first for the complete read-only inventory.
     # Idempotent: prisma skips already-applied migrations.
     command:
       [
         'sh',
         '-c',
-        './node_modules/.bin/prisma migrate deploy && exec node dist/main.js',
+        'node --import tsx ops/security.ts validate-keys && ./node_modules/.bin/prisma migrate deploy && exec node dist/main.js',
       ]
     expose:
       - '3000'
@@ -69,6 +123,7 @@ services:
       api:
         condition: service_healthy
     environment:
+      API_UPSTREAM: ${API_UPSTREAM:-http://api:3000}
       SUPPORT_URL: ${SUPPORT_URL-https://github.com/sponsors/patrickschiller}
     ports:
       - '${WEB_BIND_ADDRESS:+${WEB_BIND_ADDRESS}:}${WEB_PORT:-8080}:8080'

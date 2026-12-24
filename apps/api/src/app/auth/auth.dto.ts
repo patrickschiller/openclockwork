@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ThemePreference } from '@prisma/client';
+import { ThemePreference, Role } from '@prisma/client';
 import {
   IsEmail,
   IsEnum,
@@ -56,7 +56,16 @@ export class ChangePasswordDto {
   @MinLength(1)
   @MaxLength(200)
   currentPassword!: string;
-  @ApiProperty() @IsString() @MinLength(12) @MaxLength(72) newPassword!: string;
+  @ApiProperty({
+    minLength: 12,
+    maxLength: 128,
+    description:
+      '12–72 code points in compatibility mode; 15–128 with the strong policy.',
+  })
+  @IsString()
+  @MinLength(12)
+  @MaxLength(128)
+  newPassword!: string;
 }
 
 export class UpdateOwnProfileDto {
@@ -75,6 +84,7 @@ export interface EmployeeProfile {
 }
 
 export interface LoginResponse {
+  passwordResetRecommended?: boolean;
   accessToken: string;
   refreshToken: string;
   /** Seconds until the access token expires. */
@@ -89,7 +99,7 @@ export class EmployeeProfileDto {
   @ApiProperty({ format: 'email' }) email!: string;
   @ApiProperty() firstName!: string;
   @ApiProperty() lastName!: string;
-  @ApiProperty() role!: string;
+  @ApiProperty({ enum: Role, enumName: 'Role' }) role!: Role;
   @ApiProperty({ enum: ThemePreference, enumName: 'ThemePreference' })
   themePreference!: ThemePreference;
 }
@@ -99,6 +109,12 @@ export class EmployeeProfileDto {
  * is a plain boolean; the birth date itself never leaves the server.
  */
 export class LoginResponseDto {
+  @ApiProperty({
+    required: false,
+    description:
+      'Legacy bcrypt ambiguity; use independently confirmed recovery.',
+  })
+  passwordResetRecommended?: boolean;
   @ApiProperty() accessToken!: string;
   @ApiProperty() refreshToken!: string;
   @ApiProperty({

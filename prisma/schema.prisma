@@ -118,6 +118,12 @@ enum AbsenceKind {
 // -------------------------------------------------------------
 
 model Employee {
+  passkeys             WebPasskey[]
+  factorTransactions   FactorTransaction[]
+  recoveryCodes        WebRecoveryCode[]
+  mfaConfirmedAt       DateTime?
+  recoveryVerifiedAt   DateTime?
+  recoveryRequired     Boolean @default(false)
   id                            String                        @id @default(uuid()) @db.Uuid
   personalNo                    String                        @unique
   firstName                     String
@@ -194,6 +200,9 @@ model Employee {
 /// A server-side refresh-token family. Only the hash of the currently valid
 /// refresh token is stored; every successful refresh atomically replaces it.
 model AuthSession {
+  transport       String    @default("bearer") @db.VarChar(12)
+  factorVerified  Boolean   @default(false)
+  initialKeyId    String    @default("1") @db.VarChar(40)
   id               String    @id @default(uuid()) @db.Uuid
   employeeId       String    @db.Uuid
   employee         Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
@@ -392,6 +401,9 @@ model Terminal {
 /// A separately authenticated kiosk installation. Only a hash of the bearer
 /// credential is persisted so a database read does not reveal device tokens.
 model TerminalDevice {
+  cookieOnly       Boolean   @default(false)
+  pendingTokenHash String?   @unique @db.Char(64)
+  pendingExpiresAt DateTime?
   id         String              @id @default(uuid()) @db.Uuid
   terminalId String              @db.Uuid
   terminal   Terminal            @relation(fields: [terminalId], references: [id], onDelete: Cascade)
@@ -409,6 +421,7 @@ model TerminalDevice {
 /// One opaque, short-lived QR challenge. Redemptions are recorded atomically;
 /// each employee may use the displayed challenge at most once.
 model TerminalChallenge {
+  qrKeyId             String   @default("1") @db.VarChar(40)
   id                  String                        @id @default(uuid()) @db.Uuid
   terminalId          String                        @db.Uuid
   terminal            Terminal                      @relation(fields: [terminalId], references: [id], onDelete: Cascade)
@@ -511,6 +524,9 @@ model Request {
 // (SpecialLeave) where a Beleg is often required. Bytes live in the
 // attachment directory. The DB row carries metadata and the storage key.
 model RequestAttachment {
+  storageFormat String  @default("plain-v1") @db.VarChar(40)
+  kekVersion    String? @db.VarChar(40)
+  wrappedKey    Bytes?
   id           String   @id @default(uuid()) @db.Uuid
   requestId    String   @db.Uuid
   request      Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
@@ -945,4 +961,82 @@ model ShiftPlanEvent {
   effectiveOn DateTime? @db.Date
   details     Json
   @@unique([planId, revision])
+}
+
+/// Singleton. A protected installation may not silently fall back to compatibility.
+/// The manifest contains only public key identifiers and acceptance windows.
+model SecurityPolicy {
+  id               Int      @id @default(1)
+  installationId   String   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  browserOrigin    String?
+  strongPasswords  Boolean  @default(false)
+  adminMfa         Boolean  @default(false)
+  encryptFiles     Boolean  @default(false)
+  restrictedRole   Boolean  @default(false)
+  keyManifest      String?
+  /// Installation-bound checks for high-entropy keys; never part of logs or API reports.
+  keyChecks        String?
+  revision         Int      @default(0)
+  changedAt        DateTime @default(now()) @updatedAt
+}
+
+model WebPasskey {
+  id          String   @id
+  employeeId  String   @db.Uuid
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  publicKey   Bytes
+  counter     BigInt
+  rpId        String
+  createdAt   DateTime @default(now())
+  lastUsedAt  DateTime?
+
+  @@index([employeeId])
+}
+
+/// Short-lived one-use WebAuthn challenges, not login credentials.
+model FactorTransaction {
+  id          String   @id @default(uuid()) @db.Uuid
+  employeeId  String   @db.Uuid
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  purpose     String   @db.VarChar(32)
+  challenge   String   @unique
+  binding     String   @db.Char(64)
+  authVersion Int
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+  @@index([employeeId])
+}
+
+model WebRecoveryCode {
+  hash       String   @id @db.Char(64)
+  employeeId String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  emergency  Boolean  @default(false)
+  expiresAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([employeeId])
+}
+
+/// Recovery notices contain no factor data or reusable codes.
+model AccountSecurityEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  kind       String   @db.VarChar(40)
+  occurredAt DateTime @default(now())
+
+  @@index([employeeId, occurredAt])
+}
+
+/// Private restart journal, no file names or document content.
+model AttachmentTransition {
+  id            String   @id @default(uuid()) @db.Uuid
+  attachmentId  String   @db.Uuid
+  oldStorageKey String
+  newStorageKey String   @unique
+  switched      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([attachmentId])
 }

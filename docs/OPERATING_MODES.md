@@ -1,6 +1,6 @@
 # Operating modes: Solo and Team
 
-OpenClockwork 2.9.0 offers two workflows on the same self-hosted installation.
+OpenClockwork 2.10.0 offers two workflows on the same self-hosted installation.
 The mode is installation-wide, not a per-browser preference, billing plan, or
 separate database. Pick the workflow that matches who uses the application and
 who needs to make decisions about the recorded work.
@@ -22,7 +22,7 @@ who needs to make decisions about the recorded work.
 | Which UI languages are available?     | German, English, and Swedish                                                      | German, English, and Swedish, including kiosk routes                   |
 
 Use [the Solo guide](SOLO_MODE.md) for independent work and [the Team guide](TEAM_MODE.md)
-for organisation setup. Both share the [production installation](../README.md#production-installation-step-by-step),
+for organisation setup. Both share the [production installation](INSTALLATION.md#production-installation-step-by-step),
 backup, security, and upgrade requirements.
 
 ## Defaults and existing installations

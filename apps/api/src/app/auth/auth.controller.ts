@@ -60,6 +60,7 @@ export class AuthController {
       user.id,
       dto.currentPassword,
       dto.newPassword,
+      user.factorVerified,
     );
   }
 

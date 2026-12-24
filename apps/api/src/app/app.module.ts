@@ -1,3 +1,4 @@
+import { SecurityModule } from './security/security.module';
 import { Module } from '@nestjs/common';
 import { TeamCockpitModule } from './team-cockpit/team-cockpit.module';
 import { ConfigModule } from '@nestjs/config';
@@ -26,6 +27,7 @@ import { WorkSchedulesModule } from './work-schedules/work-schedules.module';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
+    SecurityModule,
     InstallationModule,
     CustomersModule,
     EventsModule,

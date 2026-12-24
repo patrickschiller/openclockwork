@@ -4,10 +4,10 @@ import { Client } from 'pg';
 async function main() {
   const role = process.env.TERMINAL_RUNTIME_DB_ROLE ?? 'openclockwork_runtime';
   const password = process.env.TERMINAL_RUNTIME_DB_PASSWORD;
+  const grantsOnly = process.env.OCW_GRANT_EXISTING_ROLE === 'true';
   if (
     !/^[a-z][a-z0-9_]{0,62}$/.test(role) ||
-    !password ||
-    password.length < 20 ||
+    (grantsOnly ? !!password : !password || password.length < 20) ||
     !process.env.DATABASE_URL
   )
     throw new Error('Invalid runtime role configuration');
@@ -28,7 +28,13 @@ async function main() {
       'SELECT 1 FROM pg_roles WHERE rolname = $1',
       [role],
     );
-    if (!existing.rowCount)
+    if (grantsOnly) {
+      const safe = await client.query(
+        'SELECT 1 FROM pg_roles WHERE rolname=$1 AND rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)',
+        [role],
+      );
+      if (!safe.rowCount) throw Error('Existing restricted login required');
+    } else if (!existing.rowCount)
       await client.query(
         `CREATE ROLE ${identifier(role)} LOGIN PASSWORD ${literal(password)} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`,
       );
@@ -80,6 +86,31 @@ async function main() {
     await client.query(
       `REVOKE ALL ON "_prisma_migrations" FROM ${identifier(role)}`,
     );
+    // The operator owns the durable minimum policy and the restart journal.
+    for (const table of [
+      'SecurityPolicy',
+      'AttachmentTransition',
+      'AccountSecurityEvent',
+    ]) {
+      const exists = await client.query(
+        'SELECT to_regclass($1) IS NOT NULL AS present',
+        [identifier(table)],
+      );
+      if (!exists.rows[0].present) continue;
+      await client.query(
+        `REVOKE ALL ON ${identifier(table)} FROM PUBLIC, ${identifier(role)}`,
+      );
+      const rights =
+        table === 'AccountSecurityEvent'
+          ? 'SELECT, INSERT'
+          : table === 'SecurityPolicy'
+            ? 'SELECT'
+            : null;
+      if (rights)
+        await client.query(
+          `GRANT ${rights} ON ${identifier(table)} TO ${identifier(role)}`,
+        );
+    }
     // Repeat after every deployment so newly added tables receive explicit grants.
     await client.query('COMMIT');
     console.log(

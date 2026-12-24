@@ -34,7 +34,11 @@ USER root
 # Vite preserves restrictive source modes on public icons and kiosk.webmanifest.
 # Grant read/traverse permission only on the built, public document root.
 RUN chmod 755 /app /etc/nginx/templates \
- && chmod -R a+rX /usr/share/nginx/html
+ && chmod -R a+rX /usr/share/nginx/html \
+ && { printf '%s\n' 'window.__OPENClockwork_CONFIG__ = { securityRelay: true, demoMode: ${DEMO_MODE}, supportUrl: "${SUPPORT_URL}" };'; \
+      cat /usr/share/nginx/html/runtime-config.js; \
+    } > /etc/nginx/templates/runtime-config.js.template \
+ && chmod 644 /etc/nginx/templates/runtime-config.js.template
 USER nginx
 COPY --chmod=755 ops/15-validate-runtime-config.sh /docker-entrypoint.d/15-validate-runtime-config.sh
 COPY --chmod=755 ops/16-wait-for-compatible-api.sh /docker-entrypoint.d/16-wait-for-compatible-api.sh

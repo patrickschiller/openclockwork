@@ -1,5 +1,10 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { SecurityConfig } from '../security/security.module';
 
 interface RequestLike {
   headers: Record<string, string | string[] | undefined>;
@@ -7,15 +12,12 @@ interface RequestLike {
 
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly security: SecurityConfig) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const expected = this.config.get<string>('ERP_API_KEY');
-    if (!expected) throw new UnauthorizedException('ERP API key not configured');
     const req = context.switchToHttp().getRequest<RequestLike>();
     const raw = req.headers['x-api-key'];
-    const presented = Array.isArray(raw) ? raw[0] : raw;
-    if (!presented || presented !== expected) {
+    if (!this.security.keys.headerMatches('erp', raw)) {
       throw new UnauthorizedException('Invalid or missing X-Api-Key');
     }
     return true;

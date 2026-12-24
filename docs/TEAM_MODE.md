@@ -13,22 +13,17 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For release 2.9.0, set
-`OPENCLOCKWORK_VERSION=2.9.0` in the private `.env.prod` file. Configure all
-required independent secrets, browser origins, the installation's IANA working
-timezone (`TZ`), stable volume names, and TLS before using real personal data.
+For 2.10.0 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
+through step 4, including verification of both image digests, exact HTTPS
+origin, working timezone, separate database roles, read-only preflight,
+migration and explicit empty-installation activation. For an existing
+installation use [the upgrade procedure](../UPGRADING.md#required-for-2100)
+instead. Production does not run the demo seed.
+
+On a new, empty installation, retain the same Compose function and run:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod pull
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
-docker compose -f docker-compose.prod.yml --env-file .env.prod ps
-```
-
-On a new, empty installation, create the first administrator:
-
-```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod \
-  exec api node --import tsx prisma/create-admin.ts
+oc exec api node --import tsx prisma/create-admin.ts
 ```
 
 Keep the interactive terminal; do not add `-T`. Explicitly select **Team** at the
@@ -47,8 +42,7 @@ For unattended provisioning, `--mode Team` requires `--personal-no`,
 well. Inspect the exact options safely with:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.prod \
-  exec -T api node --import tsx prisma/create-admin.ts --help
+oc exec -T api node --import tsx prisma/create-admin.ts --help
 ```
 
 Existing scripted invocations without `--mode` continue to select Team.
@@ -78,7 +72,7 @@ covers installation-wide branding in both operating modes.
 1. **Verify the first administrator.** Review their employee master data and
    change the initial password. Settings provides a current-password-verified
    self-service change for the signed-in administrator; a new password there
-   requires at least 12 characters and invalidates existing sessions. HR also
+   requires 15–128 characters (12–72 in the compatibility profile) and invalidates existing sessions. HR also
    has the existing employee password-reset workflow.
 2. **Create work schedules.** Choose working days, permitted frames, core-time
    windows, and any automatic break rules. Assign schedules to employees or

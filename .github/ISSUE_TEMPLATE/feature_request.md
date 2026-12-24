@@ -19,7 +19,7 @@ Any alternative approaches you considered, and why you preferred this one.
 
 ## Domain context
 
-Is this feature mentioned (or contradicted) in [base-instructions.md](../base-instructions.md)? If so, where?
+Does this request build on an existing [feature](../../FEATURES.md) or an item on the [roadmap](../../ROADMAP.md)? If so, which one?
 
 ## Additional context
 

@@ -1,5 +1,10 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { SecurityConfig } from '../security/security.module';
 
 interface RequestLike {
   headers: Record<string, string | string[] | undefined>;
@@ -12,15 +17,12 @@ interface RequestLike {
  */
 @Injectable()
 export class CronKeyGuard implements CanActivate {
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly security: SecurityConfig) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const expected = this.config.get<string>('CRON_API_KEY');
-    if (!expected) throw new UnauthorizedException('Cron API key not configured');
     const req = context.switchToHttp().getRequest<RequestLike>();
     const raw = req.headers['x-cron-key'];
-    const presented = Array.isArray(raw) ? raw[0] : raw;
-    if (!presented || presented !== expected) {
+    if (!this.security.keys.headerMatches('cron', raw)) {
       throw new UnauthorizedException('Invalid or missing X-Cron-Key');
     }
     return true;

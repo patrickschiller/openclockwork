@@ -33,8 +33,18 @@ async function main() {
     .setDescription(
       'Self-hostable working-time tracker — REST + WebSocket surface.',
     )
-    .setVersion('2.9.0')
+    .setVersion('2.10.0')
     .addBearerAuth()
+    .addCookieAuth(
+      '__Host-ocw-refresh',
+      { type: 'apiKey', in: 'cookie' },
+      'browserRefresh',
+    )
+    .addCookieAuth(
+      '__Host-ocw-device',
+      { type: 'apiKey', in: 'cookie' },
+      'kioskDevice',
+    )
     .build();
   const document = SwaggerModule.createDocument(app, config);
 

@@ -79,6 +79,8 @@ export const soloDe: Record<string, string> = {
   'solo.dailyBlockAction': 'Tagessoll buchen',
   'solo.dailyBlockHint':
     'Erfasst einen abgeschlossenen Tagesblock gemäß den am gewählten Tag wirksamen Regeln.',
+  'solo.blocker.MFA_SETUP_REQUIRED':
+    'Passkey einrichten, erneut damit anmelden und einen Ersatzcode testen, bevor HR-Rechte oder die Betriebsart geändert werden.',
   'solo.blocker.OPEN_TIME_ENTRIES': 'Alle laufenden Timer zuerst abschließen.',
   'solo.blocker.OTHER_ACTIVE_EMPLOYEES':
     'Weitere aktive Personen müssen vor dem Solo-Wechsel deaktiviert werden.',
@@ -348,6 +350,8 @@ export const soloEn: Record<string, string> = {
   'solo.dailyBlockAction': 'Record daily target',
   'solo.dailyBlockHint':
     'Records a completed daily block using the rules effective on the selected day.',
+  'solo.blocker.MFA_SETUP_REQUIRED':
+    'Register a passkey, sign in with it and test a recovery code before changing HR access or operating mode.',
   'solo.blocker.OPEN_TIME_ENTRIES': 'Close all running timers first.',
   'solo.blocker.OTHER_ACTIVE_EMPLOYEES':
     'Deactivate other active people before switching to Solo.',
@@ -612,6 +616,8 @@ export const soloSv: Record<string, string> = {
   'solo.dailyBlockAction': 'Registrera dagsmål',
   'solo.dailyBlockHint':
     'Registrerar ett avslutat dagsblock enligt de regler som gäller för den valda dagen.',
+  'solo.blocker.MFA_SETUP_REQUIRED':
+    'Registrera en nyckel, logga in med den och testa en återställningskod innan du ändrar HR-behörighet eller driftläge.',
   'solo.blocker.OPEN_TIME_ENTRIES': 'Avsluta alla pågående timers först.',
   'solo.blocker.OTHER_ACTIVE_EMPLOYEES':
     'Inaktivera andra aktiva personer innan du byter till Solo.',

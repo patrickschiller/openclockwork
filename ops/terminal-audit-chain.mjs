@@ -1,14 +1,70 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readFileSync,
+} from 'node:fs';
+import { isAbsolute } from 'node:path';
+
+function secret(env, name) {
+  const path = env[name + '_FILE'];
+  if (!path) return env[name] || undefined;
+  if (env[name] || !isAbsolute(path)) throw Error('Ambiguous audit source');
+  const fd = openSync(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const info = fstatSync(fd);
+    if (
+      !info.isFile() ||
+      info.size > 65536 ||
+      (info.mode & 0o077) !== 0 ||
+      info.nlink !== 1
+    )
+      throw Error('Protected audit file required');
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
 export function auditKeys(env = process.env) {
-  let keys = JSON.parse(env.TERMINAL_AUDIT_PREVIOUS_KEYS ?? '{}');
+  const active = secret(env, 'TERMINAL_AUDIT_KEY');
+  const ring = secret(env, 'TERMINAL_AUDIT_KEY_RING');
+  const prior = secret(env, 'TERMINAL_AUDIT_PREVIOUS_KEYS');
+  let keys = JSON.parse(prior ?? '{}');
   if (!keys || Array.isArray(keys) || typeof keys !== 'object')
     throw new Error('Invalid audit key map');
-  if (env.TERMINAL_AUDIT_KEY)
-    keys = {
-      ...keys,
-      [env.TERMINAL_AUDIT_KEY_VERSION ?? '1']: env.TERMINAL_AUDIT_KEY,
-    };
+  if (ring) {
+    const list = JSON.parse(ring);
+    if (
+      active ||
+      env.TERMINAL_AUDIT_KEY_VERSION ||
+      !Array.isArray(list) ||
+      list.filter((k) => k.state === 'active').length !== 1
+    )
+      throw Error('Ambiguous audit ring');
+    for (const entry of list) {
+      if (
+        !['active', 'previous', 'next', 'revoked'].includes(entry.state) ||
+        typeof entry.id !== 'string'
+      )
+        throw Error('Invalid audit state');
+      if (['next', 'revoked'].includes(entry.state)) continue;
+      if (Object.hasOwn(keys, entry.id))
+        throw Error('Duplicate audit key version');
+      keys = { ...keys, [entry.id]: entry.value };
+    }
+  }
+  if (active) {
+    const version = env.TERMINAL_AUDIT_KEY_VERSION || '1';
+    if (Object.hasOwn(keys, version))
+      throw Error('Duplicate audit key version');
+    keys = { ...keys, [version]: active };
+  }
   for (const [version, key] of Object.entries(keys)) {
     if (
       !/^[A-Za-z0-9_.-]{1,40}$/.test(version) ||

@@ -182,13 +182,14 @@ export class CreateEmployeeDto {
 
   @ApiPropertyOptional({
     minLength: 8,
-    maxLength: 120,
-    description: 'Initial password — bcrypt-hashed on the server.',
+    maxLength: 128,
+    description:
+      'New Argon2id password: 8–120 code points in compatibility mode, 15–128 with the strong policy.',
   })
   @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MinLength(8)
-  @MaxLength(120)
+  @MaxLength(128)
   password?: string;
 
   @ApiProperty({ enum: ROLES, example: 'Employee' })
@@ -456,10 +457,15 @@ export class UpdateEmployeeDto {
 }
 
 export class SetPasswordDto {
-  @ApiProperty({ minLength: 8, maxLength: 120 })
+  @ApiProperty({
+    minLength: 8,
+    maxLength: 128,
+    description:
+      '8–120 code points in compatibility mode; 15–128 with the strong policy.',
+  })
   @IsString()
   @MinLength(8)
-  @MaxLength(120)
+  @MaxLength(128)
   password!: string;
 }
 

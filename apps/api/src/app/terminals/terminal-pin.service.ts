@@ -3,6 +3,7 @@ import {
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { SecurityConfig } from '../security/security.module';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomInt } from 'node:crypto';
 import * as argon2 from 'argon2';
@@ -14,6 +15,7 @@ export class TerminalPinService implements OnModuleInit {
   private dummyHash?: Promise<string>;
   constructor(
     private readonly config: ConfigService,
+    private readonly security: SecurityConfig,
     private readonly audit: TerminalAuditService,
     private readonly prisma: PrismaService,
   ) {}
@@ -40,7 +42,7 @@ export class TerminalPinService implements OnModuleInit {
       );
   }
   get version() {
-    return this.config.get<string>('TERMINAL_PIN_PEPPER_VERSION') ?? '1';
+    return this.security.keys.active('pin')?.id ?? '1';
   }
   get available() {
     return !!this.pepper(this.version) && this.audit.configured;
@@ -58,8 +60,13 @@ export class TerminalPinService implements OnModuleInit {
   private pepper(version: string): string | undefined {
     if (!/^[A-Za-z0-9_.-]{1,40}$/.test(version)) return undefined;
     let secret: unknown;
-    if (version === this.version)
-      secret = this.config.get<string>('TERMINAL_PIN_PEPPER');
+    if (
+      version === this.version ||
+      this.security.keys.versioned.has('pin') ||
+      this.security.keys.hardened ||
+      process.env.TERMINAL_PIN_PREVIOUS_PEPPERS_FILE
+    )
+      secret = this.security.keys.find('pin', version)?.value;
     else {
       try {
         const previous = JSON.parse(
@@ -75,7 +82,16 @@ export class TerminalPinService implements OnModuleInit {
     return typeof secret === 'string' &&
       secret.length >= 32 &&
       !['JWT_SECRET', 'TERMINAL_QR_SECRET', 'TERMINAL_AUDIT_KEY'].some(
-        (name) => this.config.get<string>(name) === secret,
+        (name) =>
+          this.security.keys.active(
+            name === 'JWT_SECRET'
+              ? 'jwt'
+              : name === 'TERMINAL_QR_SECRET'
+                ? 'qr'
+                : name === 'TERMINAL_AUDIT_KEY'
+                  ? 'audit'
+                  : 'pin',
+          )?.value === secret,
       )
       ? secret
       : undefined;

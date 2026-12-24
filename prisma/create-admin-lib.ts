@@ -1,9 +1,9 @@
 import { randomBytes } from 'crypto';
 import { Prisma, type Employee, type PrismaClient } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
-
-const BCRYPT_ROUNDS = 10;
-const MIN_INITIAL_PASSWORD_LENGTH = 16;
+import {
+  hashPassword,
+  passwordAllowed,
+} from '../apps/api/src/app/security/passwords';
 
 export const INITIAL_ADMIN_TIME_MODELS = [
   'Teilzeit',
@@ -70,15 +70,18 @@ export async function createInitialAdmin(
   initialPassword: string,
 ): Promise<Employee> {
   const normalized = validateInitialAdminInput(input);
-  if (initialPassword.length < MIN_INITIAL_PASSWORD_LENGTH) {
+  const strong = (
+    await prisma.securityPolicy.findUniqueOrThrow({ where: { id: 1 } })
+  ).strongPasswords;
+  if (!passwordAllowed(initialPassword, strong, 'bootstrap')) {
     throw new Error(
-      `The initial password must contain at least ${MIN_INITIAL_PASSWORD_LENGTH} characters.`,
+      'The initial password does not meet the configured length policy.',
     );
   }
 
-  // Keep bcrypt outside the transaction so concurrent setup attempts do not
+  // Keep hashing outside the transaction so concurrent setup attempts do not
   // hold a database transaction open while CPU-intensive hashing runs.
-  const passwordHash = await bcrypt.hash(initialPassword, BCRYPT_ROUNDS);
+  const passwordHash = await hashPassword(initialPassword);
 
   // Serializable isolation makes the empty-table check and first insert one
   // atomic operation. If two operators race, PostgreSQL aborts one of them;

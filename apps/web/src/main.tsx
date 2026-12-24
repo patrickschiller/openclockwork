@@ -4,6 +4,7 @@ import * as ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './app/app';
 import { BrandingProvider } from './app/branding';
+import { SecurityGate } from './app/SecurityGate';
 import { AuthProvider } from './app/auth';
 import { ThemeProvider } from './app/ThemeProvider';
 import { I18nProvider } from './app/i18n';
@@ -27,13 +28,17 @@ root.render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <I18nProvider>
-          <BrandingProvider>
-            <AuthProvider>
-              <ThemeProvider>
-                <App />
-              </ThemeProvider>
-            </AuthProvider>
-          </BrandingProvider>
+          <SecurityGate>
+            {(restored) => (
+              <BrandingProvider>
+                <AuthProvider restored={restored}>
+                  <ThemeProvider>
+                    <App />
+                  </ThemeProvider>
+                </AuthProvider>
+              </BrandingProvider>
+            )}
+          </SecurityGate>
         </I18nProvider>
       </BrowserRouter>
     </QueryClientProvider>

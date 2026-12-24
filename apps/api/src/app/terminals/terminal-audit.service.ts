@@ -3,7 +3,7 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { SecurityConfig } from '../security/security.module';
 import type { Prisma } from '@prisma/client';
 import { createHmac, randomUUID } from 'node:crypto';
 import type { TerminalBookingAction } from 'shared';
@@ -32,16 +32,25 @@ export interface TerminalAuditInput {
 export class TerminalAuditService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly security: SecurityConfig,
   ) {}
 
   get configured() {
-    const key = this.config.get<string>('TERMINAL_AUDIT_KEY');
+    const key = this.security.keys.active('audit')?.value;
     return (
       !!key &&
       key.length >= 32 &&
       !['JWT_SECRET', 'TERMINAL_QR_SECRET', 'TERMINAL_PIN_PEPPER'].some(
-        (name) => this.config.get<string>(name) === key,
+        (name) =>
+          this.security.keys.active(
+            name === 'JWT_SECRET'
+              ? 'jwt'
+              : name === 'TERMINAL_QR_SECRET'
+                ? 'qr'
+                : name === 'TERMINAL_AUDIT_KEY'
+                  ? 'audit'
+                  : 'pin',
+          )?.value === key,
       )
     );
   }
@@ -51,7 +60,7 @@ export class TerminalAuditService {
     input: TerminalAuditInput,
     required = true,
   ) {
-    const key = this.config.get<string>('TERMINAL_AUDIT_KEY');
+    const key = this.security.keys.active('audit')?.value;
     if (!key || !this.configured) {
       if (!required) return null; // Unconfigured legacy QR installations continue their original flow.
       throw new ServiceUnavailableException({
@@ -67,8 +76,7 @@ export class TerminalAuditService {
     const sequence = (last?.sequence ?? 0n) + 1n;
     const id = randomUUID();
     const occurredAt = new Date();
-    const keyVersion =
-      this.config.get<string>('TERMINAL_AUDIT_KEY_VERSION') ?? '1';
+    const keyVersion = this.security.keys.require('audit').id;
     if (!/^[A-Za-z0-9_.-]{1,40}$/.test(keyVersion))
       throw new ServiceUnavailableException('Invalid audit key version');
     // Explicit whitelist and fixed property order are the exported canonical v1 format.

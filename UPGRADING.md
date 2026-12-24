@@ -27,6 +27,146 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Required for 2.10.0
+
+**Read before pulling or starting services.** Upgrade from the verified
+2.9.0 state. First finish any skipped procedures using the matching releases.
+Do not start a new API against the live database to see whether it works.
+The base stack can run migrations on startup. A new login can already write
+an Argon2id hash that the old API cannot read. Reserve a maintenance window
+for a stop, complete backup, restore rehearsal, both new images and acceptance.
+Budget extra time for the largest documents and the restore, not just SQL.
+
+### What changes on a normal update
+
+- Keep the existing private configuration, exact Compose project, mounts,
+  volume names, key bytes and identifiers, timezone, API URL and HTTPS proxy.
+  **Do not copy the new example over an existing environment.** Do not reuse
+  the new-installation switch. Check scheduled jobs and non-browser clients.
+- Two additive migrations introduce security state and key bindings. No mass
+  password reset, PIN reissue, terminal re-pairing, bulk file conversion,
+  mandatory passkey, key rotation, TLS change or new database field encryption.
+  Separate roles stay separate. Legacy JSON login, bearer, kiosk, ERP
+  (`X-Api-Key`) and scheduler (`X-Cron-Key`) clients retain their contracts
+  for compatible accounts and profiles.
+- **Automatic:** new and reset passwords use Argon2id. Fully authenticated,
+  unambiguous bcrypt logins are conditionally upgraded. The bcrypt boundary
+  is **72 UTF-8 bytes**, not characters. At or beyond it, do not infer which
+  suffix was originally used. The existing verifier remains until an explicit
+  replacement through a verified factor, HR reset or local Solo recovery.
+  Do not force a global reset. People with no web login do not get one.
+- **Cached 2.9 PWA:** close all tabs and reopen online in the original app.
+  If a stale service worker serves the old shell, use **Update and reload**
+  and sign in again, even in compatibility mode. This clears only the old
+  local employee session, not the terminal device key. If the update cannot
+  finish, keep the kiosk storage and repair connectivity before retrying.
+- **Separate decisions:** read [access and key operations](docs/ACCESS_OPERATIONS.md)
+  before changing sessions, MFA, domains, roles or secrets. Expect re-login
+  at cookie/MFA cutover, a coordinated PWA reload, and a separate handover in
+  each installed kiosk context. Secure the replacement route **before**
+  enforcing a factor. [File protection](docs/SECURITY_OPERATIONS.md) starts
+  with new writes only; count and deliberately migrate legacy files later.
+  Keep key history, including for exported archives. Choose [hybrid TLS](docs/HYBRID_TLS.md)
+  only after old browser, iPad and ERP tests. [Audit signing](docs/TERMINAL_AUTH_OPERATIONS.de.md)
+  is offline, additive, not a rewrite of history.
+
+### Window and read-only stop point
+
+1. Record the running API, web and database image **digests**, source version,
+   active proxy and certificates, all overrides, file paths and volume names,
+   actual database name/owner/runtime role and independent archive checkpoint.
+   Check the mounted names against the configuration **before** Compose can
+   allocate an empty replacement. Preserve private material in protected escrow,
+   separately from data. Verify the [target image pair](docs/VERIFY_IMAGES.md).
+   Confirm disk protection for PG, WAL, files, temporary files, swap and all
+   export/download locations. Inventory old dumps and copies; protect, retain
+   and expire them under the site's policy. File conversion cannot recall them.
+2. Block ingress, drain requests, stop all old web/API instances, workers,
+   scheduled jobs and integrations that can write. Keep the **old** database
+   running. Confirm the last booking and audit sequence. Make and independently
+   restore [one complete encrypted generation](docs/SECURITY_OPERATIONS.md#encrypted-generations-and-isolated-recovery).
+   Include roles, exact configuration, external anchors and **every** key
+   reference. Never use an intermediate plaintext dump or tar. Rehearse on
+   isolated encrypted volumes with a different project and network, no outgoing
+   jobs or clients, the old image digests, matching keys and old settings.
+   Missing keys, unreadable documents or an untested restore **stop the upgrade**.
+3. Use the 2.10.0 Compose files, target image pair and preserved environment.
+   Change only version/image references initially. Keep all existing overrides,
+   including the PIN overlay where used. In this **base** example, run each
+   command separately. Adapt the function once and keep it for the entire window.
+
+```sh
+oc() {
+  docker compose --env-file .env.prod -f docker-compose.prod.yml "$@"
+}
+oc config --quiet
+oc config --images
+oc run --rm --no-deps security preflight
+```
+
+This one-off target does not run migration or the API. It uses a read-only
+transaction and mount. Expect the **2.9 schema**, the intended mode, volume
+names, version, pending migrations `20261222230000_security_profiles` and
+`20261222234000_security_key_binding`, source role, required key IDs and
+inventory. Stop on unknown schema, partial migration, unexpected empty data,
+wrong mounts, missing objects/keys, unexpected counts, version mismatch or
+blocked `baseUpgrade`. Resolve warnings and missing historical evidence
+before the affected activation. A separate `activation: blocked` is normal
+before migration. A declared version is not verification of the web digest.
+External TLS, volume encryption and real devices remain `unverified` until
+checked independently. The operator confirmation switch is not a restore.
+Keep the report private. Do not copy full environment, logs or credentials
+into tickets.
+
+### Migrate and accept
+
+**Until migration starts** and while the source is unchanged, abandon the
+new configuration and resume the intact old stack if needed. Beyond this
+point, keep the old recovery set immutable. Never allow old and new writers
+at the same time.
+
+- Base owner-based 2.9 deployment: run
+  `oc run --rm --no-deps api ./node_modules/.bin/prisma migrate deploy`.
+  This is the compatibility path only; schedule a separate restricted role
+  cutover. On the existing PIN deployment **instead** run
+  `oc run --rm --no-deps migrate` using the PIN overlay, its owner URL and
+  refreshed grants. Do not put that URL in the API.
+- Re-run `oc run --rm --no-deps security preflight`; verify no pending
+  migrations, healthy counts, required historical versions and, for PIN,
+  `checks.protectedRole: ready`. Do **not** run activation just for an
+  ordinary upgrade. Keep optional switches unchanged. Start the matching pair
+  with `oc up -d --wait` only after review, behind closed ingress. Check
+  `oc ps`, HTTP 200 on `/api/health`, exact version and loaded web build.
+- Compare IDs, mode and owner, accounts without login, running timers,
+  historical entries, balances, requests, schedules, branding, quantities
+  and authorized attachment **bytes** against the frozen baseline. Verify
+  sign-in, refresh/logout, ERP result and scheduler on a test copy. For PIN
+  and QR, verify device binding, old PIN, one booking/receipt, replay refusal,
+  chain and external anchor. Check DE/EN/SV, offline sign-out, PWA update,
+  real iPad sleep/wake and the installed app separately from Safari. Perform
+  synthetic write checks only on the isolated rehearsal copy. Record actual
+  devices and exceptions. Release ingress and jobs once, after acceptance.
+  Take a new encrypted generation after each approved cutover.
+
+### Failed migration, new hashes or files
+
+Stop all writers and isolate the failed installation. Preserve its database,
+files, keys, receipts, external evidence and incident timeline separately.
+**Do not downgrade the container tags, remove a flag, edit the ledger or
+restore over the only copy.** Restore the entire pre-window generation to new
+isolated volumes with its **old** digests, roles, keys, proxy settings,
+configuration and anchors. Test login, document bytes and consistency there.
+Compare every later booking, time edit, approval, role change, lock, reset,
+revocation, deletion decision, document and audit checkpoint. Do not silently
+resurrect revoked access or deleted records, rewind a signed chain or merge
+two writable histories. Block promotion until a responsible operator has
+reconciled each difference and recovery-point loss, revoked unsafe credentials
+and accepted the resulting state. If that cannot be done, recover forward.
+Keep both sources protected until formally released.
+
+**Historical guidance below** is for earlier versions. For 2.10 use the
+encrypted procedure above, not the older dump/tar examples.
+
 ## Required for 2.9.0
 
 From 2.8.0, back up the database, attachments and configuration together.

@@ -372,6 +372,166 @@ export interface paths {
     patch: operations['AuthController_updatePreferences'];
     trace?: never;
   };
+  '/api/auth/browser/profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrowserController_profile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/auth/browser/context': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrowserController_context'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/auth/browser/login': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BrowserController_login'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/auth/browser/refresh': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BrowserController_refresh'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/auth/browser/logout': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BrowserController_logout'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/auth/browser/factors': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BrowserController_status'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/auth/browser/register/options': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BrowserController_start'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/auth/browser/register/finish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BrowserController_finish'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/auth/browser/recovery/finish': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BrowserController_recover'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/auth/browser/recovery/check': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BrowserController_check'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/health': {
     parameters: {
       query?: never;
@@ -1170,6 +1330,54 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['TimeEntriesController_split'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/terminals/browser/pair': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BrowserDeviceController_pair'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/terminals/browser/handover': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BrowserDeviceController_handover'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/terminals/browser/confirm': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BrowserDeviceController_confirm'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2414,6 +2622,7 @@ export interface components {
     };
     ChangePasswordDto: {
       currentPassword: string;
+      /** @description 12–72 code points in compatibility mode; 15–128 with the strong policy. */
       newPassword: string;
     };
     LoginDto: {
@@ -2423,6 +2632,8 @@ export interface components {
       password: string;
     };
     /** @enum {string} */
+    Role: 'Employee' | 'Manager' | 'HRAdmin';
+    /** @enum {string} */
     ThemePreference: 'Light' | 'Dark' | 'System';
     EmployeeProfileDto: {
       /** Format: uuid */
@@ -2431,10 +2642,12 @@ export interface components {
       email: string;
       firstName: string;
       lastName: string;
-      role: string;
+      role: components['schemas']['Role'];
       themePreference: components['schemas']['ThemePreference'];
     };
     LoginResponseDto: {
+      /** @description Legacy bcrypt ambiguity; use independently confirmed recovery. */
+      passwordResetRecommended?: boolean;
       accessToken: string;
       refreshToken: string;
       /**
@@ -2458,12 +2671,101 @@ export interface components {
       /** @description Light / Dark / System. System follows the OS color-scheme media query in the browser. */
       themePreference: components['schemas']['ThemePreference'];
     };
+    FactorStepDto: {
+      /** Format: uuid */
+      challengeId: string;
+      /** @description WebAuthn public key options */
+      options: Record<string, never>;
+      /** @enum {string} */
+      code: 'FACTOR_REQUIRED' | 'REGISTER_REPLACEMENT';
+    };
+    BrowserProfileDto: {
+      protectedBrowser: boolean;
+      strongPasswords: boolean;
+      passkeys: boolean;
+      version: string;
+    };
+    ContextDto: {
+      /** @description Short-lived purpose-bound CSRF proofs; not credentials. */
+      proofs: {
+        [key: string]: string;
+      };
+    };
+    BrowserLoginDto: {
+      /** @example hannah.roth@openclockwork.test */
+      email: string;
+      /** @example openclockwork */
+      password: string;
+      /** Format: uuid */
+      challengeId?: string;
+      /** @description WebAuthn AuthenticationResponseJSON with user verification */
+      assertion?: Record<string, never>;
+      recoveryCode?: string;
+    };
+    BrowserLoginResponseDto: {
+      accessToken: string;
+      expiresIn: number;
+      employee: components['schemas']['EmployeeProfileDto'];
+      showBirthdayGreeting?: boolean;
+      passwordResetRecommended?: boolean;
+    };
+    SessionDto: {
+      accessToken: string;
+      expiresIn: number;
+    };
+    CredentialDetailDto: {
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      lastUsedAt: string | null;
+      rpId: string;
+    };
+    SecurityEventDto: {
+      /** Format: date-time */
+      occurredAt: string;
+      kind: string;
+    };
+    ControlStatusDto: {
+      strongPasswords: boolean;
+      restrictedRole: boolean;
+      protectedFiles: boolean;
+      adminMfa: boolean;
+      managedKeys: boolean;
+      unmigrated: number;
+    };
+    FactorStatusDto: {
+      enabled: boolean;
+      confirmed: boolean;
+      codesRemaining: number;
+      credentials: components['schemas']['CredentialDetailDto'][];
+      events: components['schemas']['SecurityEventDto'][];
+      controls?: components['schemas']['ControlStatusDto'];
+    };
+    ChallengeDto: {
+      /** Format: uuid */
+      challengeId: string;
+      /** @description WebAuthn public key options */
+      options: Record<string, never>;
+    };
+    RegistrationDto: {
+      /** Format: uuid */
+      challengeId: string;
+      /** @description WebAuthn RegistrationResponseJSON */
+      attestation: Record<string, never>;
+    };
+    CodesDto: {
+      /** @description Shown once. Store separately. */
+      codes: string[];
+    };
+    RecoveryProofDto: {
+      code: string;
+    };
     HealthResponseDto: {
       /** @example ok */
       status: string;
       /** @example openclockwork-api */
       service: string;
-      /** @example 2.9.0 */
+      /** @example 2.10.0 */
       version: string;
       /** Format: date-time */
       utcTimestamp: string;
@@ -2558,7 +2860,7 @@ export interface components {
        * @example anna.mueller@openclockwork.test
        */
       email?: string;
-      /** @description Initial password — bcrypt-hashed on the server. */
+      /** @description New Argon2id password: 8–120 code points in compatibility mode, 15–128 with the strong policy. */
       password?: string;
       /**
        * @example Employee
@@ -2754,11 +3056,13 @@ export interface components {
       isActive?: boolean;
     };
     GrantEmployeeLoginDto: {
+      /** @description 8–120 code points in compatibility mode; 15–128 with the strong policy. */
       password: string;
       /** Format: email */
       email: string;
     };
     SetPasswordDto: {
+      /** @description 8–120 code points in compatibility mode; 15–128 with the strong policy. */
       password: string;
     };
     EmployeeContractPeriodDto: {
@@ -3667,6 +3971,26 @@ export interface components {
       serviceOrderId?: string | null;
       activity?: string | null;
     };
+    PairTerminalDto: {
+      /** @example ABC23-DEFG4 */
+      pairingCode: string;
+      /** @example iPad Empfang */
+      deviceName?: string;
+    };
+    KioskTerminalDto: {
+      allowedAuthMethods: ('QR' | 'PIN')[];
+      authConfigVersion: number;
+      /** Format: uuid */
+      id: string;
+      name: string;
+      displayText: string;
+      locationLabel: string;
+      logoUrl?: string | null;
+      timeZone: string;
+    };
+    BrowserPairedTerminalDto: {
+      terminal: components['schemas']['KioskTerminalDto'];
+    };
     IdentifyChallengeDto: {
       payload: string;
       /** Format: date-time */
@@ -3826,23 +4150,6 @@ export interface components {
     SupportPromptDto: {
       /** Format: date-time */
       shownAt?: string | null;
-    };
-    PairTerminalDto: {
-      /** @example ABC23-DEFG4 */
-      pairingCode: string;
-      /** @example iPad Empfang */
-      deviceName?: string;
-    };
-    KioskTerminalDto: {
-      allowedAuthMethods: ('QR' | 'PIN')[];
-      authConfigVersion: number;
-      /** Format: uuid */
-      id: string;
-      name: string;
-      displayText: string;
-      locationLabel: string;
-      logoUrl?: string | null;
-      timeZone: string;
     };
     PairedTerminalDto: {
       /** @description Returned once. Persist securely in the kiosk browser. */
@@ -5193,6 +5500,265 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  BrowserController_profile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BrowserProfileDto'];
+        };
+      };
+    };
+  };
+  BrowserController_context: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description 1 */
+        'X-OCW-Context': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ContextDto'];
+        };
+      };
+    };
+  };
+  BrowserController_login: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Purpose-bound proof from browser/context */
+        'X-OCW-CSRF': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BrowserLoginDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BrowserLoginResponseDto'];
+        };
+      };
+      /** @description Invalid credentials, FACTOR_REQUIRED (assertion), or REGISTER_REPLACEMENT (registration only). No session until all factors succeed. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['FactorStepDto']
+            | {
+                message: string;
+                code?: string;
+              };
+        };
+      };
+      /** @description Missing browser context or wrong origin. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Login temporarily locked. Observe Retry-After. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BrowserController_refresh: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Purpose-bound proof from browser/context */
+        'X-OCW-CSRF': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionDto'];
+        };
+      };
+    };
+  };
+  BrowserController_logout: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Purpose-bound proof from browser/context */
+        'X-OCW-CSRF': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Refresh family revoked */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BrowserController_status: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FactorStatusDto'];
+        };
+      };
+    };
+  };
+  BrowserController_start: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Purpose-bound proof from browser/context */
+        'X-OCW-CSRF': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ChallengeDto'];
+        };
+      };
+    };
+  };
+  BrowserController_finish: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Purpose-bound proof from browser/context */
+        'X-OCW-CSRF': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RegistrationDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CodesDto'];
+        };
+      };
+    };
+  };
+  BrowserController_recover: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Purpose-bound proof from browser/context */
+        'X-OCW-CSRF': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RegistrationDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CodesDto'];
+        };
+      };
+    };
+  };
+  BrowserController_check: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Purpose-bound proof from browser/context */
+        'X-OCW-CSRF': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecoveryProofDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            verified?: boolean;
+          };
+        };
       };
     };
   };
@@ -6835,10 +7401,82 @@ export interface operations {
       };
     };
   };
+  BrowserDeviceController_pair: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Purpose-bound proof from browser/context */
+        'X-OCW-CSRF': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PairTerminalDto'];
+      };
+    };
+    responses: {
+      /** @description Device credential delivered as an HttpOnly cookie only. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BrowserPairedTerminalDto'];
+        };
+      };
+    };
+  };
+  BrowserDeviceController_handover: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Purpose-bound proof from browser/context */
+        'X-OCW-CSRF': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Pending cookie; no booking rights yet */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BrowserDeviceController_confirm: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Purpose-bound proof from browser/context */
+        'X-OCW-CSRF': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Device active; confirmation may be retried after a lost response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   TerminalAuthController_challenge: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices. */
+        'X-OCW-CSRF'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -6857,7 +7495,10 @@ export interface operations {
   TerminalAuthController_identify: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices. */
+        'X-OCW-CSRF'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -6880,7 +7521,10 @@ export interface operations {
   TerminalAuthController_activityState: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices. */
+        'X-OCW-CSRF'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -6903,7 +7547,10 @@ export interface operations {
   TerminalAuthController_selectActivity: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices. */
+        'X-OCW-CSRF'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -6926,7 +7573,10 @@ export interface operations {
   TerminalAuthController_book: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices. */
+        'X-OCW-CSRF'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -6949,7 +7599,10 @@ export interface operations {
   TerminalAuthController_quantity: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices. */
+        'X-OCW-CSRF'?: string;
+      };
       path?: never;
       cookie?: never;
     };
@@ -7142,7 +7795,10 @@ export interface operations {
   TerminalsController_kiosk: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description Required for device cookie requests: kiosk proof from browser/context. Not used with bearer devices. */
+        'X-OCW-CSRF'?: string;
+      };
       path?: never;
       cookie?: never;
     };

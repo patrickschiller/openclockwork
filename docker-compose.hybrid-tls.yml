@@ -1,0 +1,26 @@
+# Optional replacement for the external edge. Requires Compose >=2.24.4.
+# Do not leave an old terminator or an unprotected published web port in parallel.
+services:
+  web:
+    ports: !reset []
+  edge:
+    image: nginx/nginx-unprivileged:1.30.9-alpine@sha256:46616058d7d2fc49ef4c690a474cff668ad5a97e161e1e76b71d66a764c24330
+    restart: on-failure:3
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - '${OCW_TLS_BIND:-127.0.0.1}:${OCW_TLS_PORT:-443}:8443'
+    entrypoint: ['/bin/sh', '/opt/ocw/start.sh']
+    environment:
+      OCW_TLS_HOST: ${OCW_TLS_HOST:?Dedicated public DNS name required}
+      OCW_TLS_PORT: ${OCW_TLS_PORT:-443}
+      OCW_TLS_PROFILE: ${OCW_TLS_PROFILE:?Specify pilot or strict explicitly}
+      OCW_TLS_EXCEPTION_OWNER: ${OCW_TLS_EXCEPTION_OWNER:-}
+      OCW_TLS_PILOT_UNTIL: ${OCW_TLS_PILOT_UNTIL:-}
+      OCW_TLS_CLIENTS_APPROVED: ${OCW_TLS_CLIENTS_APPROVED:-}
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+    volumes:
+      - ./ops/tls:/opt/ocw:ro
+      - ${OCW_TLS_CERT_DIR:?Mount dedicated TLS certificate directory}:/run/ocw:ro
