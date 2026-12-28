@@ -750,13 +750,17 @@ export function BookingPage() {
                         : ` – ${t('booking.open')}`}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {e.summary
-                        ? t('booking.summary', {
-                            gross: formatDuration(e.summary.grossMinutes),
-                            break: Math.round(e.summary.breakMinutes),
-                            net: formatDuration(e.summary.netMinutes),
-                          })
-                        : `— ${t('booking.open')}`}
+                      {e.voidedAt
+                        ? t('frameApproval.state.Voided')
+                        : e.status === 'Rejected'
+                          ? enumLabel(e.status)
+                          : e.summary
+                            ? t('booking.summary', {
+                                gross: formatDuration(e.summary.grossMinutes),
+                                break: Math.round(e.summary.breakMinutes),
+                                net: formatDuration(e.summary.netMinutes),
+                              })
+                            : `— ${t('booking.open')}`}
                     </p>
                     {e.terminalCapture && (
                       <TerminalCaptureDetails capture={e.terminalCapture} />
@@ -797,12 +801,17 @@ export function BookingPage() {
                       )}
                     <Badge
                       variant={
-                        e.status === 'Approved' ? 'default' : 'secondary'
+                        !e.voidedAt && e.status === 'Approved'
+                          ? 'default'
+                          : 'secondary'
                       }
                     >
-                      {enumLabel(e.status)}
+                      {e.voidedAt
+                        ? t('frameApproval.state.Voided')
+                        : enumLabel(e.status)}
                     </Badge>
-                    {!e.id.startsWith('optimistic-') &&
+                    {!e.voidedAt &&
+                      !e.id.startsWith('optimistic-') &&
                       (e.employeeId === employeeId ||
                         user.role === 'Manager' ||
                         user.role === 'HRAdmin') && (

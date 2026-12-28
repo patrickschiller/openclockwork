@@ -1,9 +1,14 @@
 # OpenClockwork Features
 
-OpenClockwork 2.10.0 provides **Solo** personal work tracking and **Team** time and
+OpenClockwork 2.10.1 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
 data, and configuration under the operator's control, with German, English,
 and Swedish UI.
+
+[New in 2.10.1](docs/TEAM_MODE.md#void-an-approved-booking) — Team HR can void
+an approved booking with a reason and retained approval history. Reviews over
+24 hours require individual confirmation. Rejected and voided bookings no
+longer affect time balances or break calculations.
 
 [New in 2.10.0](UPGRADING.md#required-for-2100): Argon2id password writes,
 optional cookie sessions and passkeys, key rotation, encrypted attachments,

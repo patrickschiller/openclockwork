@@ -31,7 +31,11 @@ import {
   loadCaptureSummaries,
 } from './capture-summary';
 import type { JwtUser } from '../auth/jwt.strategy';
-import { assertProxyTarget, writeProxyAudit } from '../team-cockpit/team-scope';
+import {
+  assertCockpitActor,
+  assertProxyTarget,
+  writeProxyAudit,
+} from '../team-cockpit/team-scope';
 import type {
   ProxyClockInDto,
   ProxyManualTimeEntryDto,
@@ -55,6 +59,7 @@ import {
   type CorrectTimeEntryDto,
   type ReviewTerminalCaptureDto,
   type VoidTimeEntryDto,
+  type HrVoidTimeEntryDto,
   type SwitchProjectDto,
   type TimeEntryAuditDto,
 } from './time-entries.dto';
@@ -1832,6 +1837,82 @@ export class TimeEntriesService {
       clockOut: row.clockOut?.toISOString() ?? null,
     });
     return (await this.withCaptureSummaries([row]))[0];
+  }
+
+  async voidApprovedTeamEntry(
+    id: string,
+    dto: HrVoidTimeEntryDto,
+    user: JwtUser,
+  ): Promise<TimeEntryDto> {
+    const reason = dto.reason.trim();
+    if (!dto.confirmed || !reason)
+      throw new BadRequestException(
+        'Explicit confirmation and a reason are required',
+      );
+    const row = await this.prisma.$transaction(async (tx) => {
+      const initial = await tx.timeEntry.findUnique({
+        where: { id },
+        select: { employeeId: true },
+      });
+      if (!initial) throw new NotFoundException('Time entry not found');
+      // Serialize with mode changes, edits, decisions and correction submissions.
+      await this.lockEmployee(tx, initial.employeeId);
+      await tx.$queryRaw`SELECT id FROM "Employee" WHERE id = ${user.id}::uuid FOR SHARE`;
+      const actor = await assertCockpitActor(tx, user);
+      if (actor.role !== 'HRAdmin' || actor.id === initial.employeeId)
+        throw new ForbiddenException(
+          'HR can only void another employee’s entry',
+        );
+      const current = await tx.timeEntry.findUnique({ where: { id } });
+      if (
+        !current ||
+        current.employeeId !== initial.employeeId ||
+        (current.approvalMode !== null && current.approvalMode !== 'Team') ||
+        !current.clockOut ||
+        current.status !== 'Approved' ||
+        current.voidedAt ||
+        current.revision !== dto.revision
+      )
+        throw new ConflictException(
+          'An unchanged, approved Team booking is required',
+        );
+      const before = await this.auditSnapshot(tx, current);
+      const changed = await tx.timeEntry.updateMany({
+        where: {
+          id,
+          employeeId: current.employeeId,
+          revision: dto.revision,
+          approvalMode: current.approvalMode,
+          clockOut: { not: null },
+          status: 'Approved',
+          voidedAt: null,
+          // Includes returned drafts and unanswered correction prompts.
+          correctionRequests: { none: { status: 'Submitted' } },
+        },
+        data: {
+          voidedAt: new Date(),
+          revision: { increment: 1 },
+          // Free the unique daily-block slot. The original date is in the audit.
+          bookingDate: null,
+        },
+      });
+      if (changed.count !== 1)
+        throw new ConflictException(
+          'Booking changed or has an open correction',
+        );
+      const updated = await tx.timeEntry.findUniqueOrThrow({
+        where: { id },
+        include: ENTRY_INCLUDE,
+      });
+      await this.writeAudit(tx, updated, actor.id, 'HrVoided', before, reason);
+      return updated;
+    });
+    this.events.broadcast('time-entry:updated', {
+      id,
+      employeeId: row.employeeId,
+      clockOut: row.clockOut?.toISOString() ?? null,
+    });
+    return toTimeEntryDto(row);
   }
 
   async voidEntry(

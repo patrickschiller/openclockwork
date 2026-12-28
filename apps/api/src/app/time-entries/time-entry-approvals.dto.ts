@@ -7,6 +7,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { DurationWarningDto } from './duration-warning';
 import { TimeEntryDto } from './time-entries.dto';
 
 export const ENTRY_APPROVAL_STATES = [
@@ -21,6 +22,9 @@ export const ENTRY_APPROVAL_STATES = [
 export type EntryApprovalState = (typeof ENTRY_APPROVAL_STATES)[number];
 
 export class TimeEntryApprovalDto {
+  @ApiPropertyOptional({ type: DurationWarningDto })
+  durationWarning?: DurationWarningDto;
+
   @ApiProperty({ type: TimeEntryDto })
   entry!: TimeEntryDto;
   @ApiProperty({ minimum: 0 })
@@ -38,6 +42,16 @@ export class TimeEntryApprovalDto {
 }
 
 export class DecideTimeEntryApprovalDto {
+  @ApiPropertyOptional({
+    maxLength: 200,
+    description:
+      'For approvals over 24 elapsed hours, return the displayed durationWarning.confirmation after individual review. Missing or stale confirmations return 409.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  durationConfirmation?: string;
+
   @ApiProperty({ minimum: 0 })
   @IsInt()
   @Min(0)

@@ -21,12 +21,14 @@ const currentUser = vi.hoisted(() => ({
 const employeesMock = vi.fn();
 const workingTimeReportMock = vi.fn();
 const promptMock = vi.fn();
+const voidMock = vi.fn();
 const downloadAuthenticatedMock = vi.fn();
 
 vi.mock('../api/client', () => ({
   downloadAuthenticated: (...args: unknown[]) =>
     downloadAuthenticatedMock(...args),
   api: {
+    voidApprovedTeamEntry: (...args: unknown[]) => voidMock(...args),
     workingTimeReportEmployees: () => employeesMock(),
     createCorrectionPrompt: (...args: unknown[]) => promptMock(...args),
     workingTimeReport: (...args: unknown[]) => workingTimeReportMock(...args),
@@ -160,6 +162,65 @@ describe('AdminWorkingTimesPage', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+
+  it.each([
+    ['de', 'Buchung stornieren', 'Jetzt stornieren'],
+    ['en', 'Void booking', 'Void now'],
+    ['sv', 'Makulera bokning', 'Makulera nu'],
+  ])(
+    'confirms the original interval and refreshes balances and reports in %s',
+    async (locale, action, submit) => {
+      selectedLocale = locale;
+      const { AdminWorkingTimesPage } = await import('./AdminWorkingTimesPage');
+      const voidTarget = {
+        revision: 12,
+        clockIn: '2026-02-01T04:30:00Z',
+        clockOut: '2026-12-06T19:58:00Z',
+      };
+      workingTimeReportMock
+        .mockResolvedValueOnce({
+          ...report,
+          rows: [{ ...report.rows[0], voidTarget }],
+        })
+        .mockResolvedValue({ ...report, rows: [] });
+      voidMock.mockReset().mockResolvedValue({});
+      const { queryClient } = renderWithProviders(<AdminWorkingTimesPage />);
+      const invalidated = vi.spyOn(queryClient, 'invalidateQueries');
+      fireEvent.click(await screen.findByRole('button', { name: action }));
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(dialog.getByText('Dora Direct')).toBeDefined();
+      expect(dialog.getByText(/05:30:00.*20:58:00/)).toBeDefined();
+      expect(dialog.getByText(/Europe\/Berlin/)).toBeDefined();
+      const button = dialog.getByRole('button', {
+        name: submit,
+      }) as HTMLButtonElement;
+      fireEvent.click(dialog.getByRole('checkbox'));
+      fireEvent.change(dialog.getByRole('textbox'), {
+        target: { value: '   ' },
+      });
+      expect(button.disabled).toBe(true);
+      fireEvent.change(dialog.getByRole('textbox'), {
+        target: { value: '  Duplicate  ' },
+      });
+      fireEvent.click(button);
+      await waitFor(() =>
+        expect(voidMock).toHaveBeenCalledWith('entry-1', {
+          revision: 12,
+          reason: 'Duplicate',
+          confirmed: true,
+        }),
+      );
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.queryByRole('button', { name: action })).toBeNull();
+      for (const key of [
+        'account',
+        'working-time-report',
+        'project-report',
+        'team-cockpit',
+      ])
+        expect(invalidated).toHaveBeenCalledWith({ queryKey: [key] });
+    },
+  );
 
   describe('correction prompts', () => {
     const target = {

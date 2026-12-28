@@ -1,4 +1,17 @@
 export const workingTimeDe: Record<string, string> = {
+  'frameApproval.event.HrVoided': 'Von HR storniert',
+  'duration.warning': 'Ungewöhnlich lange Buchung über 24 Stunden',
+  'duration.confirm':
+    'Ich habe beide Zeitpunkte und die gesamte Dauer für diese Freigabestufe geprüft.',
+  'duration.total': '{hours} Std. {minutes} Min. {seconds} Sek.',
+  'hrVoid.action': 'Buchung stornieren',
+  'hrVoid.effect':
+    'Das Storno betrifft die gesamte Buchung, auch außerhalb dieses Berichts. Salden und neue Exporte ändern sich rückwirkend. Die Historie bleibt erhalten.',
+  'hrVoid.reason': 'Stornogrund (Pflichtfeld, im Prüfverlauf sichtbar)',
+  'hrVoid.confirm': 'Ich bestätige das Storno der gesamten Buchung.',
+  'hrVoid.submit': 'Jetzt stornieren',
+  'hrVoid.failed':
+    'Storno fehlgeschlagen. Prüfe den aktuellen Stand und offene Korrekturen, bevor du es erneut versuchst.',
   'reports.accessDenied':
     'Diese Seite ist Führungskräften und HR-Admins vorbehalten.',
   'reports.scope.Manager':
@@ -100,6 +113,20 @@ export const workingTimeDe: Record<string, string> = {
 };
 
 export const workingTimeEn: Record<string, string> = {
+  'frameApproval.event.HrVoided': 'Voided by HR',
+  'duration.warning': 'Unusually long interval over 24 hours',
+  'duration.confirm':
+    'I checked both timestamps and the full duration for this approval stage.',
+  'duration.total': '{hours} h {minutes} min {seconds} s',
+  'hrVoid.action': 'Void booking',
+  'hrVoid.effect':
+    'This affects the entire booking, including time outside this report. Balances and new exports change retroactively. The history is preserved.',
+  'hrVoid.reason':
+    'Reason for voiding (required, visible in the audit history)',
+  'hrVoid.confirm': 'I confirm voiding the entire booking.',
+  'hrVoid.submit': 'Void now',
+  'hrVoid.failed':
+    'Could not void the booking. Check the latest version and any open corrections before retrying.',
   'reports.accessDenied': 'This page is reserved for managers and HR admins.',
   'reports.scope.Manager':
     'Your team members – the server restricts the selection and report to your assigned team.',
@@ -197,6 +224,19 @@ export const workingTimeEn: Record<string, string> = {
 };
 
 export const workingTimeSv: Record<string, string> = {
+  'frameApproval.event.HrVoided': 'Makulerad av HR',
+  'duration.warning': 'Ovanligt lång tidsperiod över 24 timmar',
+  'duration.confirm':
+    'Jag har kontrollerat båda tidpunkterna och hela tidsperioden för detta godkännandesteg.',
+  'duration.total': '{hours} h {minutes} min {seconds} s',
+  'hrVoid.action': 'Makulera bokning',
+  'hrVoid.effect':
+    'Makuleringen gäller hela bokningen, även tid utanför rapporten. Saldon och nya exporter ändras retroaktivt. Historiken bevaras.',
+  'hrVoid.reason': 'Orsak till makulering (obligatorisk, synlig i historiken)',
+  'hrVoid.confirm': 'Jag bekräftar att hela bokningen ska makuleras.',
+  'hrVoid.submit': 'Makulera nu',
+  'hrVoid.failed':
+    'Det gick inte att makulera bokningen. Kontrollera aktuell version och öppna korrigeringar innan du försöker igen.',
   'reports.accessDenied':
     'Den här sidan är reserverad för chefer och HR-administratörer.',
   'reports.scope.Manager':

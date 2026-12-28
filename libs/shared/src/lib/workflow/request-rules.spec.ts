@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { requiresSpecialApproval } from './request-rules.js';
+import {
+  requiresSpecialApproval,
+  requiresDurationConfirmation,
+} from './request-rules.js';
 import type { FrameTimeRule } from '../work-time/core-time.js';
 
 function at(h: number, m = 0): Date {
@@ -29,7 +32,12 @@ describe('requiresSpecialApproval (default frame 07–23)', () => {
 });
 
 describe('requiresSpecialApproval (custom frame 06–20)', () => {
-  const frame: FrameTimeRule = { startHour: 6, startMinute: 0, endHour: 20, endMinute: 0 };
+  const frame: FrameTimeRule = {
+    startHour: 6,
+    startMinute: 0,
+    endHour: 20,
+    endMinute: 0,
+  };
   it('06:30 start within frame is fine', () => {
     expect(requiresSpecialApproval(at(6, 30), at(15), frame)).toBe(false);
   });
@@ -38,5 +46,21 @@ describe('requiresSpecialApproval (custom frame 06–20)', () => {
   });
   it('05:30 start is outside frame', () => {
     expect(requiresSpecialApproval(at(5, 30), at(10), frame)).toBe(true);
+  });
+});
+
+describe('requiresDurationConfirmation', () => {
+  it.each([
+    ['2026-03-28T12:00:00+01:00', '2026-03-29T12:59:00+02:00', false],
+    ['2026-03-28T12:00:00+01:00', '2026-03-29T13:00:00+02:00', false],
+    ['2026-03-28T12:00:00+01:00', '2026-03-29T13:01:00+02:00', true],
+    ['2026-10-24T12:00:00+02:00', '2026-10-25T10:59:00+01:00', false],
+    ['2026-10-24T12:00:00+02:00', '2026-10-25T11:00:00+01:00', false],
+    ['2026-10-24T12:00:00+02:00', '2026-10-25T11:00:00.001+01:00', true],
+    ['2026-10-24T12:00:00+02:00', '2026-10-25T11:01:00+01:00', true],
+  ] as const)('uses elapsed time between %s and %s', (start, end, warn) => {
+    expect(requiresDurationConfirmation(new Date(start), new Date(end))).toBe(
+      warn,
+    );
   });
 });

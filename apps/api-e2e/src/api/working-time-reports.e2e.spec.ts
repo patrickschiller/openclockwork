@@ -64,6 +64,115 @@ describe('Project-independent working-time reports', () => {
     return { hr, manager, report, foreign };
   }
 
+  it('cancels the whole multi-month booking from a clipped HR row and restores the control totals and exports', async () => {
+    const { hr, manager, report } = await fixture();
+    const auth = 'Bearer ' + (await login(ctx.http, hr.email));
+    const get = (url: string) =>
+      ctx.http
+        .get('/api/' + url)
+        .set('Authorization', auth)
+        .expect(200);
+    const project = await seedProject(ctx.prisma, {
+      code: 'CONTROL',
+      assigneeIds: [report.id],
+    });
+    const add = (
+      from: string,
+      to: string,
+      status: 'Approved' | 'Pending' | 'Rejected',
+    ) =>
+      ctx.prisma.timeEntry.create({
+        data: {
+          employeeId: report.id,
+          projectId: project.id,
+          clockIn: new Date(from),
+          clockOut: new Date(to),
+          status,
+          approvalMode: 'Team',
+        },
+      });
+    const first = await add(
+      '2026-02-01T08:00Z',
+      '2026-02-01T09:00Z',
+      'Approved',
+    );
+    const last = await add(
+      '2026-04-04T08:00Z',
+      '2026-04-04T09:00Z',
+      'Approved',
+    );
+    await add('2026-04-05T08:00Z', '2026-04-05T09:00Z', 'Pending');
+    await add('2026-04-06T08:00Z', '2026-04-06T09:00Z', 'Rejected');
+    const ranges = [
+      'from=2026-02-01&to=2026-02-28',
+      'from=2026-03-01&to=2026-03-31',
+      'from=2026-04-01&to=2026-04-30',
+    ];
+    const url = 'reports/working-times';
+    async function read() {
+      const account = (await get('accounts/' + report.id)).body.overtimeMinutes;
+      const periods: WorkingTimeReportDto[] = [];
+      const pdf: Parameters<typeof renderWorkingTimePdf>[0]['employees'][] = [];
+      for (const range of ranges) {
+        periods.push((await get(url + '?' + range)).body);
+        const render = jest.mocked(renderWorkingTimePdf);
+        render.mockClear();
+        await get(url + '.pdf?' + range);
+        pdf.push(render.mock.calls[0][0].employees);
+      }
+      const erp: { id: string }[] = [];
+      for (const page of [1, 2, 3]) {
+        const res = await ctx.http
+          .get('/api/erp/timeentries?pageSize=1&page=' + page)
+          .set('X-Api-Key', 'e2e-erp-key')
+          .expect(200);
+        erp.push(...res.body);
+      }
+      return {
+        account,
+        periods,
+        pdf,
+        erp,
+        project: (await get('projects/' + project.id + '/report')).body,
+      };
+    }
+    const control = await read();
+    expect(control.erp.map((r) => r.id)).toEqual([first.id, last.id]);
+    expect(control.periods.map((p) => p.totals.netMinutes)).toEqual([
+      60, 0, 120,
+    ]);
+    expect(control.project.totalGrossMinutes).toBe(180);
+    const wrong = await add(
+      '2026-02-02T08:00Z',
+      '2026-04-03T09:00Z',
+      'Approved',
+    );
+    const middle = url + '?' + ranges[1];
+    const visible = (await get(middle)).body.rows[0];
+    expect(visible.voidTarget).toEqual({
+      revision: 0,
+      clockIn: wrong.clockIn.toISOString(),
+      clockOut: wrong.clockOut?.toISOString(),
+    });
+    const limited = await ctx.http
+      .get('/api/' + middle)
+      .set('Authorization', 'Bearer ' + (await login(ctx.http, manager.email)))
+      .expect(200);
+    expect(limited.body.rows[0].voidTarget).toBeUndefined();
+    await ctx.http
+      .post('/api/timeentries/' + wrong.id + '/hr-void')
+      .set('Authorization', auth)
+      .send({
+        revision: visible.voidTarget.revision,
+        confirmed: true,
+        reason: 'Confidential audit detail',
+      })
+      .expect(201);
+    const after = await read();
+    expect(after).toEqual(control);
+    expect(JSON.stringify(after)).not.toContain('Confidential audit detail');
+  });
+
   it('reports closed Pending/Approved entries regardless of project assignment', async () => {
     const { hr, manager, report, foreign } = await fixture();
     const hrToken = await login(ctx.http, hr.email);

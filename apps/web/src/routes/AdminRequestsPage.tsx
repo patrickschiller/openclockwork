@@ -1,3 +1,4 @@
+import { useDurationReview } from '../components/timeentries/DurationReview';
 import { TimeAdjustmentDiff, RequestTimeEntryAudit } from './RequestsPage';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -81,7 +82,10 @@ export function AdminRequestsPage() {
   );
 
   // Drop selections that are no longer in the inbox (e.g. after a refresh).
-  const inboxIds = useMemo(() => new Set(inbox.map((r) => r.id)), [inbox]);
+  const inboxIds = useMemo(
+    () => new Set(inbox.filter((r) => !r.durationWarning).map((r) => r.id)),
+    [inbox],
+  );
   const cleanedSelected = useMemo(() => {
     const out = new Set<string>();
     selected.forEach((id) => {
@@ -98,7 +102,7 @@ export function AdminRequestsPage() {
       return next;
     });
   };
-  const selectAll = () => setSelected(new Set(inbox.map((r) => r.id)));
+  const selectAll = () => setSelected(new Set(inboxIds));
   const clear = () => setSelected(new Set());
 
   if (!isAuthorized) {
@@ -467,6 +471,11 @@ export function RequestRow({
   const { t, enumLabel, formatDate, formatDateTime } = useI18n();
   const [note, setNote] = useState('');
   const [requiresHr, setRequiresHr] = useState(false);
+  const review = useDurationReview(
+    request.durationWarning,
+    request.from,
+    request.to,
+  );
 
   const refresh = () => refreshTeamCockpit(qc);
 
@@ -483,6 +492,7 @@ export function RequestRow({
         note || undefined,
         hrChecked,
         request.updatedAt,
+        ...(review.confirmation ? [review.confirmation] : []),
       ),
     onSuccess: refresh,
   });
@@ -508,7 +518,13 @@ export function RequestRow({
   });
   const hrConfirm = useMutation({
     mutationFn: () =>
-      api.hrConfirm(request.id, actorId, note || undefined, request.updatedAt),
+      api.hrConfirm(
+        request.id,
+        actorId,
+        note || undefined,
+        request.updatedAt,
+        ...(review.confirmation ? [review.confirmation] : []),
+      ),
     onSuccess: refresh,
   });
   const hrReject = useMutation({
@@ -541,7 +557,7 @@ export function RequestRow({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex items-start gap-2">
-          {selectable && (
+          {selectable && !request.durationWarning && (
             <input
               type="checkbox"
               checked={isSelected}
@@ -582,6 +598,7 @@ export function RequestRow({
 
       {canDecide && (
         <div className="rounded-md border bg-muted/30 p-3">
+          {review.control}
           <Label htmlFor={`note-${request.id}`} className="text-xs">
             {t('common.note')}
           </Label>
@@ -611,7 +628,7 @@ export function RequestRow({
                 </label>
                 <Button
                   size="sm"
-                  disabled={approve.isPending}
+                  disabled={approve.isPending || review.blocked}
                   onClick={() => approve.mutate()}
                 >
                   {t('common.approve')}
@@ -638,7 +655,7 @@ export function RequestRow({
               <>
                 <Button
                   size="sm"
-                  disabled={hrConfirm.isPending}
+                  disabled={hrConfirm.isPending || review.blocked}
                   onClick={() => hrConfirm.mutate()}
                 >
                   {t('approvals.hrConfirm')}

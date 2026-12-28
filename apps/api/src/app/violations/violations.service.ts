@@ -45,6 +45,8 @@ export class ViolationsService {
     const entries = await this.prisma.timeEntry.findMany({
       where: {
         employeeId,
+        voidedAt: null,
+        status: { not: 'Rejected' },
         clockIn:
           from && to
             ? { gte: from, lte: to }

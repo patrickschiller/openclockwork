@@ -27,6 +27,10 @@ import {
   CorrectionPromptDialog,
   type PromptBooking,
 } from '../components/timeentries/CorrectionPromptDialog';
+import {
+  HrVoidDialog,
+  type VoidBooking,
+} from '../components/timeentries/HrVoidDialog';
 import { TerminalCaptureDetails } from '../components/timeentries/TerminalCaptureDetails';
 
 interface CsvLabels {
@@ -451,6 +455,7 @@ export function AdminWorkingTimesPage() {
   const [includeLocations, setIncludeLocations] = useState(false);
   const [pdfPending, setPdfPending] = useState(false);
   const [pdfFailed, setPdfFailed] = useState(false);
+  const [voidBooking, setVoidBooking] = useState<VoidBooking | null>(null);
   const [prompt, setPrompt] = useState<PromptBooking | null>(null);
   const isHr = user.role === 'HRAdmin';
   const isAuthorized = isHr || user.role === 'Manager';
@@ -906,6 +911,28 @@ export function AdminWorkingTimesPage() {
                         )}
                         <td className="py-2">
                           {enumLabel(row.status)}
+                          {isHr &&
+                            row.voidTarget &&
+                            row.status === 'Approved' &&
+                            user.id !== row.employeeId && (
+                              <Button
+                                type="button"
+                                className="mt-1 block text-destructive"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  if (row.voidTarget && report.data)
+                                    setVoidBooking({
+                                      ...row.voidTarget,
+                                      id: row.id,
+                                      employeeName: row.employeeName,
+                                      timeZone: report.data.timeZone,
+                                    });
+                                }}
+                              >
+                                {t('hrVoid.action')}
+                              </Button>
+                            )}
                           {row.correctionTarget &&
                             user.id !== row.employeeId &&
                             (row.status === 'Pending' ||
@@ -1004,6 +1031,12 @@ export function AdminWorkingTimesPage() {
           )}
         </CardContent>
       </Card>
+      {isHr && voidBooking && (
+        <HrVoidDialog
+          booking={voidBooking}
+          onClose={() => setVoidBooking(null)}
+        />
+      )}
       {prompt && (
         <CorrectionPromptDialog
           booking={prompt}

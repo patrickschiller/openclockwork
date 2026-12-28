@@ -10,6 +10,12 @@ import {
 import { shiftCalendar, isoDay } from '../work-schedules/shift-calendar';
 import { parseScheduledWorkdayPolicy } from '../work-schedules/scheduled-workday-policy';
 
+// Filter before choosing the day, break threshold or legacy fallback.
+export const effectiveEntryFilter = {
+  voidedAt: null,
+  status: { not: 'Rejected' },
+} as const;
+
 type EntrySelection = Pick<
   TimeEntry,
   'id' | 'employeeId' | 'clockIn' | 'clockOut' | 'approvalMode'
@@ -49,7 +55,6 @@ function wallMinutes(value: string): number {
 export async function loadScheduledWorkdaySummaries(
   tx: Prisma.TransactionClient,
   entries: readonly EntrySelection[],
-  consumer: 'report' | 'account' = 'report',
 ): Promise<Map<string, ScheduledWorkdaySummary>> {
   const selectedIds = new Set<string>();
   const datesByEmployee = new Map<string, Set<number>>();
@@ -150,6 +155,7 @@ export async function loadScheduledWorkdaySummaries(
   const dayEntries = await tx.timeEntry.findMany({
     where: {
       employeeId: { in: [...scheduledDays.keys()] },
+      ...effectiveEntryFilter,
       clockIn: { lt: new Date(maxTime) },
       OR: [
         { clockOut: { gt: new Date(minTime) } },
@@ -166,7 +172,6 @@ export async function loadScheduledWorkdaySummaries(
       terminalCapture: true,
       captureGroupId: true,
       status: true,
-      voidedAt: true,
     },
   });
   const groupIds = [
@@ -185,8 +190,7 @@ export async function loadScheduledWorkdaySummaries(
         employeeId: { in: [...scheduledDays.keys()] },
         captureGroupId: { in: groupIds },
         clockOut: { not: null },
-        voidedAt: null,
-        status: { not: 'Rejected' },
+        ...effectiveEntryFilter,
         OR: [{ approvalMode: null }, { approvalMode: 'Team' }],
       },
       _min: { clockIn: true },
@@ -220,16 +224,9 @@ export async function loadScheduledWorkdaySummaries(
     const days = scheduledDays.get(entry.employeeId);
     if (!days) continue;
 
-    const active = !entry.voidedAt && entry.status !== 'Rejected';
-    // The existing time account includes ungrouped closed entries, even if
-    // cancelled or rejected. The working-time report uses its own status scope.
     const eligible =
       entry.clockOut &&
-      (consumer === 'account'
-        ? active || (!entry.captureGroupId && !entry.terminalCapture)
-        : active &&
-          (entry.status === 'Approved' || entry.status === 'Pending'));
-    if (!active && !eligible) continue;
+      (entry.status === 'Approved' || entry.status === 'Pending');
 
     const entryEnd = Math.min(
       maxTime,

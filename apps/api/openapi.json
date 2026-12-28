@@ -3655,6 +3655,62 @@
         "tags": ["time-entries"]
       }
     },
+    "/api/timeentries/{id}/hr-void": {
+      "post": {
+        "operationId": "TimeEntriesController_voidApprovedTeamEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrVoidTimeEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Reason, revision and explicit confirmation are required"
+          },
+          "403": {
+            "description": "Only active HR in Team mode, never for oneself"
+          },
+          "404": {
+            "description": "Unknown booking"
+          },
+          "409": {
+            "description": "Stale, ineligible or already voided booking, or open correction"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel an entire approved Team booking for another employee, preserving approval and audit history",
+        "tags": ["time-entries"]
+      }
+    },
     "/api/timeentries/{id}/void": {
       "post": {
         "operationId": "TimeEntriesController_voidEntry",
@@ -6719,7 +6775,7 @@
   "info": {
     "title": "OpenClockwork API",
     "description": "Self-hostable working-time tracker — REST + WebSocket surface.",
-    "version": "2.10.0",
+    "version": "2.10.1",
     "contact": {}
   },
   "tags": [],
@@ -7960,7 +8016,7 @@
           },
           "version": {
             "type": "string",
-            "example": "2.10.0"
+            "example": "2.10.1"
           },
           "utcTimestamp": {
             "type": "string",
@@ -10126,6 +10182,24 @@
         },
         "required": ["revision", "clockIn", "clockOut", "state"]
       },
+      "WorkingTimeVoidTargetDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "clockIn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clockOut": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["revision", "clockIn", "clockOut"]
+      },
       "WorkingTimeReportRowDto": {
         "type": "object",
         "properties": {
@@ -10208,6 +10282,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/WorkingTimeCorrectionTargetDto"
+              }
+            ]
+          },
+          "voidTarget": {
+            "description": "Full approved Team interval eligible for cancellation by HR.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkingTimeVoidTargetDto"
               }
             ]
           }
@@ -10571,9 +10653,30 @@
           "summary"
         ]
       },
+      "DurationWarningDto": {
+        "type": "object",
+        "properties": {
+          "elapsedMs": {
+            "type": "number",
+            "description": "Actual elapsed milliseconds before break deductions."
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "Installation time zone for both original timestamps."
+          },
+          "confirmation": {
+            "type": "string",
+            "description": "Echo as durationConfirmation only after individual review. Bound to this item, version and stage."
+          }
+        },
+        "required": ["elapsedMs", "timeZone", "confirmation"]
+      },
       "TimeEntryApprovalDto": {
         "type": "object",
         "properties": {
+          "durationWarning": {
+            "$ref": "#/components/schemas/DurationWarningDto"
+          },
           "entry": {
             "$ref": "#/components/schemas/TimeEntryDto"
           },
@@ -10664,6 +10767,11 @@
       "DecideTimeEntryApprovalDto": {
         "type": "object",
         "properties": {
+          "durationConfirmation": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "For approvals over 24 elapsed hours, return the displayed durationWarning.confirmation after individual review. Missing or stale confirmations return 409."
+          },
           "revision": {
             "type": "number",
             "minimum": 0
@@ -11061,6 +11169,24 @@
           }
         },
         "required": ["clockIn", "clockOut", "revision", "reason"]
+      },
+      "HrVoidTimeEntryDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "Confirm cancellation of the entire original interval."
+          }
+        },
+        "required": ["revision", "reason", "confirmed"]
       },
       "VoidTimeEntryDto": {
         "type": "object",
@@ -12294,6 +12420,9 @@
       "RequestDto": {
         "type": "object",
         "properties": {
+          "durationWarning": {
+            "$ref": "#/components/schemas/DurationWarningDto"
+          },
           "targetTimeEntryId": {
             "type": "string",
             "nullable": true,
@@ -12722,6 +12851,11 @@
       "TransitionDto": {
         "type": "object",
         "properties": {
+          "durationConfirmation": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "For approvals over 24 elapsed hours, return the displayed durationWarning.confirmation after individual review. Missing or stale confirmations return 409."
+          },
           "expectedUpdatedAt": {
             "type": "string",
             "format": "date-time",
@@ -12742,6 +12876,11 @@
       "ManagerApproveDto": {
         "type": "object",
         "properties": {
+          "durationConfirmation": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "For approvals over 24 elapsed hours, return the displayed durationWarning.confirmation after individual review. Missing or stale confirmations return 409."
+          },
           "expectedUpdatedAt": {
             "type": "string",
             "format": "date-time",

@@ -23,6 +23,11 @@ import {
   WorkflowState,
 } from '@prisma/client';
 
+import {
+  DurationWarningDto,
+  durationWarning,
+} from '../time-entries/duration-warning';
+
 const REQUEST_TYPES = [
   'Vacation',
   'HomeOffice',
@@ -217,6 +222,16 @@ export class UpdateDraftRequestDto extends OmitType(CreateVacationDto, [
 
 export class TransitionDto {
   @ApiPropertyOptional({
+    maxLength: 200,
+    description:
+      'For approvals over 24 elapsed hours, return the displayed durationWarning.confirmation after individual review. Missing or stale confirmations return 409.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  durationConfirmation?: string;
+
+  @ApiPropertyOptional({
     format: 'date-time',
     description:
       'Displayed updatedAt for this decision. When supplied, changed/resubmitted requests are rejected with 409; omitted for legacy clients only.',
@@ -348,6 +363,9 @@ export class VacationSearchQueryDto {
 }
 
 export class RequestDto {
+  @ApiPropertyOptional({ type: DurationWarningDto })
+  durationWarning?: DurationWarningDto;
+
   @ApiProperty({ type: String, nullable: true, format: 'uuid' })
   targetTimeEntryId!: string | null;
   @ApiProperty({ type: Number, nullable: true, minimum: 0 })
@@ -427,6 +445,16 @@ export function toRequestDto(
   r: Request & { employee: { firstName: string; lastName: string } },
 ): RequestDto {
   return {
+    durationWarning:
+      r.type === 'TimeAdjustment'
+        ? durationWarning(
+            r.id,
+            r.updatedAt.toISOString(),
+            r.workflowState,
+            r.from,
+            r.to,
+          )
+        : undefined,
     id: r.id,
     targetTimeEntryId: r.targetTimeEntryId,
     expectedTargetRevision: r.expectedTargetRevision,

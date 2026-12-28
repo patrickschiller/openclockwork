@@ -1,3 +1,4 @@
+import { useDurationReview } from './DurationReview';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -140,6 +141,11 @@ function TimeEntryApprovalRow({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const { entry, state } = approval;
+  const review = useDurationReview(
+    approval.durationWarning,
+    entry.clockIn,
+    entry.clockOut,
+  );
   const stage =
     state === 'PendingManager'
       ? 'Manager'
@@ -167,6 +173,9 @@ function TimeEntryApprovalRow({
         revision: approval.revision,
         stage,
         outcome,
+        ...(outcome === 'Approve' && review.confirmation
+          ? { durationConfirmation: review.confirmation }
+          : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       });
     },
@@ -247,6 +256,7 @@ function TimeEntryApprovalRow({
       )}
       {canDecide && (
         <div className="space-y-2 rounded-md border p-3">
+          {review.control}
           <Label htmlFor={`frame-note-${entry.id}`}>
             {t('frameApproval.note')}
           </Label>
@@ -262,7 +272,7 @@ function TimeEntryApprovalRow({
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              disabled={decision.isPending}
+              disabled={decision.isPending || review.blocked}
               onClick={() => {
                 if (decisionLock.current) return;
                 decisionLock.current = true;

@@ -1,3 +1,4 @@
+import { EventsGateway } from '../../../api/src/app/events/events.gateway';
 import { randomUUID } from 'node:crypto';
 import { TimeEntriesService } from '../../../api/src/app/time-entries/time-entries.service';
 import {
@@ -87,6 +88,220 @@ describe('Outside-frame TimeEntry approvals (#41)', () => {
   async function managerApproved(id: string) {
     return (await decide(id, manager).expect(201)).body;
   }
+
+  function cancel(id: string, who = hr, extra = {}) {
+    return ctx.http
+      .post('/api/timeentries/' + id + '/hr-void')
+      .set('Authorization', 'Bearer ' + who.token)
+      .send({
+        revision: 0,
+        reason: '  Private reason  ',
+        confirmed: true,
+        ...extra,
+      });
+  }
+
+  it('voids a legacy booking once, keeps both decisions and snapshots, and publishes no reason', async () => {
+    const row = await entry();
+    await managerApproved(row.id);
+    await decide(row.id, hr, 1, 'HR').expect(201);
+    const events = jest.spyOn(ctx.app.get(EventsGateway), 'broadcast');
+    try {
+      const results = await Promise.all([
+        cancel(row.id, hr, { revision: 2 }),
+        cancel(row.id, secondHr, { revision: 2 }),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(events).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(events.mock.calls)).not.toContain('Private reason');
+      const saved = await ctx.prisma.timeEntry.findUniqueOrThrow({
+        where: { id: row.id },
+      });
+      expect(saved).toMatchObject({
+        revision: 3,
+        status: 'Approved',
+        frameApproverId: manager.id,
+        frameApprovedRevision: 1,
+        clockIn: row.clockIn,
+        clockOut: row.clockOut,
+        voidedAt: expect.any(Date),
+      });
+      const audit = (who: Person) =>
+        ctx.http
+          .get('/api/timeentries/' + row.id + '/audit')
+          .set('Authorization', 'Bearer ' + who.token);
+      await audit(other).expect(403);
+      const review = (await list(hr).expect(200)).body;
+      expect(review[0].state).toBe('Voided');
+      expect(JSON.stringify(review)).not.toContain('Private reason');
+      expect((await history(row.id, owner).expect(200)).body).toMatchObject([
+        { action: 'FrameManagerApproved' },
+        { action: 'FrameHrConfirmed' },
+        { action: 'HrVoided', reason: 'Private reason' },
+      ]);
+      expect((await audit(hr).expect(200)).body).toMatchObject([
+        { action: 'FrameManagerApproved' },
+        { action: 'FrameHrConfirmed' },
+        {
+          action: 'HrVoided',
+          reason: 'Private reason',
+          actorId: expect.any(String),
+          occurredAt: expect.any(String),
+          before: {
+            revision: 2,
+            status: 'Approved',
+            clockIn: row.clockIn.toISOString(),
+            clockOut: row.clockOut?.toISOString(),
+            voidedAt: null,
+          },
+          after: {
+            revision: 3,
+            status: 'Approved',
+            voidedAt: saved.voidedAt?.toISOString(),
+          },
+        },
+      ]);
+    } finally {
+      events.mockRestore();
+    }
+  });
+
+  it('refuses self, non-HR, invalid payloads, stale, open, rejected, pending, voided, Solo and inactive access', async () => {
+    const row = await entry(owner.id, {
+      status: 'Approved',
+      approvalMode: 'Team',
+    });
+    await cancel(row.id, manager).expect(403);
+    await cancel(row.id, owner).expect(403);
+    await cancel((await entry(hr.id, { status: 'Approved' })).id).expect(403);
+    for (const invalid of [
+      { reason: '   ' },
+      { reason: 1 },
+      { revision: false },
+      { confirmed: false },
+      { confirmed: 'false' },
+      { confirmed: undefined },
+    ])
+      await cancel(row.id, hr, invalid).expect(400);
+    await cancel(row.id, hr, { revision: 1 }).expect(409);
+    for (const invalid of [
+      { clockOut: null },
+      { status: 'Rejected' },
+      { status: 'Pending' },
+      { voidedAt: new Date() },
+      { approvalMode: 'Solo' },
+    ] as const) {
+      await ctx.prisma.timeEntry.update({
+        where: { id: row.id },
+        data: {
+          clockOut: row.clockOut,
+          status: 'Approved',
+          voidedAt: null,
+          ...invalid,
+        },
+      });
+      await cancel(row.id).expect(409);
+    }
+    await ctx.prisma.timeEntry.update({
+      where: { id: row.id },
+      data: { approvalMode: 'Team' },
+    });
+    await ctx.prisma.employee.update({
+      where: { id: secondHr.id },
+      data: { isActive: false },
+    });
+    await cancel(row.id, secondHr).expect(401);
+    await ctx.prisma.installationSettings.create({
+      data: {
+        id: 1,
+        mode: 'Solo',
+        ownerEmployeeId: hr.id,
+        setupCompleted: true,
+      },
+    });
+    await cancel(row.id).expect(403);
+    expect(await ctx.prisma.timeEntryAudit.count()).toBe(0);
+  });
+
+  it('blocks open corrections and rolls back if the audit insert fails', async () => {
+    const row = await entry(owner.id, {
+      status: 'Approved',
+      approvalMode: 'Team',
+      requiresApproval: false,
+    });
+    const correction = await ctx.prisma.request.create({
+      data: {
+        type: 'TimeAdjustment',
+        employeeId: owner.id,
+        targetTimeEntryId: row.id,
+        expectedTargetRevision: 0,
+        targetTimeEntryBefore: {
+          id: row.id,
+          revision: 0,
+          clockIn: row.clockIn.toISOString(),
+          clockOut: row.clockOut?.toISOString(),
+          status: row.status,
+        },
+        from: row.clockIn,
+        to: row.clockOut as Date,
+        workflowState: 'Draft',
+      },
+    });
+    await cancel(row.id).expect(409);
+    await ctx.prisma.request.update({
+      where: { id: correction.id },
+      data: { status: 'Cancelled', workflowState: 'Cancelled' },
+    });
+    const events = jest.spyOn(ctx.app.get(EventsGateway), 'broadcast');
+    await ctx.prisma
+      .$executeRaw`ALTER TABLE "TimeEntryAudit" ADD CONSTRAINT test_refuse_void CHECK ("action" <> 'HrVoided')`;
+    try {
+      await cancel(row.id).expect(500);
+      expect(events).not.toHaveBeenCalled();
+      expect(
+        await ctx.prisma.timeEntry.findUnique({ where: { id: row.id } }),
+      ).toEqual(row);
+      expect(await ctx.prisma.timeEntryAudit.count()).toBe(0);
+    } finally {
+      events.mockRestore();
+      await ctx.prisma
+        .$executeRaw`ALTER TABLE "TimeEntryAudit" DROP CONSTRAINT test_refuse_void`;
+    }
+    await cancel(row.id).expect(201);
+  });
+
+  it('requires an individual duration confirmation for the current revision and each stage', async () => {
+    const row = await entry(owner.id, {
+      clockOut: new Date('2026-06-05T05:00:00Z'),
+    });
+    const warning = (await list(manager).expect(200)).body[0].durationWarning;
+    expect(warning).toMatchObject({
+      timeZone: 'Europe/Berlin',
+      elapsedMs: 769 * 3600000,
+    });
+    await decide(row.id, manager).expect(409);
+    await ctx.prisma.timeEntry.update({
+      where: { id: row.id },
+      data: { revision: { increment: 1 } },
+    });
+    await decide(row.id, manager, 1, 'Manager', 'Approve', {
+      durationConfirmation: warning.confirmation,
+    }).expect(409);
+    const current = (await list(manager).expect(200)).body[0].durationWarning
+      .confirmation;
+    const next = (
+      await decide(row.id, manager, 1, 'Manager', 'Approve', {
+        durationConfirmation: current,
+      }).expect(201)
+    ).body;
+    await decide(row.id, hr, 2, 'HR', 'Approve', {
+      durationConfirmation: current,
+    }).expect(409);
+    await decide(row.id, hr, 2, 'HR', 'Approve', {
+      durationConfirmation: next.durationWarning.confirmation,
+    }).expect(201);
+    expect(await ctx.prisma.timeEntryAudit.count()).toBe(2);
+  });
 
   it('reviews legacy Pending/null mode entries through manager then HR with versioned audit and same ID', async () => {
     const row = await entry();

@@ -83,7 +83,7 @@ export class WorkingTimeReportLocationDto {
   accuracyMeters!: number | null;
 }
 
-export class WorkingTimeCorrectionTargetDto {
+export class WorkingTimeVoidTargetDto {
   @ApiProperty({ minimum: 0 })
   revision!: number;
 
@@ -92,7 +92,9 @@ export class WorkingTimeCorrectionTargetDto {
 
   @ApiProperty({ format: 'date-time' })
   clockOut!: string;
+}
 
+export class WorkingTimeCorrectionTargetDto extends WorkingTimeVoidTargetDto {
   @ApiProperty({ enum: ['Available', 'PendingEmployee', 'AdjustmentPending'] })
   state!: 'Available' | 'PendingEmployee' | 'AdjustmentPending';
 }
@@ -160,6 +162,12 @@ export class WorkingTimeReportRowDto {
       'Original, unclipped booking and correction state for an eligible Team entry in the reviewer’s scope. The row id is the target time-entry id.',
   })
   correctionTarget?: WorkingTimeCorrectionTargetDto;
+
+  @ApiPropertyOptional({
+    type: WorkingTimeVoidTargetDto,
+    description: 'Full approved Team interval eligible for cancellation by HR.',
+  })
+  voidTarget?: WorkingTimeVoidTargetDto;
 }
 
 export class WorkingTimeReportTotalsDto {

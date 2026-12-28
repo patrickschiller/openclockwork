@@ -69,6 +69,19 @@ describe('Violations — gap-based core-time detection', () => {
     expect(res.body).toEqual([]);
   });
 
+  it('ignores rejected and voided bookings when assessing core hours', async () => {
+    const { anna, token } = await seedHrAndAnna();
+    await ctx.prisma.timeEntry.createMany({
+      data: [
+        { employeeId: anna.id, clockIn: local(2026, 5, 4, 7), clockOut: local(2026, 5, 4, 9), status: 'Rejected' },
+        { employeeId: anna.id, clockIn: local(2026, 5, 4, 15), clockOut: local(2026, 5, 4, 17), status: 'Approved', voidedAt: new Date() },
+      ],
+    });
+    const res = await ctx.http.get(`/api/violations?employeeId=${anna.id}`)
+      .set('Authorization', `Bearer ${token}`).expect(200);
+    expect(res.body).toEqual([]);
+  });
+
   it('attended only outside both core windows ⇒ both windows violated', async () => {
     const { anna, token } = await seedHrAndAnna();
     // Monday 2026-05-04: 07:00–09:30 and 15:30–18:00 (no overlap with cores).

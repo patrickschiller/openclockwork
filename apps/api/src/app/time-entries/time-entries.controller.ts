@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBadRequestResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -41,6 +43,7 @@ import {
   CorrectTimeEntryDto,
   ReviewTerminalCaptureDto,
   VoidTimeEntryDto,
+  HrVoidTimeEntryDto,
   SwitchProjectDto,
   TimeEntryAuditDto,
   TimeEntryActivityOptionDto,
@@ -214,6 +217,34 @@ export class TimeEntriesController {
     @CurrentUser() user: JwtUser,
   ): Promise<TimeEntryDto> {
     return this.entries.correct(id, dto, user);
+  }
+
+  @Post(':id/hr-void')
+  @ApiOperation({
+    summary:
+      'Cancel an entire approved Team booking for another employee, preserving approval and audit history',
+  })
+  @ApiCreatedResponse({ type: TimeEntryDto })
+  @ApiBadRequestResponse({
+    description: 'Reason, revision and explicit confirmation are required',
+  })
+  @ApiForbiddenResponse({
+    description: 'Only active HR in Team mode, never for oneself',
+  })
+  @ApiNotFoundResponse({ description: 'Unknown booking' })
+  @ApiConflictResponse({
+    description:
+      'Stale, ineligible or already voided booking, or open correction',
+  })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('HRAdmin')
+  voidApprovedTeamEntry(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: HrVoidTimeEntryDto,
+    @CurrentUser() user: JwtUser,
+  ): Promise<TimeEntryDto> {
+    return this.entries.voidApprovedTeamEntry(id, dto, user);
   }
 
   @Post(':id/void')

@@ -13,7 +13,7 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For 2.10.0 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
+For 2.10.1 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
 through step 4, including verification of both image digests, exact HTTPS
 origin, working timezone, separate database roles, read-only preflight,
 migration and explicit empty-installation activation. For an existing
@@ -233,6 +233,39 @@ Do not assume a request is final merely because one approver accepted it.
 Inspect the current state and remaining workflow steps. Historical Solo entries
 preserve their original approval mode when the installation later becomes Team;
 they do not acquire a new retrospective manager-approval requirement.
+
+### Void an approved booking
+
+In **Working times**, select the employee and a date inside the incorrect
+booking. Choose **Void booking**. Check the person's name, both original
+timestamps with UTC offsets and the elapsed duration. The action covers the
+whole booking, even when the report shows only one day. Enter a brief factual
+reason, tick the confirmation and choose **Void now**. Avoid personal details.
+There is no automatic undo. For a change to the recorded start or end, use
+the correction workflow instead.
+
+Only an active Team HR administrator can void another person's approved,
+closed booking. Resolve any pending correction or prompt first. A concurrent
+change requires a fresh review. The original times and approval decisions
+remain available in **Approvals** under the booking's history. Only authorised
+viewers can open the reason. No reason appears in reports, exports or live
+notifications. Solo permissions are unchanged.
+
+Clients use `POST /api/timeentries/{id}/hr-void` with the displayed
+`voidTarget.revision`, `reason` (1–500 characters, nonblank) and
+`confirmed: true`. The endpoint returns 201, 400 for invalid input, 403 for
+insufficient permission, 404 for an unknown ID or 409 for conflicting state.
+Use `GET /api/timeentries/{id}/audit` for the authorised before/after record.
+An approved status and a void timestamp can coexist. Exclude voided rows
+before calculating totals.
+
+For Team bookings and time adjustments **over 24 elapsed hours**, each
+approver must check the full interval individually. The warning uses actual
+elapsed time across daylight saving changes. Existing frame and role rules
+still apply. Bulk approval leaves these requests pending. API clients must
+echo the current `durationWarning.confirmation` as `durationConfirmation`
+after review. A missing or stale confirmation returns 409. Reload and review
+the new version or stage.
 
 ### Request a booking correction
 

@@ -15,6 +15,7 @@ import {
   TIME_ENTRY_ALLOCATION_INCLUDE,
   toTimeEntryDto,
 } from './time-entries.dto';
+import { assertDurationConfirmed, durationWarning } from './duration-warning';
 import { loadCaptureSummaries } from './capture-summary';
 import {
   type DecideTimeEntryApprovalDto,
@@ -22,6 +23,10 @@ import {
   type TimeEntryApprovalDto,
   type TimeEntryApprovalEventDto,
 } from './time-entry-approvals.dto';
+
+const approvalHistory = {
+  OR: [{ action: { startsWith: 'Frame' } }, { action: 'HrVoided' }],
+} satisfies Prisma.TimeEntryAuditWhereInput;
 
 const APPROVAL_INCLUDE = {
   ...TIME_ENTRY_ALLOCATION_INCLUDE,
@@ -151,7 +156,15 @@ export class TimeEntryApprovalsService {
     actor: Employee,
     summary: TimeSummary | null,
   ): TimeEntryApprovalDto {
+    const view = this.reviewState(row, actor);
     return {
+      durationWarning: durationWarning(
+        row.id,
+        row.revision,
+        view.state,
+        row.clockIn,
+        row.clockOut,
+      ),
       entry: { ...toTimeEntryDto(row), summary },
       revision: row.revision,
       employeeName: `${row.employee.firstName} ${row.employee.lastName}`,
@@ -159,7 +172,7 @@ export class TimeEntryApprovalsService {
       managerName: row.employee.manager
         ? `${row.employee.manager.firstName} ${row.employee.manager.lastName}`
         : null,
-      ...this.reviewState(row, actor),
+      ...view,
     };
   }
 
@@ -189,7 +202,7 @@ export class TimeEntryApprovalsService {
                 OR: [
                   { requiresApproval: true },
                   {
-                    auditEvents: { some: { action: { startsWith: 'Frame' } } },
+                    auditEvents: { some: approvalHistory },
                   },
                 ],
               },
@@ -239,7 +252,7 @@ export class TimeEntryApprovalsService {
           'Solo entries have no Team approval history',
         );
       const events = await tx.timeEntryAudit.findMany({
-        where: { timeEntryId: id, action: { startsWith: 'Frame' } },
+        where: { timeEntryId: id, ...approvalHistory },
         include: { actor: { select: { firstName: true, lastName: true } } },
         orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
       });
@@ -312,6 +325,17 @@ export class TimeEntryApprovalsService {
       )
         throw new ConflictException(
           'Time entry is not awaiting this approval stage',
+        );
+      if (dto.outcome === 'Approve')
+        assertDurationConfirmed(
+          durationWarning(
+            row.id,
+            row.revision,
+            view.state,
+            row.clockIn,
+            row.clockOut,
+          ),
+          dto.durationConfirmation,
         );
       const note = dto.note?.trim() || null;
       if (dto.outcome === 'Reject' && !note)
