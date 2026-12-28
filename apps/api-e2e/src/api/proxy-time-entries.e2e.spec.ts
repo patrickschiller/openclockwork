@@ -118,11 +118,12 @@ describe('Team proxy time capture (#44)', () => {
     actor: Person,
     revision: number,
     stage: 'Manager' | 'HR',
+    durationConfirmation?: string,
   ) {
     return ctx.http
       .post(`/api/timeentries/${id}/approval`)
       .set('Authorization', `Bearer ${actor.token}`)
-      .send({ revision, stage, outcome: 'Approve' });
+      .send({ revision, stage, outcome: 'Approve', durationConfirmation });
   }
 
   it('starts NOW for the beneficiary, ignores forged identity/time/GPS/approval, writes both authoritative audits, and permits their ordinary stop and next start', async () => {
@@ -579,12 +580,10 @@ describe('Team proxy time capture (#44)', () => {
     await decide(created.id, manager, 0, 'Manager').expect(409);
     // Deterministically model the persisted open interval crossing a day boundary;
     // no production clock or client timestamp is substituted by the operation.
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    yesterday.setHours(0, 0, 0, 0);
+    const start = new Date(Date.now() - 25 * 60 * 60_000);
     await ctx.prisma.timeEntry.update({
       where: { id: created.id },
-      data: { clockIn: yesterday },
+      data: { clockIn: start },
     });
     const stopped = await ctx.http
       .post('/api/timeentries/clock-out')
@@ -596,8 +595,25 @@ describe('Team proxy time capture (#44)', () => {
       requiresApproval: true,
     });
     await decide(created.id, hr, 1, 'HR').expect(409);
-    await decide(created.id, manager, 1, 'Manager').expect(201);
-    await decide(created.id, hr, 2, 'HR').expect(201);
+    await decide(created.id, manager, 1, 'Manager').expect(409);
+    const review = await ctx.http
+      .get('/api/timeentries/approvals')
+      .set('Authorization', 'Bearer ' + manager.token)
+      .expect(200);
+    const managed = await decide(
+      created.id,
+      manager,
+      1,
+      'Manager',
+      review.body[0].durationWarning.confirmation,
+    ).expect(201);
+    await decide(
+      created.id,
+      hr,
+      2,
+      'HR',
+      managed.body.durationWarning.confirmation,
+    ).expect(201);
   });
 
   it('never bypasses HR-beneficiary self-review or opens owner-only Team manual/correction rights', async () => {

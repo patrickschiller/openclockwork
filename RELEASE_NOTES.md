@@ -1,3 +1,34 @@
+# OpenClockwork v2.10.1
+
+## Team booking corrections and account integrity
+
+- HR can void an approved booking for another employee from **Working times**.
+  The original interval, approvals, actor and mandatory reason remain in
+  the authorised history. Open corrections and outdated revisions block the
+  action. [Issue #101](https://github.com/patrickschiller/openclockwork/issues/101)
+- Team accounts exclude rejected and voided entries before applying daily
+  rules and breaks. Recheck historical balances, regenerate affected reports
+  and reconcile previous ERP imports by booking ID. Existing files and
+  external systems are unchanged.
+- For intervals over 24 elapsed hours, managers and HR must each review
+  both timestamps and confirm individually. Bulk approval skips these items.
+  [API clients](https://github.com/patrickschiller/openclockwork/blob/v2.10.1/docs/TEAM_MODE.md#void-an-approved-booking)
+  must send the current confirmation or receive HTTP 409.
+- **About and licence** follows **Account security** in the account menu
+  with consistent alignment. [PR #100](https://github.com/patrickschiller/openclockwork/pull/100)
+
+## Upgrade
+
+No new database migration or bulk data update from 2.10.0. Back up first,
+verify both images, deploy them together and reload the PWA. Earlier versions
+must complete the 2.10.0 upgrade first. Solo permissions are unchanged.
+[Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.10.1/UPGRADING.md#upgrading-to-2101)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.10.1`
+- `ghcr.io/patrickschiller/openclockwork-web:2.10.1`
+
 # OpenClockwork v2.10.0
 
 ## Security and post-quantum readiness

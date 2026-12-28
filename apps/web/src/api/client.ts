@@ -419,7 +419,10 @@ export type TimeEntryApprovalState =
   | 'Rejected'
   | 'Voided';
 
+export type DurationWarningDto = components['schemas']['DurationWarningDto'];
+
 export interface TimeEntryApprovalDto {
+  durationWarning?: DurationWarningDto;
   entry: TimeEntryDto;
   revision: number;
   employeeName: string;
@@ -430,6 +433,7 @@ export interface TimeEntryApprovalDto {
 }
 
 export interface TimeEntryApprovalDecision {
+  durationConfirmation?: string;
   revision: number;
   stage: 'Manager' | 'HR';
   outcome: 'Approve' | 'Reject';
@@ -569,6 +573,7 @@ export interface WorkingTimeReportRowDto {
   terminalRevision?: number;
   /** Original, unclipped booking and correction state for an eligible entry. */
   correctionTarget?: WorkingTimeCorrectionTargetDto;
+  voidTarget?: components['schemas']['WorkingTimeVoidTargetDto'];
 }
 
 /** Original, unclipped booking and correction state of an eligible entry. */
@@ -647,6 +652,7 @@ export interface AccountDto {
 }
 
 export interface RequestDto {
+  durationWarning?: DurationWarningDto;
   targetTimeEntryId?: string | null;
   expectedTargetRevision?: number | null;
   targetTimeEntryBefore?: TimeEntryBeforeSnapshot | null;
@@ -1463,6 +1469,14 @@ export const api = {
     request<TimeEntryApprovalDto[]>(
       `/api/timeentries/approvals?scope=${scope}`,
     ),
+  voidApprovedTeamEntry: (
+    id: string,
+    payload: components['schemas']['HrVoidTimeEntryDto'],
+  ) =>
+    request<TimeEntryDto>(`/api/timeentries/${id}/hr-void`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   decideTimeEntryApproval: (id: string, payload: TimeEntryApprovalDecision) =>
     request<TimeEntryApprovalDto>(`/api/timeentries/${id}/approval`, {
       method: 'POST',
@@ -1714,6 +1728,7 @@ export const api = {
     note?: string,
     requiresHrConfirmation = false,
     expectedUpdatedAt?: string,
+    durationConfirmation?: string,
   ) =>
     request<RequestDto>(`/api/requests/${id}/manager-approve`, {
       method: 'POST',
@@ -1722,6 +1737,7 @@ export const api = {
         note: note ?? null,
         requiresHrConfirmation,
         expectedUpdatedAt,
+        durationConfirmation,
       }),
     }),
   managerReject: (
@@ -1739,10 +1755,16 @@ export const api = {
     actorId: string,
     note?: string,
     expectedUpdatedAt?: string,
+    durationConfirmation?: string,
   ) =>
     request<RequestDto>(`/api/requests/${id}/hr-confirm`, {
       method: 'POST',
-      body: JSON.stringify({ actorId, note: note ?? null, expectedUpdatedAt }),
+      body: JSON.stringify({
+        actorId,
+        note: note ?? null,
+        expectedUpdatedAt,
+        durationConfirmation,
+      }),
     }),
   hrReject: (
     id: string,

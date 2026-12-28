@@ -1,6 +1,6 @@
 # [OpenClockwork](https://openclockwork.com/)
 
-[Website and demo guide](https://openclockwork.com/#demo) · [Install](docs/INSTALLATION.md) · [Upgrade](UPGRADING.md#required-for-2100) · [Releases](https://github.com/patrickschiller/openclockwork/releases)
+[Website and demo guide](https://openclockwork.com/#demo) · [Install](docs/INSTALLATION.md) · [Upgrade](UPGRADING.md#upgrading-to-2101) · [Releases](https://github.com/patrickschiller/openclockwork/releases)
 
 <p align="center">
   <picture>
@@ -15,14 +15,21 @@ See the [website](https://openclockwork.com/) for the product tour,
 [FEATURES.md](FEATURES.md) for the feature inventory and
 [ROADMAP.md](ROADMAP.md) for planned work.
 
-## Upgrading to 2.10.0
+## Upgrading to 2.10.1
+
+Team HR can [void an incorrect approval](docs/TEAM_MODE.md#void-an-approved-booking).
+Review retroactive account changes and reconcile previous exports. Approvals
+over 24 hours need an individual check at each stage. Follow the
+[2.10.1 upgrade steps](UPGRADING.md#upgrading-to-2101).
+
+### If upgrading from before 2.10.0
 
 **Before starting the new containers**, verify the [API and web image pair](docs/VERIFY_IMAGES.md),
 rehearse a complete encrypted restore and run the [read-only preflight](UPGRADING.md#required-for-2100).
 A successful sign-in can change a password hash. Reverting only the images
 is not a rollback. Do not clear the storage of a paired kiosk.
 
-[Release notes](RELEASE_NOTES.md#openclockwork-v2100) · [Security controls and recovery](docs/ACCESS_OPERATIONS.md) · [Encrypted files and backups](docs/SECURITY_OPERATIONS.md)
+[Release notes](RELEASE_NOTES.md#openclockwork-v2101) · [Security controls and recovery](docs/ACCESS_OPERATIONS.md) · [Encrypted files and backups](docs/SECURITY_OPERATIONS.md)
 
 ## Production installation (step by step)
 

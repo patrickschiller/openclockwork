@@ -82,6 +82,48 @@ describe('Scheduled team workday in the time account', () => {
   const at = (day: number, hour: number, minute: number) =>
     new Date(2026, 0, day, hour, minute);
 
+  it.each([
+    [null, 360],
+    [361, 360], // German reference profile: only above six hours
+    [360, 330], // historical inclusive rule: exactly six hours
+  ] as const)(
+    'excludes rejected and voided entries before applying the stored break threshold %s',
+    async (threshold, net) => {
+      const { entry, balance } = await fixture('07:00', threshold ?? 361);
+      if (!threshold)
+        await ctx.prisma.scheduledWorkdayPolicyVersion.deleteMany();
+      const before = await balance();
+      await entry(at(5, 7, 0), at(5, 8, 0), { status: 'Rejected' });
+      await entry(at(5, 14, 0), at(5, 15, 0), {
+        approvalMode: null,
+        voidedAt: at(6, 9, 0),
+      });
+      // No net time. The unchanged eight-hour target is still owed.
+      expect(await balance()).toBe(before);
+      await entry(at(5, 8, 0), at(5, 14, 0), { status: 'Pending' });
+      // Exactly six valid hours. Only the recorded rule determines the break.
+      expect(await balance()).toBe(before + net);
+    },
+  );
+
+  it('ignores inactive overnight, terminal and grouped rows when selecting the daily calculation', async () => {
+    const { entry, balance } = await fixture('07:00', 361);
+    const before = await balance();
+    const captureGroupId = randomUUID();
+    await entry(at(5, 6, 50), at(5, 13, 0), { captureGroupId });
+    await entry(at(5, 13, 0), at(5, 14, 0), {
+      source: 'Terminal',
+      terminalCapture: {},
+      status: 'Rejected',
+    });
+    await entry(at(5, 14, 0), at(6, 9, 0), {
+      captureGroupId,
+      voidedAt: at(7, 9, 0),
+    });
+    await entry(at(5, 14, 0), at(6, 9, 0), { status: 'Rejected' });
+    expect(await balance()).toBe(before + 360);
+  });
+
   it('uses one deduction across closed entries, with a split and later correction', async () => {
     const { entry, balance } = await fixture();
     const before = await balance();

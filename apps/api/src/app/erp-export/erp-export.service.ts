@@ -44,7 +44,7 @@ export class ErpExportService {
       async (tx) => {
         const rows = await tx.timeEntry.findMany({
           where,
-          orderBy: { clockIn: 'asc' },
+          orderBy: [{ clockIn: 'asc' }, { id: 'asc' }],
           include: {
             employee: { select: { personalNo: true } },
             project: { select: { code: true, name: true } },
@@ -57,9 +57,7 @@ export class ErpExportService {
         // break calculation for the otherwise eligible segments.
         const grouped = await loadCaptureSummaries(
           tx,
-          rows.filter(
-            (entry) => entry.captureGroupId || entry.terminalCapture,
-          ),
+          rows.filter((entry) => entry.captureGroupId || entry.terminalCapture),
         );
         return rows.flatMap((r) => {
           if (!r.clockOut) return [];

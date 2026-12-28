@@ -1,3 +1,4 @@
+import { useDurationReview } from '../timeentries/DurationReview';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type RequestDto, type EmployeeRole } from '../../api/client';
@@ -192,6 +193,11 @@ function CorrectionRow({
   const [note, setNote] = useState('');
   const [result, setResult] = useState(false);
   const lock = useRef(false);
+  const review = useDurationReview(
+    request.durationWarning,
+    request.from,
+    request.to,
+  );
   const allowed = !stale && canReviewCorrection(request, user.id, user.role);
   const inHrStage = request.workflowState === 'PendingHr';
   const decision = useMutation({
@@ -205,6 +211,7 @@ function CorrectionRow({
               user.id,
               note.trim() || undefined,
               request.updatedAt,
+              ...(review.confirmation ? [review.confirmation] : []),
             )
           : api.hrReject(request.id, user.id, note.trim(), request.updatedAt);
       return approve
@@ -214,6 +221,7 @@ function CorrectionRow({
             note.trim() || undefined,
             request.requiresApproval,
             request.updatedAt,
+            ...(review.confirmation ? [review.confirmation] : []),
           )
         : api.managerReject(
             request.id,
@@ -272,6 +280,7 @@ function CorrectionRow({
       {result && <p role="status">{t('cockpit.decisionSaved')}</p>}
       {allowed && (
         <div className="space-y-2">
+          {review.control}
           <Label htmlFor={`correction-note-${request.id}`}>
             {t('frameApproval.note')}
           </Label>
@@ -283,7 +292,10 @@ function CorrectionRow({
             onChange={(event) => setNote(event.target.value)}
           />
           <div className="flex gap-2">
-            <Button disabled={decision.isPending} onClick={() => submit(true)}>
+            <Button
+              disabled={decision.isPending || review.blocked}
+              onClick={() => submit(true)}
+            >
               {t(inHrStage ? 'approvals.hrConfirm' : 'common.approve')}
             </Button>
             <Button

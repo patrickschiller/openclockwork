@@ -1236,6 +1236,23 @@ export interface paths {
     patch: operations['TimeEntriesController_correct'];
     trace?: never;
   };
+  '/api/timeentries/{id}/hr-void': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel an entire approved Team booking for another employee, preserving approval and audit history */
+    post: operations['TimeEntriesController_voidApprovedTeamEntry'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/timeentries/{id}/void': {
     parameters: {
       query?: never;
@@ -2765,7 +2782,7 @@ export interface components {
       status: string;
       /** @example openclockwork-api */
       service: string;
-      /** @example 2.10.0 */
+      /** @example 2.10.1 */
       version: string;
       /** Format: date-time */
       utcTimestamp: string;
@@ -3578,6 +3595,13 @@ export interface components {
       /** @enum {string} */
       state: 'Available' | 'PendingEmployee' | 'AdjustmentPending';
     };
+    WorkingTimeVoidTargetDto: {
+      revision: number;
+      /** Format: date-time */
+      clockIn: string;
+      /** Format: date-time */
+      clockOut: string;
+    };
     WorkingTimeReportRowDto: {
       /** Format: uuid */
       id: string;
@@ -3609,6 +3633,8 @@ export interface components {
       terminalRevision?: number;
       /** @description Original, unclipped booking and correction state for an eligible Team entry in the reviewer’s scope. The row id is the target time-entry id. */
       correctionTarget?: components['schemas']['WorkingTimeCorrectionTargetDto'];
+      /** @description Full approved Team interval eligible for cancellation by HR. */
+      voidTarget?: components['schemas']['WorkingTimeVoidTargetDto'];
     };
     WorkingTimeReportTotalsDto: {
       grossMinutes: number;
@@ -3705,7 +3731,16 @@ export interface components {
       summary: components['schemas']['TimeSummaryDto'] | null;
       terminalCapture?: components['schemas']['TerminalCaptureDto'];
     };
+    DurationWarningDto: {
+      /** @description Actual elapsed milliseconds before break deductions. */
+      elapsedMs: number;
+      /** @description Installation time zone for both original timestamps. */
+      timeZone: string;
+      /** @description Echo as durationConfirmation only after individual review. Bound to this item, version and stage. */
+      confirmation: string;
+    };
     TimeEntryApprovalDto: {
+      durationWarning?: components['schemas']['DurationWarningDto'];
       entry: components['schemas']['TimeEntryDto'];
       revision: number;
       employeeName: string;
@@ -3736,6 +3771,8 @@ export interface components {
       occurredAt: string;
     };
     DecideTimeEntryApprovalDto: {
+      /** @description For approvals over 24 elapsed hours, return the displayed durationWarning.confirmation after individual review. Missing or stale confirmations return 409. */
+      durationConfirmation?: string;
       revision: number;
       /** @enum {string} */
       stage: 'Manager' | 'HR';
@@ -3890,6 +3927,12 @@ export interface components {
       clockOut: string;
       revision: number;
       reason: string;
+    };
+    HrVoidTimeEntryDto: {
+      revision: number;
+      reason: string;
+      /** @description Confirm cancellation of the entire original interval. */
+      confirmed: boolean;
     };
     VoidTimeEntryDto: {
       revision: number;
@@ -4340,6 +4383,7 @@ export interface components {
       adjustmentReason?: Record<string, never> | null;
     };
     RequestDto: {
+      durationWarning?: components['schemas']['DurationWarningDto'];
       /** Format: uuid */
       targetTimeEntryId: string | null;
       expectedTargetRevision: number | null;
@@ -4540,6 +4584,8 @@ export interface components {
       expectedUpdatedAt: string;
     };
     TransitionDto: {
+      /** @description For approvals over 24 elapsed hours, return the displayed durationWarning.confirmation after individual review. Missing or stale confirmations return 409. */
+      durationConfirmation?: string;
       /**
        * Format: date-time
        * @description Displayed updatedAt for this decision. When supplied, changed/resubmitted requests are rejected with 409; omitted for legacy clients only.
@@ -4550,6 +4596,8 @@ export interface components {
       note?: string | null;
     };
     ManagerApproveDto: {
+      /** @description For approvals over 24 elapsed hours, return the displayed durationWarning.confirmation after individual review. Missing or stale confirmations return 409. */
+      durationConfirmation?: string;
       /**
        * Format: date-time
        * @description Displayed updatedAt for this decision. When supplied, changed/resubmitted requests are rejected with 409; omitted for legacy clients only.
@@ -7218,6 +7266,59 @@ export interface operations {
         content: {
           'application/json': components['schemas']['TimeEntryDto'];
         };
+      };
+    };
+  };
+  TimeEntriesController_voidApprovedTeamEntry: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HrVoidTimeEntryDto'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TimeEntryDto'];
+        };
+      };
+      /** @description Reason, revision and explicit confirmation are required */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Only active HR in Team mode, never for oneself */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Unknown booking */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Stale, ineligible or already voided booking, or open correction */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

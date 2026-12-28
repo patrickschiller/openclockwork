@@ -1182,6 +1182,40 @@ describe('Targeted TimeAdjustment corrections (#43)', () => {
     });
   });
 
+  it('prevents bulk and legacy approval from bypassing the long interval check', async () => {
+    const long = (await postRequest({ to: '2026-05-05T06:01:00Z' }).expect(201))
+      .body;
+    expect(long.durationWarning.elapsedMs).toBe(86460000);
+    await decide(long.id, 'approve').expect(409);
+    await decide(long.id).expect(409);
+    const bulk = async (actor: Person) =>
+      ctx.http
+        .post('/api/requests/bulk-approve')
+        .set('Authorization', 'Bearer ' + actor.token)
+        .send({
+          actorId: actor.id,
+          ids: [long.id],
+          durationConfirmation: long.durationWarning.confirmation,
+        })
+        .expect(201);
+    expect((await bulk(manager)).body).toMatchObject([{ ok: false }]);
+    const next = (
+      await decide(long.id, 'manager-approve', manager, {
+        durationConfirmation: long.durationWarning.confirmation,
+      }).expect(201)
+    ).body;
+    expect(next.workflowState).toBe('PendingHr');
+    expect((await bulk(hr)).body).toMatchObject([{ ok: false }]);
+    await decide(long.id, 'hr-confirm', hr, {
+      durationConfirmation: long.durationWarning.confirmation,
+    }).expect(409);
+    expect(await ctx.prisma.timeEntry.count()).toBe(0);
+    await decide(long.id, 'hr-confirm', hr, {
+      durationConfirmation: next.durationWarning.confirmation,
+    }).expect(201);
+    expect(await ctx.prisma.timeEntry.count()).toBe(1);
+  });
+
   it('lets the assigned HR admin approve and confirm a targeted correction in separate decisions', async () => {
     await ctx.prisma.employee.update({
       where: { id: owner.id },

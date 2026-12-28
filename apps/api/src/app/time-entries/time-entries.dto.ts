@@ -790,6 +790,23 @@ export class VoidTimeEntryDto {
   reason!: string;
 }
 
+export class HrVoidTimeEntryDto extends VoidTimeEntryDto {
+  // Preserve the submitted JSON types despite implicit DTO conversion.
+  @Transform(({ obj }) => obj.revision)
+  declare revision: number;
+
+  @Transform(({ obj }) => obj.reason)
+  declare reason: string;
+
+  @Transform(({ obj }) => obj.confirmed)
+  @ApiProperty({
+    type: Boolean,
+    description: 'Confirm cancellation of the entire original interval.',
+  })
+  @Equals(true)
+  confirmed!: boolean;
+}
+
 export class ReviewTerminalCaptureDto {
   @ApiProperty({ minimum: 0 })
   @IsInt()

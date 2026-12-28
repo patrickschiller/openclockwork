@@ -11,6 +11,10 @@ import {
   type RequestEventKind,
   type RequestType,
 } from '@prisma/client';
+import {
+  assertDurationConfirmed,
+  durationWarning,
+} from '../time-entries/duration-warning';
 import { isISO8601 } from 'class-validator';
 import {
   calculateVacationDays,
@@ -736,6 +740,7 @@ export class RequestsService {
     actorId: string,
     note: string | null,
     expectedUpdatedAt?: string,
+    durationConfirmation?: string,
   ): Promise<RequestDto> {
     const request = await this.assertRequest(id);
     if (request.type === 'TimeAdjustment') {
@@ -748,6 +753,7 @@ export class RequestsService {
           : 'manager_approve',
         actorId,
         note,
+        durationConfirmation,
       );
     }
     if (request.type === 'Vacation') {
@@ -832,6 +838,7 @@ export class RequestsService {
     note: string | null,
     requiresHrConfirmation: boolean,
     expectedUpdatedAt?: string,
+    durationConfirmation?: string,
   ): Promise<RequestDto> {
     const request = await this.assertRequest(id);
     await this.assertApprover(request, actorId);
@@ -844,7 +851,14 @@ export class RequestsService {
       requiresHrConfirmation || forced
         ? 'manager_approve_with_hr'
         : 'manager_approve';
-    return this.transitionVacation(request, event, actorId, note);
+    return this.transitionVacation(
+      request,
+      event,
+      actorId,
+      note,
+      expectedUpdatedAt,
+      durationConfirmation,
+    );
   }
 
   async managerReject(
@@ -864,11 +878,19 @@ export class RequestsService {
     actorId: string,
     note: string | null,
     expectedUpdatedAt?: string,
+    durationConfirmation?: string,
   ): Promise<RequestDto> {
     const request = await this.assertRequest(id);
     await this.assertHrAdminRole(actorId);
     this.assertExpectedVersion(request, expectedUpdatedAt);
-    return this.transitionVacation(request, 'hr_confirm', actorId, note);
+    return this.transitionVacation(
+      request,
+      'hr_confirm',
+      actorId,
+      note,
+      expectedUpdatedAt,
+      durationConfirmation,
+    );
   }
 
   async hrReject(
@@ -1174,6 +1196,7 @@ export class RequestsService {
     actorId: string,
     note: string | null,
     expectedUpdatedAt?: string,
+    durationConfirmation?: string,
   ): Promise<RequestDto> {
     if (
       request.type === 'TimeAdjustment' &&
@@ -1181,7 +1204,13 @@ export class RequestsService {
         event === 'manager_approve_with_hr' ||
         event === 'hr_confirm')
     )
-      return this.approveTimeAdjustment(request, event, actorId, note);
+      return this.approveTimeAdjustment(
+        request,
+        event,
+        actorId,
+        note,
+        durationConfirmation,
+      );
     if (request.type === 'CorrectionPrompt' && event !== 'cancel')
       throw new ConflictException(
         'Correction prompts are answered by the affected employee, not decided in the approval workflow',
@@ -1320,6 +1349,7 @@ export class RequestsService {
     event: WorkflowEvent,
     actorId: string,
     note: string | null,
+    durationConfirmation?: string,
   ): Promise<RequestDto> {
     const result = await this.prisma.$transaction(async (tx) => {
       await this.lockEmployee(tx, expected.employeeId);
@@ -1386,6 +1416,17 @@ export class RequestsService {
           'Managers may only approve assigned requests',
         );
       }
+      // Bulk paths intentionally supply no confirmation. Check the locked version.
+      assertDurationConfirmed(
+        durationWarning(
+          request.id,
+          request.updatedAt.toISOString(),
+          request.workflowState,
+          request.from,
+          request.to,
+        ),
+        durationConfirmation,
+      );
       const values = await this.adjustments.validate(
         tx,
         request.employeeId,

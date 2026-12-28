@@ -103,6 +103,55 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('out-of-frame time entry approvals', () => {
+  it.each(['de', 'en', 'sv'])(
+    'requires fresh confirmation per stage for a full interval in %s',
+    async (locale) => {
+      storedLocale = locale;
+      mocks.user.role = 'HRAdmin';
+      const long = { ...entry, clockOut: '2026-05-06T05:01:00Z' };
+      const warning = {
+        elapsedMs: 172860000,
+        timeZone: 'Europe/Berlin',
+        confirmation: 'first',
+      };
+      mocks.list
+        .mockResolvedValueOnce([
+          approval({ entry: long, durationWarning: warning }),
+        ])
+        .mockResolvedValue([
+          approval({
+            entry: long,
+            revision: 8,
+            state: 'PendingHr',
+            durationWarning: { ...warning, confirmation: 'second' },
+          }),
+        ]);
+      renderPanel();
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/2026.*07:00:00.*2026.*07:01:00/);
+      expect(alert.textContent).toMatch(/Europe\/Berlin.*48 .*1 /);
+      const approveButton = () =>
+        alert.closest('li')?.querySelector('button') as HTMLButtonElement;
+      expect(approveButton().disabled).toBe(true);
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(approveButton());
+      await waitFor(() =>
+        expect(mocks.decide).toHaveBeenCalledWith(
+          entry.id,
+          expect.objectContaining({
+            durationConfirmation: 'first',
+            stage: 'Manager',
+          }),
+        ),
+      );
+      await waitFor(() =>
+        expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(
+          false,
+        ),
+      );
+      expect(approveButton().disabled).toBe(true);
+    },
+  );
   it('shows the manager the correct stage, sends the revision and refetches lists, history and totals', async () => {
     const { queryClient } = renderPanel();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');

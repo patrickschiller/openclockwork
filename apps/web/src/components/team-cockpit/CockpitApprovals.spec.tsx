@@ -77,6 +77,37 @@ describe('cockpit correction approvals', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Verlauf' }));
     expect(await screen.findByText('Audit correction')).toBeTruthy();
   });
+  it('requires a separate HR duration check in the cockpit', async () => {
+    mocks.user.role = 'HRAdmin';
+    mocks.user.id = 'hr';
+    const item = request({
+      workflowState: 'PendingHr',
+      to: '2026-11-08T08:00:00Z',
+      durationWarning: {
+        timeZone: 'Europe/Berlin',
+        elapsedMs: 172800000,
+        confirmation: 'cockpit-hr',
+      },
+    });
+    mocks.list.mockResolvedValue([item]);
+    renderWithProviders(<CockpitApprovals />);
+    const approve = (await screen.findByRole('button', {
+      name: 'HR-bestätigen',
+    })) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(approve);
+    await waitFor(() =>
+      expect(mocks.confirm).toHaveBeenCalledWith(
+        item.id,
+        'hr',
+        undefined,
+        item.updatedAt,
+        'cockpit-hr',
+      ),
+    );
+  });
+
   it('manager approves only assigned PendingManager, with optional note and consistent invalidation', async () => {
     const view = renderWithProviders(<CockpitApprovals />);
     const invalidate = vi.spyOn(view.queryClient, 'invalidateQueries');

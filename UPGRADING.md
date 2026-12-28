@@ -27,6 +27,23 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Upgrading to 2.10.1
+
+From 2.10.0 there is no new migration or data rewrite. From earlier releases,
+complete the [2.10.0 procedure](#required-for-2100) first. Back up the database,
+attachments, key material and configuration. Verify the [signed pair](docs/VERIFY_IMAGES.md)
+for 2.10.1, update both image references and refresh installed web clients.
+Use the matching backup helper with the actual source version.
+
+Check Team balances before and after the update. Previously counted voided or
+rejected bookings can change historical totals and break deductions. Review
+every affected month, regenerate reports and reconcile prior ERP imports by
+booking ID across all pages. Existing files are unchanged. Clients approving
+intervals over 24 hours must support the [confirmation step](docs/TEAM_MODE.md#void-an-approved-booking).
+If you must suspend the rollout, stop additional voids and preserve audit records.
+Older account calculations can count voided time again. Reconcile all writes
+before restoring any backup.
+
 ## Required for 2.10.0
 
 **Read before pulling or starting services.** Upgrade from the verified

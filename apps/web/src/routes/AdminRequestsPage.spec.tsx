@@ -82,6 +82,42 @@ describe('request identity in approval context (#42)', () => {
     ).toBeDefined();
     expect(await screen.findByText('Erneut eingereicht')).toBeDefined();
   });
+  it('keeps long corrections out of bulk selection and preserves mandatory frame approval', async () => {
+    const long = {
+      ...request,
+      type: 'TimeAdjustment',
+      requiresApproval: true,
+      durationWarning: {
+        timeZone: 'Europe/Berlin',
+        elapsedMs: 345600000,
+        confirmation: 'check-manager',
+      },
+    };
+    vi.mocked(api.listRequests).mockImplementation(
+      async (filter) => (filter?.currentApproverId ? [long] : []) as never,
+    );
+    renderWithProviders(<AdminRequestsPage />);
+    const check = await screen.findByLabelText(/Ich habe beide Zeitpunkte/);
+    expect(screen.queryByLabelText('Antrag auswählen')).toBeNull();
+    expect(screen.getByText(/Außerhalb der Rahmenarbeitszeit/)).toBeDefined();
+    const approve = screen.getByRole('button', {
+      name: 'Genehmigen',
+    }) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    fireEvent.click(check);
+    fireEvent.click(approve);
+    await waitFor(() =>
+      expect(api.managerApprove).toHaveBeenCalledWith(
+        request.id,
+        'manager',
+        undefined,
+        true,
+        request.updatedAt,
+        'check-manager',
+      ),
+    );
+  });
+
   it('shows the immutable correction before/proposed diff in both inbox and audit trail, with request-scoped final audit', async () => {
     vi.stubEnv('TZ', 'Europe/Berlin');
     const before = {

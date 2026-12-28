@@ -3,6 +3,11 @@ import { DEFAULT_FRAME, type FrameTimeRule } from '../work-time/core-time.js';
 export const APPROVAL_THRESHOLD_EARLIEST_HOUR = 7;
 export const APPROVAL_THRESHOLD_LATEST_HOUR = 23;
 
+// Elapsed time, independent of local midnight, clock changes and break policy.
+export function requiresDurationConfirmation(start: Date, end: Date): boolean {
+  return end.getTime() - start.getTime() > 24 * 60 * 60 * 1000;
+}
+
 function minutesOf(d: Date): number {
   return d.getHours() * 60 + d.getMinutes();
 }

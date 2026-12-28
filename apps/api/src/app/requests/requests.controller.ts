@@ -182,6 +182,7 @@ export class RequestsController {
       user.id,
       body.note ?? null,
       body.expectedUpdatedAt,
+      body.durationConfirmation,
     );
   }
 
@@ -215,6 +216,7 @@ export class RequestsController {
       body.note ?? null,
       !!body.requiresHrConfirmation,
       body.expectedUpdatedAt,
+      body.durationConfirmation,
     );
   }
 
@@ -245,6 +247,7 @@ export class RequestsController {
       user.id,
       body.note ?? null,
       body.expectedUpdatedAt,
+      body.durationConfirmation,
     );
   }
 

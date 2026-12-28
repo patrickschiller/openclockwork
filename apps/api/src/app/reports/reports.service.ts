@@ -321,7 +321,8 @@ export class ReportsService {
     actorId: string,
   ): Promise<WorkingTimeReportEmployeeDto[]> {
     return this.prisma.$transaction(
-      (tx) => this.scopedEmployees(actorId, undefined, tx),
+      async (tx) =>
+        (await this.scopedEmployees(actorId, undefined, tx)).employees,
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
   }
@@ -369,7 +370,7 @@ export class ReportsService {
     actorId: string,
     selectedIds: string[] | undefined,
     tx: Prisma.TransactionClient,
-  ): Promise<WorkingTimeReportEmployeeDto[]> {
+  ) {
     const actor = await this.authorizeWorkingTimeReport(actorId, tx);
     const scope: Prisma.EmployeeWhereInput =
       actor.role === 'HRAdmin'
@@ -389,7 +390,7 @@ export class ReportsService {
         );
       throw new BadRequestException('One or more employees do not exist');
     }
-    return employees;
+    return { employees, actor };
   }
 
   async workingTimesPdf(
@@ -498,7 +499,11 @@ export class ReportsService {
   ): Promise<WorkingTimeReportDto> {
     const { from, to, toExclusive, selectedIds } = workingTimeRange(query);
     const includeLocations = query.includeLocations === 'true';
-    const employees = await this.scopedEmployees(actorId, selectedIds, tx);
+    const { employees, actor } = await this.scopedEmployees(
+      actorId,
+      selectedIds,
+      tx,
+    );
     const employeeIds = employees.map((employee) => employee.id);
     const status: Prisma.TimeEntryWhereInput['status'] = {
       in: ['Pending', 'Approved'],
@@ -609,6 +614,18 @@ export class ReportsService {
       // The report already limits managers to themselves and direct reports.
       // A prompt is for someone else, and its reply needs an active supervisor.
       const { manager } = entry.employee;
+      const voidTarget =
+        actor.role === 'HRAdmin' &&
+        entry.employeeId !== actorId &&
+        (entry.approvalMode === null || entry.approvalMode === 'Team') &&
+        entry.status === 'Approved' &&
+        !entry.correctionRequests.length
+          ? {
+              revision: entry.revision,
+              clockIn: entry.clockIn.toISOString(),
+              clockOut: entry.clockOut.toISOString(),
+            }
+          : undefined;
       let correctionTarget: WorkingTimeCorrectionTargetDto | undefined;
       if (
         entry.employeeId !== actorId &&
@@ -673,6 +690,7 @@ export class ReportsService {
           clockOut: new Date(rowEnd).toISOString(),
           status: entry.status,
           ...(correctionTarget ? { correctionTarget } : {}),
+          ...(voidTarget ? { voidTarget } : {}),
           ...(terminalCapture
             ? {
                 terminalCapture,

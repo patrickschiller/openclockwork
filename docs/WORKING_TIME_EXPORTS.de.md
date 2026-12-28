@@ -6,6 +6,30 @@ Der Nachweis verwendet die gewählte Sprache der Oberfläche: Deutsch, Englisch 
 
 Eine [Korrekturanfrage](TEAM_MODE.md#request-a-booking-correction) ändert den Arbeitszeitnachweis nicht. Weder der Grund noch der Zeitvorschlag erscheinen in PDF oder CSV. Erst die abschließende Genehmigung der eingereichten Zeitkorrektur ändert die zugrunde liegende Buchung.
 
+## Genehmigte Fehlbuchung stornieren
+
+Ab 2.10.1 können aktive HR-Administratoren unter **Arbeitszeiten** eine fremde,
+abgeschlossene und genehmigte Team-Buchung stornieren. Zuerst offene
+Korrekturen klären. Über **Buchung stornieren** die Person und beide
+Originalzeitpunkte prüfen, einen sachlichen Grund angeben und die gesamte
+Buchung bestätigen. Auch bei einem einzelnen sichtbaren Tag entfällt die
+Wirkung für alle betroffenen Monate. Die Buchung und ihre Freigaben bleiben
+im Verlauf erhalten. Der Grund gehört nur in den berechtigten Prüfverlauf.
+
+Zeitkonten berücksichtigen auch bisherige Stornos und Ablehnungen rückwirkend.
+Bei acht Stunden Soll und ausschließlich einer stornierten und einer
+abgelehnten Stunde beträgt der Tagesbeitrag minus acht Stunden. Bleiben sechs
+gültige Stunden bei einer Pause ab Minute 361, ergibt das sechs Nettostunden
+und minus zwei Stunden Saldo. Eine gespeicherte Regel mit Abzug von 30 Minuten
+bereits ab Minute 360 ergibt dagegen fünf Stunden und 30 Minuten netto.
+
+Alle betroffenen Zeiträume erneut prüfen und CSV sowie PDF neu erzeugen.
+Für ERP die vollständigen Zeiträume einschließlich des Starttags über alle
+Seiten abrufen und Buchungs-IDs mit früheren Importen abgleichen. Bereits
+ausgelieferte Dateien und Fremdsysteme werden nicht rückwirkend geändert.
+Ausstehende geschlossene Buchungen bleiben im Bericht vorläufig sichtbar.
+ERP liefert nur wirksame genehmigte Einträge.
+
 ## Rechtlicher Rahmen in Deutschland
 
 Nach dem [Beschluss des Bundesarbeitsgerichts vom 13. September 2022, 1 ABR 22/21](https://www.bundesarbeitsgericht.de/entscheidung/1-abr-22-21/) müssen Arbeitgeber ein System zur Erfassung der Arbeitszeit vorhalten. Das [BMAS erläutert](https://www.bmas.de/DE/Arbeit/Arbeitsrecht/Arbeitnehmerrechte/Regelungen-zur-Arbeitszeit/Fragen-und-Antworten/faq-arbeitszeiterfassung.html), dass grundsätzlich die gesamte tägliche Arbeitszeit mit Beginn, Ende und Dauer aufzuzeichnen ist und derzeit keine allgemeine Formvorschrift besteht. Für diese Nachweise gibt es somit kein allgemein vorgeschriebenes PDF-Layout und keine allgemeine Pflicht zum PDF-Export.
