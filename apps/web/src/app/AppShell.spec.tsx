@@ -98,6 +98,16 @@ describe('AppShell', () => {
     expect(
       within(accountMenu).getByRole('menuitem', { name: 'Abmelden' }),
     ).toBeDefined();
+    const items = within(accountMenu).getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Kontosicherheit',
+      'Über & Lizenz',
+      'Abmelden',
+    ]);
+    fireEvent.click(items[1]);
+    expect(
+      await screen.findByRole('link', { name: 'Apache-2.0' }),
+    ).toBeDefined();
   });
 
   it('makes the manager approval inbox reachable from the overflow menu', async () => {

@@ -138,17 +138,16 @@ export function AppShell({
                 <DropdownMenuLabel>{t('shell.profile')}</DropdownMenuLabel>
               )}
               <DropdownMenuSeparator />
-              <div className="p-2">
-                <BrandLinks />
-              </div>
               <DropdownMenuItem onSelect={() => setSecurityOpen(true)}>
                 {t('security.title')}
               </DropdownMenuItem>
+              <BrandLinks inMenu />
               <DropdownMenuItem
                 onSelect={logout}
                 className="gap-2 text-destructive"
               >
-                <LogOut className="h-4 w-4" /> {t('shell.signOut')}
+                <LogOut className="h-4 w-4" />
+                {t('shell.signOut')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
