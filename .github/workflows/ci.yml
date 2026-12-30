@@ -161,6 +161,9 @@ jobs:
       - name: Apply migrations to test DB
         run: pnpm prisma migrate deploy
 
+      - name: Verify split ownership and failed migration recovery on PostgreSQL 16
+        run: pnpm nx run api-e2e:test-migration-ownership
+
       - name: Verify generated API contract
         run: pnpm verify:api
 

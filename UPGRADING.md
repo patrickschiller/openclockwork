@@ -27,6 +27,19 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Check migration ownership before starting services
+
+Use the Compose files from the same release as the images. With restricted
+database access, keep the runtime-role or PIN overlay on **every** command.
+The base file alone uses the API login for legacy migrations. Setting
+`MIGRATION_DATABASE_URL` alone does not switch it to the owner.
+
+Before any deploy, follow [migration ownership and recovery](docs/MIGRATION_OWNERSHIP.md).
+This includes older installations with different owners for tables and enums,
+PostgreSQL `42501` on `RequestType` and Prisma `P3009`. Stop on an unexpected
+owner or unfinished migration. The guard ships **after** 2.10.1. Older images
+require manual inspection before following their version-specific steps.
+
 ## Upgrading to 2.10.1
 
 From 2.10.0 there is no new migration or data rewrite. From earlier releases,

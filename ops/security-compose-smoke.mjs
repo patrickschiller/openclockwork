@@ -49,7 +49,7 @@ for (const mode of ['solo', 'team', 'pin']) {
       random(),
       random(),
     ];
-  const oc = [
+  const base = [
     'compose',
     '-p',
     name,
@@ -57,6 +57,9 @@ for (const mode of ['solo', 'team', 'pin']) {
     config,
     '-f',
     'docker-compose.prod.yml',
+  ];
+  const oc = [
+    ...base,
     '-f',
     mode === 'pin'
       ? 'docker-compose.terminal-pin.yml'
@@ -140,6 +143,19 @@ for (const mode of ['solo', 'team', 'pin']) {
     assert.equal(networks.default.name, name + '_default');
     assert.equal(services.api.image, api);
     assert.equal(services.migrate.image, api);
+    assert.equal(services.migrate.restart, 'no');
+    assert.equal(
+      services.api.depends_on.migrate.condition,
+      'service_completed_successfully',
+    );
+    assert.equal(
+      services.migrate.environment.TERMINAL_RUNTIME_DB_ROLE,
+      'openclockwork_runtime',
+    );
+    assert.match(
+      services.migrate.command.at(-1),
+      /^node ops\/migration-ownership\.mjs && .*prisma migrate deploy/,
+    );
     assert.equal(services.web.image, web);
     assert(!JSON.stringify(services.api).includes(owner));
     assert(!JSON.stringify(services.web).includes(runtime));
@@ -147,6 +163,23 @@ for (const mode of ['solo', 'team', 'pin']) {
     owned = true;
     step = 'database startup';
     compose(['up', '-d', '--wait', '--pull', 'never', 'db']);
+    if (mode === 'solo') {
+      step = 'base stack refuses restricted login without the overlay';
+      const guard = docker([
+        ...base,
+        '-f',
+        override,
+        'run',
+        '--rm',
+        '--no-deps',
+        'migrate',
+      ]);
+      assert.equal(guard.status, 1);
+      assert(guard.stderr.includes('runtime-role or PIN overlay'));
+      assert(
+        !secrets.some((value) => (guard.stderr + guard.stdout).includes(value)),
+      );
+    }
     step = 'read-only inspection';
     const blank = security('preflight');
     assert.equal(blank.source, 'empty');

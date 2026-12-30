@@ -19,12 +19,16 @@ and [transport checks](HYBRID_TLS.md) for separate changes. Do not use
 | `api` | `api:3000` | Runs OpenClockwork and stores attachment files in a mounted volume |
 | `db` | `db:5432` | Runs PostgreSQL 16 and stores its data in a mounted volume |
 | `security` | maintenance only | Target image for read-only inspection or explicitly confirmed activation |
-| `migrate` | role overlays only | One-off owner migrations and restricted grants |
+| `migrate` | one-off | Checks ownership. With either role overlay it also deploys migrations and refreshes grants. |
 
 The base file publishes only `web`. On legacy startup the API waits for PostgreSQL and applies
 pending Prisma migrations. The web container waits for the matching API version.
 With the new-installation runtime-role overlay or the PIN overlay, a separate `migrate` job applies migrations and
 sets permissions before the API starts with its restricted database role.
+For Portainer, keep the same project, volumes and ordered Compose files.
+The owner URL alone does not enable an overlay. Match the files to the image
+release. See [migration ownership and recovery](MIGRATION_OWNERSHIP.md)
+before upgrading, especially after a role change or restore.
 
 | Volume name setting | Default name | Mount |
 | --- | --- | --- |
