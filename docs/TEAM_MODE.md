@@ -13,7 +13,7 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For 2.10.1 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
+For 2.10.2 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
 through step 4, including verification of both image digests, exact HTTPS
 origin, working timezone, separate database roles, read-only preflight,
 migration and explicit empty-installation activation. For an existing

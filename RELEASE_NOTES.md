@@ -1,3 +1,27 @@
+# OpenClockwork v2.10.2
+
+## Bug fixes
+
+- A cached employee web app can reload once after the updated service worker
+  takes control and the deployed web and API versions match. Genuine version
+  conflicts still block startup. Kiosk pairing is preserved. [PR #103](https://github.com/patrickschiller/openclockwork/pull/103)
+- Production Compose checks table and enum ownership before Prisma deploys
+  migrations. A conflict stops startup before Prisma records a failed attempt.
+  Existing failures require [review and recovery](https://github.com/patrickschiller/openclockwork/blob/v2.10.2/docs/MIGRATION_OWNERSHIP.md).
+  [Issue #104](https://github.com/patrickschiller/openclockwork/issues/104) · [PR #105](https://github.com/patrickschiller/openclockwork/pull/105)
+
+## Upgrade
+
+No new database migration from 2.10.1. Back up and test the restore, then
+deploy both verified images with the matching Compose files. Keep the
+runtime-role or PIN overlay for restricted database logins.
+[Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.10.2/UPGRADING.md#upgrading-to-2102)
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.10.2`
+- `ghcr.io/patrickschiller/openclockwork-web:2.10.2`
+
 # OpenClockwork v2.10.1
 
 ## Team booking corrections and account integrity

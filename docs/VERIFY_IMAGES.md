@@ -17,7 +17,7 @@ approved annotated tag (not its tag-object ID) in a trusted checkout. Compare
 it to your change approval, then run, on the verification host:
 
 ```sh
-version=2.10.1
+version=2.10.2
 revision=$(git rev-parse "v$version^{commit}")
 node ops/verify-release-images.mjs "$version" "$revision" > pair.json &&
   jq -r '.images[] | .image + "@" + .index' pair.json

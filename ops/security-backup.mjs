@@ -236,7 +236,7 @@ async function settings(env, receipt) {
   } = env;
   check(
     [escrow, config].every((v) => v && label.test(v)) &&
-      /^2\.(9\.0|10\.[01])$/.test(version),
+      /^2\.(9\.0|10\.[012])$/.test(version),
     'vault references and version',
   );
   return { pg, root, restic, references: { escrow, config, version, images } };
@@ -261,7 +261,7 @@ async function dbState(db, env, root, originalDatabase) {
     ? (await db.query('SELECT * FROM "SecurityPolicy" WHERE id=1')).rows[0]
     : null;
   check(
-    !!policy === ['2.10.0', '2.10.1'].includes(env.OCW_SOURCE_VERSION),
+    !!policy === ['2.10.0', '2.10.1', '2.10.2'].includes(env.OCW_SOURCE_VERSION),
     'schema version',
   );
   if (policy?.restrictedRole) check(role !== runtime, 'restricted role');

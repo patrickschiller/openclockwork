@@ -1,6 +1,6 @@
 # [OpenClockwork](https://openclockwork.com/)
 
-[Website and demo guide](https://openclockwork.com/#demo) · [Install](docs/INSTALLATION.md) · [Upgrade](UPGRADING.md#upgrading-to-2101) · [Releases](https://github.com/patrickschiller/openclockwork/releases)
+[Website and demo guide](https://openclockwork.com/#demo) · [Install](docs/INSTALLATION.md) · [Upgrade](UPGRADING.md#upgrading-to-2102) · [Releases](https://github.com/patrickschiller/openclockwork/releases)
 
 <p align="center">
   <picture>
@@ -15,7 +15,13 @@ See the [website](https://openclockwork.com/) for the product tour,
 [FEATURES.md](FEATURES.md) for the feature inventory and
 [ROADMAP.md](ROADMAP.md) for planned work.
 
-## Upgrading to 2.10.1
+## Upgrading to 2.10.2
+
+Check [database ownership](docs/MIGRATION_OWNERSHIP.md) before deployment.
+Update both images and the matching Compose files together. See the
+[2.10.2 upgrade steps](UPGRADING.md#upgrading-to-2102) for cached web apps.
+
+### If upgrading from before 2.10.1
 
 Team HR can [void an incorrect approval](docs/TEAM_MODE.md#void-an-approved-booking).
 Review retroactive account changes and reconcile previous exports. Approvals
@@ -29,7 +35,7 @@ rehearse a complete encrypted restore and run the [read-only preflight](UPGRADIN
 A successful sign-in can change a password hash. Reverting only the images
 is not a rollback. Do not clear the storage of a paired kiosk.
 
-[Release notes](RELEASE_NOTES.md#openclockwork-v2101) · [Security controls and recovery](docs/ACCESS_OPERATIONS.md) · [Encrypted files and backups](docs/SECURITY_OPERATIONS.md)
+[Release notes](RELEASE_NOTES.md#openclockwork-v2102) · [Security controls and recovery](docs/ACCESS_OPERATIONS.md) · [Encrypted files and backups](docs/SECURITY_OPERATIONS.md)
 
 ## Production installation (step by step)
 
