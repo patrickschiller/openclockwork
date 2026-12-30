@@ -220,7 +220,8 @@ for (const mode of ['solo', 'team', 'pin']) {
       JSON.parse(
         exec('web', 'curl', '-fsS', 'http://127.0.0.1:8080/api/health'),
       );
-    assert.equal(probe().version, '2.10.1');
+    const version = probe().version;
+    assert.equal(version, '2.10.1');
     step = 'web profile relay and worker transition';
     const webAsset = (path) =>
       exec('web', 'curl', '-fsS', 'http://127.0.0.1:8080/' + path);
@@ -228,7 +229,10 @@ for (const mode of ['solo', 'team', 'pin']) {
     assert.match(script, /securityRelay: true, demoMode: false/);
     assert.doesNotMatch(script, /\$\{(?:SUPPORT_URL|DEMO_MODE)\}/);
     assert.match(script, /shell-update\.json/);
-    assert.match(webAsset(''), /data-ocw-security="1"/);
+    assert.ok(script.includes('webVersion: "' + version + '"'));
+    const html = webAsset('');
+    assert.match(html, /data-ocw-security="1"/);
+    assert.ok(html.includes('data-ocw-version="' + version + '"'));
     assert.deepEqual(
       Object.keys(JSON.parse(webAsset('shell-update.json'))).sort(),
       ['de', 'en', 'sv'],

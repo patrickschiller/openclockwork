@@ -35,7 +35,9 @@ USER root
 # Grant read/traverse permission only on the built, public document root.
 RUN chmod 755 /app /etc/nginx/templates \
  && chmod -R a+rX /usr/share/nginx/html \
- && { printf '%s\n' 'window.__OPENClockwork_CONFIG__ = { securityRelay: true, demoMode: ${DEMO_MODE}, supportUrl: "${SUPPORT_URL}" };'; \
+ && web_version="$(sed -n 's/.*data-ocw-version="\([0-9A-Za-z.+-]*\)".*/\1/p' /usr/share/nginx/html/index.html)" \
+ && test -n "$web_version" \
+ && { printf 'window.__OPENClockwork_CONFIG__ = { securityRelay: true, demoMode: ${DEMO_MODE}, webVersion: "%s", supportUrl: "${SUPPORT_URL}" };\n' "$web_version"; \
       cat /usr/share/nginx/html/runtime-config.js; \
     } > /etc/nginx/templates/runtime-config.js.template \
  && chmod 644 /etc/nginx/templates/runtime-config.js.template
