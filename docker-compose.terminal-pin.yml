@@ -1,6 +1,6 @@
 # Optional overlay for a production PIN pilot, after archive/retention acceptance.
 # DATABASE_URL must use runtime; MIGRATION_DATABASE_URL must use a separate owner.
-# Combine with docker-compose.prod.yml and OpenClockwork 2.10.0 or newer; use the corresponding file for older versions.
+# Use the base file, overlay and API image from the same revision.
 x-pin: &pin
   OCW_REQUIRE_PIN: 'true'
   TERMINAL_PIN_PEPPER: ${TERMINAL_PIN_PEPPER:-}
@@ -18,24 +18,16 @@ x-pin: &pin
 
 services:
   migrate:
-    image: ${OPENCLOCKWORK_API_IMAGE:-ghcr.io/patrickschiller/openclockwork-api:${OPENCLOCKWORK_VERSION}}
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
       DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set the separate migration owner URL}
-      TERMINAL_RUNTIME_DB_ROLE: ${TERMINAL_RUNTIME_DB_ROLE:-openclockwork_runtime}
       TERMINAL_RUNTIME_DB_PASSWORD: ${TERMINAL_RUNTIME_DB_PASSWORD:?Set runtime role password}
     command:
       [
         'sh',
-        '-c',
-        './node_modules/.bin/prisma migrate deploy && node /app/ops/configure-terminal-runtime.mjs',
+        '-ec',
+        'node ops/migration-ownership.mjs && ./node_modules/.bin/prisma migrate deploy && node ops/configure-terminal-runtime.mjs',
       ]
   api:
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
     command: ['node', 'dist/main.js']
     environment:
       <<: *pin

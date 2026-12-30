@@ -7,7 +7,7 @@
 # Required env (see .env.prod.example):
 #   OPENCLOCKWORK_VERSION
 #   POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
-#   DATABASE_URL  (must match the postgres credentials above)
+#   DATABASE_URL (legacy owner only here; restricted logins need a role overlay)
 #   JWT_SECRET, TERMINAL_QR_SECRET, ERP_API_KEY, CRON_API_KEY, API_CORS_ORIGINS
 
 x-application: &application
@@ -93,25 +93,43 @@ services:
     entrypoint: ['node', '--import', 'tsx', 'ops/security.ts']
     command: ['preflight']
 
+  # One-shot gate: keep an ownership failure out of both Prisma's history
+  # and the restarting API. Role overlays replace this command with the
+  # owner check, deploy and grants. Legacy deploy still follows key validation.
+  migrate:
+    image: ${OPENCLOCKWORK_API_IMAGE:-ghcr.io/patrickschiller/openclockwork-api:${OPENCLOCKWORK_VERSION}}
+    restart: 'no'
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      TERMINAL_RUNTIME_DB_ROLE: ${TERMINAL_RUNTIME_DB_ROLE:-openclockwork_runtime}
+      OCW_RESTRICTED_RUNTIME: ${OCW_RESTRICTED_RUNTIME:-}
+    command: ['node', 'ops/migration-ownership.mjs', '--legacy']
+
   api:
     image: ${OPENCLOCKWORK_API_IMAGE:-ghcr.io/patrickschiller/openclockwork-api:${OPENCLOCKWORK_VERSION}}
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       <<: *application
       DATABASE_URL: ${DATABASE_URL}
+      TERMINAL_RUNTIME_DB_ROLE: ${TERMINAL_RUNTIME_DB_ROLE:-openclockwork_runtime}
     volumes:
       - openclockwork-attachments:/app/data/attachments
-    # Validate required key sources before the legacy automatic migration.
+    # Repeat the check on direct API restarts that bypass Compose dependencies.
     # Use the security service first for the complete read-only inventory.
     # Idempotent: prisma skips already-applied migrations.
     command:
       [
         'sh',
         '-c',
-        'node --import tsx ops/security.ts validate-keys && ./node_modules/.bin/prisma migrate deploy && exec node dist/main.js',
+        'node --import tsx ops/security.ts validate-keys && node ops/migration-ownership.mjs --legacy && ./node_modules/.bin/prisma migrate deploy && exec node dist/main.js',
       ]
     expose:
       - '3000'

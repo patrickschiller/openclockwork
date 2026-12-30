@@ -62,7 +62,9 @@ separation. Run `oc run --rm --no-deps migrate` before admission. Reapply
 the grant step after every migration. The existing PIN overlay already
 checks database privileges; retain existing credentials on a routine upgrade.
 
-The operator owns migrations and the attachment transition journal. The API
+The migration login owns the application tables, enum types, migration
+history and attachment transition journal. Check [ownership before deployment](MIGRATION_OWNERSHIP.md)
+after changing roles or restoring a database. The API
 must not own the database, schema, functions or tables, inherit other roles,
 create schema objects, edit the security policy or update/delete/truncate
 audit events. Review PUBLIC and default grants, schema search paths, role

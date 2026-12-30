@@ -33,7 +33,7 @@ async function main() {
     .setDescription(
       'Self-hostable working-time tracker — REST + WebSocket surface.',
     )
-    .setVersion('2.10.1')
+    .setVersion('2.10.2')
     .addBearerAuth()
     .addCookieAuth(
       '__Host-ocw-refresh',

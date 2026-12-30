@@ -14,6 +14,14 @@
           "cwd": "."
         }
       },
+      "test-migration-ownership": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "options": {
+          "command": "node ops/migration-ownership-smoke.mjs",
+          "cwd": "."
+        }
+      },
       "test-security-activation": {
         "executor": "nx:run-commands",
         "cache": false,

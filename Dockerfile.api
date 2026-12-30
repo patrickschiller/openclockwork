@@ -47,6 +47,7 @@ COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/apps/api/src/app/security/passwords.ts /app/apps/api/src/app/security/profile.ts /app/apps/api/src/app/security/keys.ts /app/apps/api/src/app/security/envelope.ts ./apps/api/src/app/security/
 COPY --from=builder /app/apps/api/src/app/prisma/runtime-role.ts ./apps/api/src/app/prisma/
 COPY ops/security.ts ops/security-core.ts ops/recover-factor.ts ops/attachments.ts ops/attachment-migration.ts ./ops/
+COPY ops/migration-ownership.mjs ./ops/
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json

@@ -9,7 +9,7 @@ export class HealthResponseDto {
   @ApiProperty({ example: 'openclockwork-api' })
   service!: string;
 
-  @ApiProperty({ example: '2.10.1' })
+  @ApiProperty({ example: '2.10.2' })
   version!: string;
 
   @ApiProperty({ format: 'date-time' })

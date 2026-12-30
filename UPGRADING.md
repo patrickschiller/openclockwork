@@ -27,7 +27,31 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
-## A cached app after a version change
+## Upgrading to 2.10.2
+
+From 2.10.1 there is no new database migration. For older installations,
+review the [2.10.1 upgrade steps](#upgrading-to-2101) and complete earlier
+prerequisites first. Stop writers, back up the database, attachments, roles,
+configuration and keys, and test the restore. Verify the [signed image pair](docs/VERIFY_IMAGES.md).
+Update both image references and use the 2.10.2 Compose files with your
+existing project, volumes and overrides. Check ownership before deployment.
+After the update verify the API, web app and browser profile all report
+2.10.2, then check bookings and terminal access before reopening ingress.
+
+### Check migration ownership before starting services
+
+Use the Compose files from the same release as the images. With restricted
+database access, keep the runtime-role or PIN overlay on **every** command.
+The base file alone uses the API login for legacy migrations. Setting
+`MIGRATION_DATABASE_URL` alone does not switch it to the owner.
+
+Before any deploy, follow [migration ownership and recovery](docs/MIGRATION_OWNERSHIP.md).
+This includes older installations with different owners for tables and enums,
+PostgreSQL `42501` on `RequestType` and Prisma `P3009`. Stop on an unexpected
+owner or unfinished migration. The guard ships with 2.10.2. Older images
+require manual inspection before following their version-specific steps.
+
+### A cached app after a version change
 
 If the browser reports a web/API mismatch, first check both image versions
 and the version returned by `/api/health`. Deploy the verified pair together.
@@ -36,8 +60,8 @@ visit after an update. Allow the service worker to update, then choose
 **Try again**. If necessary, close the app and its tabs and reopen it. Keep
 site data intact to preserve terminal pairing.
 
-Newer web images can reload a stale employee app once after a matching
-API profile is available and the new service worker takes control. A real
+Starting with 2.10.2, a cached employee web app can reload once after a
+matching API profile is available and the new service worker takes control. A real
 version mismatch still blocks access. Kiosks retain their separate startup
 and update procedure.
 

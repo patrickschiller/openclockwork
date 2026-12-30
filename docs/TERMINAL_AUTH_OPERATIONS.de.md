@@ -153,7 +153,7 @@ Audit-Rechte oder Rollentrennung unsicher sind. Das optionale
 `docker-compose.terminal-pin.yml` trennt Migrationsjob und API-Start; es setzt
 `MIGRATION_DATABASE_URL`, Runtime-Passwort und unabhängige PIN-/Audit-Secrets
 voraus. Die aktuelle Fassung nur mit passender Produktions-Compose-Datei und
-`OPENCLOCKWORK_VERSION=2.10.1` kombinieren. Vor dem Start
+`OPENCLOCKWORK_VERSION=2.10.2` kombinieren. Vor dem Start
 [Upgrade und Rückkehr](../UPGRADING.md#required-for-2100) lesen. Für die
 [Neuinstallation](INSTALLATION.md#production-installation-step-by-step) das PIN-Overlay
 **anstelle** des reinen Runtime-Overlays wählen. Bei bestehenden Installationen
