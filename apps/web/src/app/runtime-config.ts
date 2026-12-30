@@ -3,6 +3,7 @@ declare global {
     __OPENClockwork_CONFIG__?: {
       demoMode?: boolean;
       securityRelay?: boolean;
+      webVersion?: string;
       supportUrl?: string | null;
     };
   }

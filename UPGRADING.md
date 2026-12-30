@@ -27,6 +27,20 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## A cached app after a version change
+
+If the browser reports a web/API mismatch, first check both image versions
+and the version returned by `/api/health`. Deploy the verified pair together.
+With 2.10.1, a previously installed app can show the old version on the first
+visit after an update. Allow the service worker to update, then choose
+**Try again**. If necessary, close the app and its tabs and reopen it. Keep
+site data intact to preserve terminal pairing.
+
+Newer web images can reload a stale employee app once after a matching
+API profile is available and the new service worker takes control. A real
+version mismatch still blocks access. Kiosks retain their separate startup
+and update procedure.
+
 ## Upgrading to 2.10.1
 
 From 2.10.0 there is no new migration or data rewrite. From earlier releases,
