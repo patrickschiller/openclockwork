@@ -1,15 +1,19 @@
+import { TrackingStartDto } from '../reports/tracking-start';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsInt,
+  IsBoolean,
   IsOptional,
   Matches,
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { RequestDto } from '../requests/requests.dto';
 
 export const ATTENDANCE_STATUSES = [
+  'NotStarted',
   'Booked',
   'Missing',
   'NoCoreNow',
@@ -61,6 +65,7 @@ export class CockpitAttendanceDto extends CockpitEmployeeDto {
   @ApiProperty({
     enum: [
       'CoreWindow',
+      'NotStarted',
       'OutsideCore',
       'Flexible',
       'Holiday',
@@ -76,6 +81,7 @@ export class CockpitAttendanceDto extends CockpitEmployeeDto {
   })
   obligationReason!:
     | 'CoreWindow'
+    | 'NotStarted'
     | 'OutsideCore'
     | 'Flexible'
     | 'Holiday'
@@ -94,7 +100,21 @@ export class CockpitAttendanceDto extends CockpitEmployeeDto {
   @ApiProperty({ type: [CockpitDayAbsenceDto] })
   absences!: CockpitDayAbsenceDto[];
 }
+export class TeamTrackingDateDto {
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  @ValidateIf((_object, value) => value !== null)
+  @Matches(/^[1-9]\d{3}-\d{2}-\d{2}$/)
+  date!: string | null;
+}
+export class TeamApprovalSettingsDto {
+  @ApiProperty()
+  @IsBoolean()
+  hrDirect!: boolean;
+}
 export class TeamCockpitDto {
+  @ApiPropertyOptional({ type: Boolean }) hrDirect?: boolean;
+  @ApiPropertyOptional({ type: TrackingStartDto })
+  trackingStart?: TrackingStartDto;
   @ApiProperty({ format: 'date-time' }) generatedAt!: string;
   @ApiProperty({ format: 'date' }) today!: string;
   @ApiProperty() timeZone!: string;

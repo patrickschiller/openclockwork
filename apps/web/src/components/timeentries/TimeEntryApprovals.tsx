@@ -233,12 +233,16 @@ function TimeEntryApprovalRow({
         </div>
         <Badge variant={state === 'Rejected' ? 'destructive' : 'secondary'}>
           {t(`frameApproval.state.${state}`)}
+          {approval.hrDirect ? ' · ' + t('direct.hr') : ''}
         </Badge>
       </div>
       <p className="text-sm text-muted-foreground">
-        {t(`frameApproval.help.${state}`, {
-          manager: approval.managerName ?? t('frameApproval.assignedManager'),
-        })}
+        {approval.hrDirect && state === 'PendingHr'
+          ? t('direct.review')
+          : t(`frameApproval.help.${state}`, {
+              manager:
+                approval.managerName ?? t('frameApproval.assignedManager'),
+            })}
       </p>
       {result && (
         <p role="status" className="text-sm">

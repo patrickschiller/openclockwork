@@ -282,6 +282,8 @@ model WorkScheduleCoreTime {
 }
 
 model TimeEntry {
+  /// Route captured when this revision enters Team frame approval.
+  hrDirect Boolean @default(false)
   id                                String                        @id @default(uuid()) @db.Uuid
   employeeId                        String                        @db.Uuid
   employee                          Employee                      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
@@ -472,6 +474,8 @@ model TerminalSupportPrompt {
 }
 
 model Request {
+  /// Only submitted TimeAdjustments can skip the manager stage.
+  hrDirect Boolean @default(false)
   id                   String              @id @default(uuid()) @db.Uuid
   employeeId           String              @db.Uuid
   employee             Employee            @relation("RequestEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
@@ -542,6 +546,7 @@ model RequestAttachment {
 }
 
 model RequestEvent {
+  hrDirect Boolean @default(false)
   id         String           @id @default(uuid()) @db.Uuid
   requestId  String           @db.Uuid
   request    Request          @relation(fields: [requestId], references: [id], onDelete: Cascade)
@@ -670,6 +675,8 @@ model EmployeeLeaveAllowance {
 
 /// One operating mode per installation; upgrades explicitly retain Team mode.
 model InstallationSettings {
+  hrDirect Boolean @default(false)
+  trackingStartDate DateTime? @db.Date
   quantityCaptureEnabled Boolean @default(false)
   id              Int           @id @default(1)
   mode            OperatingMode @default(Team)

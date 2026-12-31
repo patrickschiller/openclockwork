@@ -1,3 +1,4 @@
+import { directTimeApproval } from '../installation/time-approval';
 import {
   BadRequestException,
   ConflictException,
@@ -178,6 +179,7 @@ export class RequestsService {
       id: e.id,
       requestId: e.requestId,
       at: e.occurredAt.toISOString(),
+      ...(e.hrDirect ? { hrDirect: true } : {}),
       actorId: e.actorId,
       kind: e.kind,
       note: e.note,
@@ -355,9 +357,11 @@ export class RequestsService {
           employeeId: dto.employeeId,
           type,
           status: 'Submitted',
-          workflowState: values.substituteId
-            ? 'PendingSubstitute'
-            : 'PendingManager',
+          workflowState: values.hrDirect
+            ? 'PendingHr'
+            : values.substituteId
+              ? 'PendingSubstitute'
+              : 'PendingManager',
           correctionPromptId,
         },
         include: employeeInclude,
@@ -367,6 +371,7 @@ export class RequestsService {
           requestId: request.id,
           kind: 'Submitted',
           actorId: dto.employeeId,
+          hrDirect: request.hrDirect,
         },
       });
       if (prompt) {
@@ -413,6 +418,7 @@ export class RequestsService {
         employee.id,
         dto.targetTimeEntryId,
         dto.expectedTargetRevision,
+        await directTimeApproval(tx),
       );
       if (
         target.clockOut <= target.clockIn ||
@@ -540,11 +546,14 @@ export class RequestsService {
       const data: Prisma.RequestUncheckedUpdateInput = {
         ...values,
         // A saved draft is not assigned until it is actually submitted.
+        hrDirect: resubmit && values.hrDirect,
         currentApproverId: resubmit ? values.currentApproverId : null,
         workflowState: resubmit
-          ? nextState('Draft', 'submit', {
-              hasSubstitute: !!values.substituteId,
-            })
+          ? values.hrDirect
+            ? 'PendingHr'
+            : nextState('Draft', 'submit', {
+                hasSubstitute: !!values.substituteId,
+              })
           : 'Draft',
         status: 'Submitted', // legacy display status; workflowState gates writes
         approverId: null,
@@ -558,7 +567,12 @@ export class RequestsService {
       const saved = await this.updateVersion(tx, request, data);
       if (resubmit) {
         await tx.requestEvent.create({
-          data: { requestId: id, kind: 'Resubmitted', actorId },
+          data: {
+            requestId: id,
+            kind: 'Resubmitted',
+            actorId,
+            hrDirect: saved.hrDirect,
+          },
         });
       }
       return saved;
@@ -643,6 +657,8 @@ export class RequestsService {
       type === 'TimeAdjustment',
     );
     let requiresApproval = false;
+    const hrDirect =
+      type === 'TimeAdjustment' && (await directTimeApproval(tx));
     let targetValues:
       | Awaited<ReturnType<TimeAdjustmentsService['validate']>>
       | undefined;
@@ -658,6 +674,7 @@ export class RequestsService {
         to,
         dto,
         original,
+        hrDirect,
       );
       requiresApproval = targetValues.requiresApproval;
     }
@@ -688,7 +705,8 @@ export class RequestsService {
       halfDayEnd,
       substituteId,
       requiresApproval,
-      currentApproverId: substituteId ? null : employee.managerId,
+      hrDirect,
+      currentApproverId: substituteId || hrDirect ? null : employee.managerId,
     };
   }
 
@@ -1147,6 +1165,8 @@ export class RequestsService {
     if (!actor?.isActive || !employee?.isActive)
       throw new ForbiddenException('Active employee and reviewer required');
     if (event.startsWith('manager_')) {
+      if (request.hrDirect)
+        throw new ForbiddenException('Direct time review requires HR');
       if (!isSupervisorRole(actor.role))
         throw new ForbiddenException('Manager review required');
       if (actor.id === employee.id)
@@ -1250,6 +1270,8 @@ export class RequestsService {
       data.currentApproverId = null;
     }
     if (event === 'hr_confirm' || event === 'hr_reject') {
+      if (request.hrDirect && event === 'hr_reject' && !note?.trim())
+        throw new BadRequestException('A rejection reason is required');
       data.hrConfirmedAt = event === 'hr_confirm' ? new Date() : null;
       data.decidedAt = new Date();
       data.decisionNote = note;
@@ -1310,7 +1332,13 @@ export class RequestsService {
       }
       const u = await this.updateVersion(tx, request, data);
       await tx.requestEvent.create({
-        data: { requestId: request.id, kind: eventKind, actorId, note },
+        data: {
+          requestId: request.id,
+          kind: eventKind,
+          actorId,
+          note,
+          hrDirect: current.hrDirect,
+        },
       });
       return u;
     });
@@ -1403,7 +1431,11 @@ export class RequestsService {
           throw new ForbiddenException(
             'Only the current assigned manager may approve this correction',
           );
-        if (hr && request.approverId !== employee.managerId)
+        if (
+          hr &&
+          !request.hrDirect &&
+          request.approverId !== employee.managerId
+        )
           throw new ConflictException(
             'Assigned manager changed; cancel and create a new correction request',
           );
@@ -1434,6 +1466,7 @@ export class RequestsService {
         request.to,
         request,
         request,
+        request.hrDirect,
       );
       await this.assertNoActiveOverlap(
         request.employeeId,
@@ -1460,7 +1493,13 @@ export class RequestsService {
       });
       const kind = hr ? 'HrConfirmed' : 'ManagerApproved';
       await tx.requestEvent.create({
-        data: { requestId: request.id, kind, actorId, note },
+        data: {
+          requestId: request.id,
+          kind,
+          actorId,
+          note,
+          hrDirect: request.hrDirect,
+        },
       });
       const entry =
         target === 'Approved'

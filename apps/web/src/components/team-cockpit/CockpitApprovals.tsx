@@ -255,6 +255,7 @@ function CorrectionRow({
         {formatDateTime(request.to, timeZone)}
       </p>
       <Badge variant="secondary">{enumLabel(request.workflowState)}</Badge>
+      {request.hrDirect && <Badge variant="secondary">{t('direct.hr')}</Badge>}
       {request.reason && (
         <p className="whitespace-pre-wrap">{request.reason}</p>
       )}

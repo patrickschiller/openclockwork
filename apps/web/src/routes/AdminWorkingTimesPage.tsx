@@ -1,3 +1,4 @@
+import { TrackingPreview } from '../components/team-cockpit/TrackingStart';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
@@ -293,6 +294,17 @@ function CoveredAbsenceDays({
 
 export function ComparisonTable({ report }: { report: WorkingTimeReportDto }) {
   const { t, languageTag, formatDate } = useI18n();
+  if (report.comparisonFrom === null && report.trackingStart)
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('cockpit.status.NotStarted')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <TrackingPreview tracking={report.trackingStart} />
+        </CardContent>
+      </Card>
+    );
   const hasAbsenceDays = report.comparisons.some(
     ({ coveredAbsenceDays }) => coveredAbsenceDays?.length,
   );
@@ -319,9 +331,13 @@ export function ComparisonTable({ report }: { report: WorkingTimeReportDto }) {
         <CardDescription>{t('comparison.description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {report.trackingStart &&
+          report.from <= report.trackingStart.monthEnd && (
+            <TrackingPreview tracking={report.trackingStart} />
+          )}
         <p className="text-sm font-medium">
           {t('comparison.period', {
-            from: formatDate(report.from),
+            from: formatDate(report.comparisonFrom ?? report.from),
             to: formatDate(report.to),
             timeZone: report.timeZone,
           })}

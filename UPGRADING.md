@@ -27,6 +27,24 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Upgrading to 2.11.0
+
+From 2.10.2, stop all writers, back up database, attachments, roles, keys
+and environment, and verify a restore. Follow skipped upgrade steps first.
+Keep the existing project, volumes, profile and role overlay. Verify both
+2.11.0 images and use their matching Compose files. **Do not** use the
+fresh-install overlay or empty-installation activation on an upgrade.
+
+Run the owner migration job for `20261231120000_team_tracking_start` and
+`20261231121000_direct_hr_time_approval` before restarting the app.
+Both are additive. No start date is inferred and existing reviews retain
+their route. Check migration status, API/web health and pending approvals,
+then refresh installed clients. Enable [Team settings](docs/TEAM_MODE.md#team-settings)
+only after review. Turning direct HR off affects new workflows, not pending
+ones. Do not run older application code against direct HR workflows. For a
+technical rollback restore the complete matching pre-upgrade backup and
+image pair with writers stopped; reconcile subsequent activity separately.
+
 ## Upgrading to 2.10.2
 
 From 2.10.1 there is no new database migration. For older installations,

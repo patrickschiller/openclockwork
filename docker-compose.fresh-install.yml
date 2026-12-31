@@ -1,0 +1,11 @@
+# Last overlay, NEW volumes only. With no active profiles "up" starts db
+# alone. Explicit "run --rm --no-deps" still selects a maintenance job.
+# Remove this file from the stack only after successful activation.
+# Requires the matching production + runtime-role OR terminal-pin files.
+services:
+  migrate:
+    profiles: ['fresh-migration']
+  api:
+    profiles: ['after-activation']
+  web:
+    profiles: ['after-activation']

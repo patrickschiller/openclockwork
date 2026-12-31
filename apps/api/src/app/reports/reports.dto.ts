@@ -1,3 +1,4 @@
+import { TrackingStartDto } from './tracking-start';
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { TerminalCaptureDto } from '../time-entries/time-entries.dto';
@@ -267,6 +268,16 @@ export class WorkingTimeComparisonDto {
 }
 
 export class WorkingTimeReportDto {
+  @ApiPropertyOptional({ type: TrackingStartDto })
+  trackingStart?: TrackingStartDto;
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description:
+      'First comparison day, or null if tracking has not begun. Booking detail retains the selected range.',
+  })
+  comparisonFrom?: string | null;
   @ApiProperty({ format: 'date' })
   from!: string;
 

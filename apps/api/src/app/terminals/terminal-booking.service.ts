@@ -1,3 +1,4 @@
+import { directTimeApproval } from '../installation/time-approval';
 import {
   BadRequestException,
   ConflictException,
@@ -102,6 +103,7 @@ export async function switchTerminalActivity(
       revision: { increment: 1 },
       status: requiresApproval ? 'Pending' : 'Approved',
       requiresApproval,
+      hrDirect: requiresApproval && (await directTimeApproval(tx)),
       frameApproverId: null,
       frameApprovedRevision: null,
     },
@@ -258,6 +260,7 @@ export async function bookTerminalTime(
         revision: { increment: 1 },
         status: requires ? 'Pending' : 'Approved',
         requiresApproval: requires,
+        hrDirect: requires && (await directTimeApproval(tx)),
         frameApproverId: null,
         frameApprovedRevision: null,
         clockOutLatitude: position?.latitude ?? null,

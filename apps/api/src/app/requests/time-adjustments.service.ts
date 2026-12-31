@@ -1,3 +1,4 @@
+import { directTimeApproval } from '../installation/time-approval';
 import {
   BadRequestException,
   ConflictException,
@@ -132,6 +133,7 @@ export class TimeAdjustmentsService {
     employeeId: string,
     targetId: string,
     revision: number,
+    hrDirect = false,
   ) {
     const target = await tx.timeEntry.findUnique({ where: { id: targetId } });
     if (!target || target.employeeId !== employeeId)
@@ -158,9 +160,10 @@ export class TimeAdjustmentsService {
     });
     if (
       !employee.isActive ||
-      !employee.manager?.isActive ||
-      !isSupervisorRole(employee.manager.role) ||
-      employee.managerId === employeeId
+      (!hrDirect &&
+        (!employee.manager?.isActive ||
+          !isSupervisorRole(employee.manager.role) ||
+          employee.managerId === employeeId))
     )
       throw new ConflictException(
         'An active assigned manager is required; ask HR to correct the manager assignment',
@@ -207,6 +210,7 @@ export class TimeAdjustmentsService {
     to: Date,
     binding: TargetBinding,
     original?: Request,
+    hrDirect = false,
   ) {
     await this.assertTeam(tx);
     const targetId = binding.targetTimeEntryId ?? null;
@@ -233,6 +237,7 @@ export class TimeAdjustmentsService {
         employeeId,
         targetId,
         revision,
+        hrDirect,
       );
       if (original) {
         if (
@@ -311,6 +316,7 @@ export class TimeAdjustmentsService {
           revision: { increment: 1 },
           status: 'Approved',
           requiresApproval,
+          hrDirect: request.hrDirect,
           frameApproverId: null,
           frameApprovedRevision: null,
           ...(target.source === 'DailyBlock' ? { bookingDate: null } : {}),
@@ -341,6 +347,7 @@ export class TimeAdjustmentsService {
           data: {
             ...data,
             status: 'Pending',
+            hrDirect: await directTimeApproval(tx),
             frameApproverId: null,
             frameApprovedRevision: null,
           },
@@ -375,7 +382,10 @@ export class TimeAdjustmentsService {
           ? 'FrameRequestCorrected'
           : 'RequestMissingBookingAdded',
         before: before ?? Prisma.DbNull,
-        after: await this.snapshot(tx, row),
+        after: {
+          ...(await this.snapshot(tx, row)),
+          hrDirect: request.hrDirect,
+        },
         reason: request.reason,
       },
     });

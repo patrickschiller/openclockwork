@@ -1,4 +1,4 @@
-# Install OpenClockwork 2.10.2 on a new host
+# Install OpenClockwork 2.11.0 on a new host
 
 **Empty volumes only.** If the installation already has data, use the
 [upgrade and recovery procedure](../UPGRADING.md#required-for-2100) instead.
@@ -28,7 +28,7 @@ Install Docker Engine with the Docker Compose plugin, then obtain this
 repository and enter its directory. Run this setup for a fresh installation:
 
 ```bash
-git clone --branch v2.10.2 https://github.com/patrickschiller/openclockwork.git
+git clone --branch v2.11.0 https://github.com/patrickschiller/openclockwork.git
 cd openclockwork
 umask 077
 cp .env.prod.example .env.prod
@@ -64,7 +64,7 @@ openssl rand -hex 32
 
 Open `.env.prod` in an editor and replace every `change-me` value:
 
-- Set `OPENCLOCKWORK_VERSION=2.10.2` for this release. Use the same explicit
+- Set `OPENCLOCKWORK_VERSION=2.11.0` for this release. Use the same explicit
   version for the API and web images; never deploy `latest`.
 - Use the first password for the database owner in `POSTGRES_PASSWORD` and
   `MIGRATION_DATABASE_URL`. Use the second, different password for
@@ -127,6 +127,11 @@ oc build api web
 ```
 
 #### Both variants: initialise the empty database
+
+**Portainer / declarative Compose:** do **not** deploy the whole production
+stack first. Use the [two-phase Standalone procedure](CONTAINER_DEPLOYMENT.md#portainer-fresh-install)
+with the additional fresh-install file. It keeps the application stopped
+while you check the new volumes, migrate and explicitly activate security.
 
 First confirm both named volumes belong to this **new** installation.
 Run one command at a time; stop on any error or unexpected state. The first

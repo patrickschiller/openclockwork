@@ -13,7 +13,7 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For 2.10.2 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
+For 2.11.0 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
 through step 4, including verification of both image digests, exact HTTPS
 origin, working timezone, separate database roles, read-only preflight,
 migration and explicit empty-installation activation. For an existing
@@ -302,6 +302,37 @@ Genehmigung einreichen. Erst die letzte erforderliche Freigabe ändert die Buchu
 motivering och föreslå tider vid behov. Medarbetaren kan välja **Svara** under
 **Mina ansökningar**, ändra tiderna och skicka in korrigeringen. Registreringen
 ändras först efter godkännande.
+
+## Team settings
+
+In **Team Cockpit → Team settings**, active HR administrators can set two
+independent options. Both are off by default. Managers see contract coverage
+only for employees already in their scope. No new access to pay, balances or
+private documents is granted.
+
+- **Time tracking start date**: the installation's local calendar day is
+  included. The comparison skips earlier days rather than reporting missing
+  contracts. Before launch, check coverage through the last day of the start
+  month. A gap lists dates without a confirmed period; it is not an estimate
+  of future hours. This is not an employment start, a booking lock or a
+  balance reset. The original booking detail and exports remain available.
+  A date change cannot exclude already recorded time. Clear the date to
+  restore full-period comparisons.
+- **Working time approval**: the default remains manager first, then HR
+  where required. **Direct HR** routes new Team booking reviews and submitted
+  time corrections directly to active HR administrators, even without an
+  assigned manager. It does not change leave or home-office decisions.
+  An existing review keeps its route. A fresh submission or a booking edit
+  requiring a new review uses the setting then in force. Nobody may approve
+  their own time. Use the existing request inbox for bulk decisions; items
+  requiring duration confirmation must be approved individually.
+  Review the time, employee, mode and audit history before deciding.
+
+API clients: use the HR confirmation/rejection actions for direct items
+(`PendingHr` with `hrDirect: true`), not a manager action. The start preview
+contains scoped employee names and contract gaps; protect it like the
+underlying report. A null `comparisonFrom` means no comparison yet, not zero
+hours. The standard supervisor assignment described below remains available.
 
 ### Assign an HR administrator as supervisor
 

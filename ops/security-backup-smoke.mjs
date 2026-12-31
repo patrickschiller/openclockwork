@@ -46,7 +46,7 @@ await inSecurityLab(async ({ db, env, lab, name }) => {
     OCW_API_DIGEST: digest(),
     OCW_WEB_DIGEST: digest(),
     OCW_DB_DIGEST: digest(),
-    OCW_SOURCE_VERSION: '2.10.2',
+    OCW_SOURCE_VERSION: '2.11.0',
     RESTIC_REPOSITORY: repo,
     RESTIC_PASSWORD_FILE: pwd,
   });

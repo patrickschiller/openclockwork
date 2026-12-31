@@ -1,4 +1,9 @@
+import {
+  TrackingDateForm,
+  TrackingPreview,
+} from '../components/team-cockpit/TrackingStart';
 import { useEffect, useState } from 'react';
+import { TimeApprovalSettings } from '../components/team-cockpit/TimeApprovalSettings';
 import { useQuery } from '@tanstack/react-query';
 import {
   api,
@@ -108,6 +113,31 @@ export function TeamCockpitPage() {
     <main className="space-y-6 pb-12">
       <header className="space-y-4">
         <h1 className="text-3xl font-semibold">{t('cockpit.title')}</h1>
+        {data && !stale && user.role === 'HRAdmin' && (
+          <details className="space-y-3 rounded-md border p-3">
+            <summary className="cursor-pointer font-medium">
+              {t('tracking.settings')}
+            </summary>
+            <TrackingDateForm
+              key={data.trackingStart?.date ?? 'default'}
+              date={data.trackingStart?.date}
+            />
+            {data.hrDirect !== undefined && (
+              <TimeApprovalSettings
+                key={String(data.hrDirect)}
+                hrDirect={data.hrDirect}
+              />
+            )}
+          </details>
+        )}
+        {data?.trackingStart &&
+          !stale &&
+          data.today <= data.trackingStart.monthEnd && (
+            <TrackingPreview
+              tracking={data.trackingStart}
+              employeeId={selected?.id}
+            />
+          )}
         {data && (
           <div className="space-y-2 sm:max-w-sm">
             <Label htmlFor="cockpit-employee">{t('cockpit.employee')}</Label>

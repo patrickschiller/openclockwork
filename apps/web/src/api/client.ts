@@ -28,6 +28,7 @@ export type RequestEventKind = components['schemas']['RequestEventDto']['kind'];
 
 /** Handwritten Team Cockpit contract; kept aligned with team-cockpit.dto.ts. */
 export type AttendanceStatus =
+  | 'NotStarted'
   | 'Booked'
   | 'Missing'
   | 'NoCoreNow'
@@ -49,6 +50,7 @@ export interface CockpitAttendanceDto extends CockpitEmployeeDto {
   status: AttendanceStatus;
   obligation: 'RequiredNow' | 'Excused' | 'NotRequiredNow' | 'Unknown';
   obligationReason?:
+    | 'NotStarted'
     | 'CoreWindow'
     | 'OutsideCore'
     | 'Flexible'
@@ -78,6 +80,8 @@ export interface CockpitAttendanceDto extends CockpitEmployeeDto {
   }[];
 }
 export interface TeamCockpitDto {
+  hrDirect?: boolean;
+  trackingStart?: components['schemas']['TrackingStartDto'];
   generatedAt: string;
   today: string;
   timeZone: string;
@@ -422,6 +426,7 @@ export type TimeEntryApprovalState =
 export type DurationWarningDto = components['schemas']['DurationWarningDto'];
 
 export interface TimeEntryApprovalDto {
+  hrDirect?: boolean;
   durationWarning?: DurationWarningDto;
   entry: TimeEntryDto;
   revision: number;
@@ -617,6 +622,8 @@ export interface WorkingTimeComparisonDto {
 }
 
 export interface WorkingTimeReportDto {
+  trackingStart?: components['schemas']['TrackingStartDto'];
+  comparisonFrom?: string | null;
   from: string;
   to: string;
   rows: WorkingTimeReportRowDto[];
@@ -652,6 +659,7 @@ export interface AccountDto {
 }
 
 export interface RequestDto {
+  hrDirect?: boolean;
   durationWarning?: DurationWarningDto;
   targetTimeEntryId?: string | null;
   expectedTargetRevision?: number | null;
@@ -724,6 +732,7 @@ export interface LeaveAllowanceDto {
 }
 
 export interface RequestEventDto {
+  hrDirect?: boolean;
   id: string;
   requestId: string;
   at: string;
@@ -1336,6 +1345,16 @@ export async function downloadAuthenticated(
 
 export const api = {
   teamCockpit: () => request<TeamCockpitDto>('/api/team-cockpit'),
+  setTimeApproval: (hrDirect: boolean) =>
+    request<{ hrDirect: boolean }>('/api/team-cockpit/time-approval', {
+      method: 'PUT',
+      body: JSON.stringify({ hrDirect }),
+    }),
+  setTrackingStart: (date: string | null) =>
+    request<{ date: string | null }>('/api/team-cockpit/tracking-start', {
+      method: 'PUT',
+      body: JSON.stringify({ date }),
+    }),
   teamCockpitApprovalRequests: () =>
     request<RequestDto[]>('/api/team-cockpit/approval-requests'),
   teamCockpitHistory: (

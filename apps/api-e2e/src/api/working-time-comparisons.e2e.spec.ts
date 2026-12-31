@@ -98,6 +98,77 @@ describe('Scoped working-time period comparisons', () => {
     };
   }
 
+  it('previews only scoped contract facts and clips a crossing booking at local midnight without rewriting it', async () => {
+    const { manager, direct, foreign, entry, report, snapshot, authorization } =
+      await fixture();
+    const managerAuth = 'Bearer ' + (await login(ctx.http, manager.email));
+    const set = (date: string | null, token = authorization) =>
+      ctx.http
+        .put('/api/team-cockpit/tracking-start')
+        .set('Authorization', token)
+        .send({ date });
+    await set('2027-01-04', managerAuth).expect(403);
+    await set('2027-02-29').expect(400);
+    await set('2027-01-04').expect(200);
+    const fact = await snapshot(direct.id, {
+      effectiveFrom: new Date('2027-01-04'),
+    });
+    await snapshot(foreign.id, { effectiveFrom: new Date('2027-01-05') });
+    const before = await report('2026-12-01', '2026-12-31', direct.id);
+    expect(before).toMatchObject({
+      comparisons: [],
+      comparisonFrom: null,
+      trackingStart: {
+        date: '2027-01-04',
+        monthEnd: '2027-01-31',
+        coverage: [{ employeeId: direct.id, unknownDates: [] }],
+      },
+    });
+    expect(
+      (await report('2027-01-01', '2027-01-04', foreign.id)).comparisons[0]
+        .unknownDates,
+    ).toEqual(['2027-01-04']);
+    const scoped = await ctx.http
+      .get('/api/team-cockpit')
+      .set('Authorization', managerAuth)
+      .expect(200);
+    if (scoped.body.today < '2027-01-04') {
+      expect(
+        scoped.body.trackingStart.coverage.map(
+          (e: { employeeId: string }) => e.employeeId,
+        ),
+      ).toEqual([direct.id]);
+      expect(scoped.body.employees[0].status).toBe('NotStarted');
+    }
+    const booking = await entry(
+      direct.id,
+      '2027-01-03T22:30:00Z',
+      '2027-01-03T23:30:00Z',
+    );
+    const after = await report('2027-01-01', '2027-01-04', direct.id);
+    expect(after).toMatchObject({
+      from: '2027-01-01',
+      comparisonFrom: '2027-01-04',
+      comparisons: [
+        { actualMinutes: 30, targetMinutes: 480, unknownDates: [] },
+      ],
+    });
+    await set('2027-01-05').expect(409);
+    await set(null).expect(200);
+    expect(
+      (await report('2027-01-01', '2027-01-04', direct.id)).comparisons[0]
+        .actualMinutes,
+    ).toBe(60);
+    expect(
+      await ctx.prisma.timeEntry.findUnique({ where: { id: booking.id } }),
+    ).toEqual(booking);
+    expect(
+      await ctx.prisma.employeeContractPeriod.findUnique({
+        where: { id: fact.id },
+      }),
+    ).toEqual(fact);
+  });
+
   it('derives full-time, part-time, workmask and inclusive contract-change targets, including zero actuals', async () => {
     const { hr, manager, direct, foreign, snapshot, report } = await fixture();
     await snapshot(hr.id);

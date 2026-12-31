@@ -1,3 +1,4 @@
+import { directTimeApproval } from '../installation/time-approval';
 import {
   BadRequestException,
   ForbiddenException,
@@ -793,6 +794,7 @@ export class TimeEntriesService {
                 : 'Open',
               approvalMode: 'Team',
               requiresApproval,
+              hrDirect: requiresApproval && (await directTimeApproval(tx)),
               frameApproverId: null,
               frameApprovedRevision: null,
               note: dto.note ?? null,
@@ -907,6 +909,7 @@ export class TimeEntriesService {
             terminalCapture,
             status: requires ? 'Pending' : 'Approved',
             requiresApproval: requires,
+            hrDirect: requires && (await directTimeApproval(tx)),
             frameApproverId: null,
             frameApprovedRevision: null,
             revision: { increment: 1 },
@@ -1182,7 +1185,10 @@ export class TimeEntriesService {
                 ...(!current.voidedAt &&
                 current.clockOut &&
                 current.status !== 'Rejected'
-                  ? { status: 'Pending' as const }
+                  ? {
+                      status: 'Pending' as const,
+                      hrDirect: await directTimeApproval(tx),
+                    }
                   : {}),
               }
             : activityOnly && current.frameApprovedRevision === current.revision
@@ -1317,6 +1323,7 @@ export class TimeEntriesService {
             captureGroupId,
             revision: { increment: 1 },
             requiresApproval: firstRequires,
+            hrDirect: firstRequires && (await directTimeApproval(tx)),
             frameApproverId: null,
             frameApprovedRevision: null,
             status: statusFor(firstRequires),
@@ -1346,6 +1353,7 @@ export class TimeEntriesService {
               readTerminalCapture(entry.terminalCapture) ?? undefined,
             status: statusFor(secondRequires),
             requiresApproval: secondRequires,
+            hrDirect: secondRequires && (await directTimeApproval(tx)),
             clockOutLatitude: entry.clockOutLatitude,
             clockOutLongitude: entry.clockOutLongitude,
             clockOutAccuracyMeters: entry.clockOutAccuracyMeters,
@@ -1525,6 +1533,7 @@ export class TimeEntriesService {
               clockOut,
               captureGroupId,
               requiresApproval,
+              hrDirect: requiresApproval && (await directTimeApproval(tx)),
               frameApproverId: null,
               frameApprovedRevision: null,
               status: requiresApproval
@@ -1732,6 +1741,7 @@ export class TimeEntriesService {
             ...(part.requiresApproval
               ? {
                   status: 'Pending',
+                  hrDirect: await directTimeApproval(tx),
                   frameApproverId: null,
                   frameApprovedRevision: null,
                 }
@@ -2030,6 +2040,7 @@ export class TimeEntriesService {
           clockOut: at,
           status: requiresApproval ? 'Pending' : 'Approved',
           requiresApproval,
+          hrDirect: requiresApproval && (await directTimeApproval(tx)),
           frameApproverId: null,
           frameApprovedRevision: null,
           revision: { increment: 1 },

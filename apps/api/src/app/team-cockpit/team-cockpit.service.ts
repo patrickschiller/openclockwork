@@ -1,5 +1,13 @@
 import { shiftCalendar } from '../work-schedules/shift-calendar';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { directTimeApproval } from '../installation/time-approval';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { INSTALLATION_LOCK } from '../installation/installation.service';
+import { trackingStart } from '../reports/tracking-start';
 import { Prisma } from '@prisma/client';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { PrismaService } from '../prisma/prisma.service';
@@ -128,6 +136,60 @@ export class TeamCockpitService {
     return new Date();
   }
 
+  async setTrackingStart(identity: JwtUser, date: string | null) {
+    const trackingStartDate = date === null ? null : day(date);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${INSTALLATION_LOCK})`;
+      const actor = await assertCockpitActor(tx, identity);
+      if (actor.role !== 'HRAdmin') throw new ForbiddenException();
+      const previous = (
+        await tx.installationSettings.findUnique({ where: { id: 1 } })
+      )?.trackingStartDate;
+      const midnight = (d: Date) =>
+        new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      if (
+        trackingStartDate &&
+        (!previous || trackingStartDate > previous) &&
+        (await tx.timeEntry.findFirst({
+          where: {
+            voidedAt: null,
+            status: { not: 'Rejected' },
+            clockIn: { lt: midnight(trackingStartDate) },
+            ...(previous
+              ? {
+                  OR: [
+                    { clockOut: null },
+                    { clockOut: { gt: midnight(previous) } },
+                  ],
+                }
+              : {}),
+          },
+          select: { id: true },
+        }))
+      )
+        throw new ConflictException('TRACKING_START_HIDES_TIME');
+      await tx.installationSettings.upsert({
+        where: { id: 1 },
+        create: { id: 1, setupCompleted: true, trackingStartDate },
+        update: { trackingStartDate },
+      });
+      return { date };
+    });
+  }
+
+  async setApproval(identity: JwtUser, hrDirect: boolean) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${INSTALLATION_LOCK})`;
+      const actor = await assertCockpitActor(tx, identity);
+      if (actor.role !== 'HRAdmin') throw new ForbiddenException();
+      await tx.installationSettings.upsert({
+        where: { id: 1 },
+        create: { id: 1, setupCompleted: true, hrDirect },
+        update: { hrDirect },
+      });
+      return { hrDirect };
+    });
+  }
   async overview(identity: JwtUser): Promise<TeamCockpitDto> {
     return this.prisma.$transaction(
       async (tx) => {
@@ -146,6 +208,7 @@ export class TeamCockpitService {
           orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
         });
         const ids = employees.map((employee) => employee.id);
+        const tracking = await trackingStart(tx, employees, today);
         const [contracts, requests, absences, opens, defaults] =
           await Promise.all([
             tx.employeeContractPeriod.findMany({
@@ -193,6 +256,7 @@ export class TeamCockpitService {
         const shifts = await shiftCalendar(tx, ids, todayUtc, todayUtc);
         const rows = employees.map((employee) =>
           attendanceForEmployee({
+            trackingStartDate: tracking?.date,
             employee,
             now,
             contracts: contracts.filter((p) => p.employeeId === employee.id),
@@ -208,6 +272,10 @@ export class TeamCockpitService {
         );
         return {
           generatedAt: now.toISOString(),
+          ...(actor.role === 'HRAdmin'
+            ? { hrDirect: await directTimeApproval(tx) }
+            : {}),
+          ...(tracking ? { trackingStart: tracking } : {}),
           today,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           nextRefreshAt: nextAttendanceBoundary(now, rows).toISOString(),

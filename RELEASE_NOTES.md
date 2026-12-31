@@ -1,3 +1,37 @@
+# OpenClockwork v2.11.0
+
+## Highlights
+
+- [#106](https://github.com/patrickschiller/openclockwork/issues/106):
+  A fresh-install overlay stages only PostgreSQL. Inspect, migrate and
+  explicitly activate security before starting the application.
+- [#107](https://github.com/patrickschiller/openclockwork/issues/107):
+  Team HR can set an inclusive comparison start and preview confirmed
+  contracts through the end of that month without changing balances.
+- [#108](https://github.com/patrickschiller/openclockwork/issues/108):
+  Optional direct HR decisions for new booking reviews and time corrections,
+  including eligible bulk requests. Existing reviews keep their route;
+  self-approval and bypassing duration warnings remain blocked.
+
+## Upgrade and compatibility
+
+Two additive database migrations from 2.10.2. Both Team settings are opt-in.
+Deploy the matching verified image pair after a tested backup. No breaking
+change to the default workflow. Review the new comparison state and audit
+labels before opting in. Do not downgrade over active direct HR reviews.
+[Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.11.0/UPGRADING.md#upgrading-to-2110)
+
+## Known limits
+
+The [Standalone procedure](https://github.com/patrickschiller/openclockwork/blob/v2.11.0/docs/CONTAINER_DEPLOYMENT.md#portainer-fresh-install)
+requires explicit one-off commands. Portainer UI-only operation, Swarm and
+Synology have not been qualified. There is no unattended security activation.
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.11.0`
+- `ghcr.io/patrickschiller/openclockwork-web:2.11.0`
+
 # OpenClockwork v2.10.2
 
 ## Bug fixes

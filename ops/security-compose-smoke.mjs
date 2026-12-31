@@ -161,8 +161,14 @@ for (const mode of ['solo', 'team', 'pin']) {
     assert(!JSON.stringify(services.web).includes(runtime));
     assert.equal(services.web.ports[0].host_ip, '127.0.0.1');
     owned = true;
-    step = 'database startup';
-    compose(['up', '-d', '--wait', '--pull', 'never', 'db']);
+    step = 'fresh-install overlay: no implicit jobs or writers';
+    const staged = ['-f', 'docker-compose.fresh-install.yml'];
+    const dbOnly = () => {
+      assert.equal(compose([...staged, 'config', '--services']), 'db');
+      compose([...staged, 'up', '-d', '--wait', '--pull', 'never']);
+      assert.equal(compose([...staged, 'ps', '--all', '--services']), 'db');
+    };
+    dbOnly();
     if (mode === 'solo') {
       step = 'base stack refuses restricted login without the overlay';
       const guard = docker([
@@ -187,8 +193,25 @@ for (const mode of ['solo', 'team', 'pin']) {
     assert.equal(blank.volumes.database, name + '-db');
     assert.equal(blank.volumes.attachments, name + '-attachments');
     step = 'migration with owner';
-    compose(['run', '--rm', '--no-deps', 'migrate']);
-    assert.equal(security('preflight').checks.protectedRole, 'ready');
+    compose([...staged, 'run', '--rm', '--no-deps', 'migrate']);
+    const migrated = security('preflight');
+    assert.equal(migrated.checks.protectedRole, 'ready');
+    assert.deepEqual(migrated.pending, []);
+    assert.equal(migrated.currentRevision, 0);
+    compose(
+      [
+        ...staged,
+        'run',
+        '--rm',
+        '--no-deps',
+        'security',
+        'activate',
+        '--empty-installation',
+      ],
+      true,
+    );
+    dbOnly();
+    assert.equal(security('preflight').currentRevision, 0);
     step = 'no automatic activation';
     compose(
       ['run', '--rm', '--no-deps', 'security', 'activate', '--writers-stopped'],
@@ -212,6 +235,22 @@ for (const mode of ['solo', 'team', 'pin']) {
         .revision,
       1,
     );
+    step = 'redeploy cannot repeat fresh activation';
+    dbOnly();
+    compose(
+      [
+        ...staged,
+        'run',
+        '--rm',
+        '--no-deps',
+        'security',
+        'activate',
+        '--empty-installation',
+        '--writers-stopped',
+      ],
+      true,
+    );
+    assert.equal(security('preflight').currentRevision, 1);
     step = 'start and wait';
     compose(['up', '-d', '--wait', '--wait-timeout', '125', '--pull', 'never']);
     const exec = (service, ...args) =>
@@ -221,7 +260,7 @@ for (const mode of ['solo', 'team', 'pin']) {
         exec('web', 'curl', '-fsS', 'http://127.0.0.1:8080/api/health'),
       );
     const version = probe().version;
-    assert.equal(version, '2.10.2');
+    assert.equal(version, '2.11.0');
     step = 'web profile relay and worker transition';
     const webAsset = (path) =>
       exec('web', 'curl', '-fsS', 'http://127.0.0.1:8080/' + path);
@@ -238,7 +277,7 @@ for (const mode of ['solo', 'team', 'pin']) {
       ['de', 'en', 'sv'],
     );
     const liveProfile = JSON.parse(webAsset('runtime-security.json'));
-    assert.equal(liveProfile.version, '2.10.2');
+    assert.equal(liveProfile.version, '2.11.0');
     assert.equal(liveProfile.protectedBrowser, true);
     step = 'role and bootstrap';
     exec(
@@ -449,7 +488,7 @@ for (const mode of ['solo', 'team', 'pin']) {
       'ready',
     );
     compose(['up', '-d', '--wait', '--wait-timeout', '125', '--pull', 'never']);
-    assert.equal(probe().version, '2.10.2');
+    assert.equal(probe().version, '2.11.0');
     assert.equal(sql('SELECT count(*) FROM "Employee"'), '1');
     compose(['logs', '--no-color', 'web', 'api', 'migrate']);
     console.log(

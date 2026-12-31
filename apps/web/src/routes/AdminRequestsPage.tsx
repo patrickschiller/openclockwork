@@ -532,7 +532,7 @@ export function RequestRow({
       api.hrReject(
         request.id,
         actorId,
-        note || t('common.reject'),
+        request.hrDirect ? note.trim() : note || t('common.reject'),
         request.updatedAt,
       ),
     onSuccess: refresh,
@@ -588,6 +588,9 @@ export function RequestRow({
             <Badge variant="destructive">{t('requests.specialApproval')}</Badge>
           )}
           <Badge variant="secondary">{enumLabel(request.workflowState)}</Badge>
+          {request.hrDirect && (
+            <Badge variant="secondary">{t('direct.hr')}</Badge>
+          )}
           <Button variant="ghost" size="sm" onClick={() => onAudit(request.id)}>
             {t('approvals.history')}
           </Button>
@@ -663,7 +666,9 @@ export function RequestRow({
                 <Button
                   size="sm"
                   variant="destructive"
-                  disabled={hrReject.isPending}
+                  disabled={
+                    hrReject.isPending || (request.hrDirect && !note.trim())
+                  }
                   onClick={() => hrReject.mutate()}
                 >
                   {t('common.reject')}
@@ -732,7 +737,10 @@ export function AuditTrail({
             {eventsQuery.data.map((ev) => (
               <li key={ev.id} className="rounded-md border p-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-medium">{enumLabel(ev.kind)}</span>
+                  <span className="font-medium">
+                    {enumLabel(ev.kind)}
+                    {ev.hrDirect ? ' · ' + t('direct.hr') : ''}
+                  </span>
                   <span className="text-xs text-muted-foreground">
                     {formatDateTime(ev.at, timeZone)}
                   </span>

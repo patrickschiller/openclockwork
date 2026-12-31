@@ -12,6 +12,7 @@ import { ApiError, type TeamCockpitDto } from '../api/client';
 const mocks = vi.hoisted(() => ({
   user: { id: 'manager', role: 'Manager' },
   overview: vi.fn(),
+  setTimeApproval: vi.fn(),
   requests: vi.fn(),
   absenceRequests: vi.fn(),
   entries: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock('../api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/client')>()),
   api: {
     teamCockpit: mocks.overview,
+    setTimeApproval: mocks.setTimeApproval,
     teamCockpitApprovalRequests: mocks.requests,
     listRequests: mocks.absenceRequests,
     timeEntryApprovals: mocks.entries,
@@ -159,6 +161,50 @@ describe('Team cockpit overview', () => {
     expect(
       screen.queryByText('Keine Buchung während erforderlicher Kernzeit'),
     ).toBeNull();
+  });
+  it('shows the scoped start preview instead of a missing-contract warning, without a manager setting', async () => {
+    const data = fixture({
+      trackingStart: {
+        date: '2027-01-01',
+        monthEnd: '2027-01-31',
+        coverage: [
+          {
+            employeeId: 'employee',
+            employeeName: 'Anna Example',
+            unknownDates: ['2027-01-05'],
+          },
+        ],
+      },
+    });
+    data.employees[0].status = 'NotStarted';
+    mocks.overview.mockResolvedValue(data);
+    renderWithProviders(<TeamCockpitPage />);
+    expect(await screen.findByText(/Zeiterfassung beginnt am/)).toBeTruthy();
+    expect(screen.getByText(/Vertragsabdeckung bis/).textContent).toContain(
+      'Vertragslücke',
+    );
+    expect(screen.queryByLabelText('Starttag der Zeiterfassung')).toBeNull();
+    expect(screen.queryByText(/Vertragsdaten fehlen/)).toBeNull();
+  });
+  it('requires an explicit HR save for the direct approval route', async () => {
+    mocks.user.role = 'HRAdmin';
+    mocks.overview.mockResolvedValue(
+      fixture({ hrDirect: false, scope: 'Organisation' }),
+    );
+    mocks.setTimeApproval.mockResolvedValue({ hrDirect: true });
+    renderWithProviders(<TeamCockpitPage />);
+    fireEvent.click(await screen.findByText('Team-Einstellungen'));
+    const select = screen.getByLabelText('Freigabe von Arbeitszeiten');
+    fireEvent.change(select, { target: { value: 'hr' } });
+    expect(mocks.setTimeApproval).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(select.closest('form')!).getByRole('button', {
+        name: 'Speichern',
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.setTimeApproval.mock.calls[0][0]).toBe(true),
+    );
   });
   it('keeps an open booking fact separate from a known holiday without inventing a duty', async () => {
     const data = fixture();

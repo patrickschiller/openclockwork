@@ -2281,6 +2281,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/team-cockpit/time-approval': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['TeamCockpitController_setApproval'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/team-cockpit/tracking-start': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['TeamCockpitController_setTrackingStart'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/team-cockpit/approval-requests': {
     parameters: {
       query?: never;
@@ -2782,7 +2814,7 @@ export interface components {
       status: string;
       /** @example openclockwork-api */
       service: string;
-      /** @example 2.10.2 */
+      /** @example 2.11.0 */
       version: string;
       /** Format: date-time */
       utcTimestamp: string;
@@ -3510,6 +3542,19 @@ export interface components {
       firstName: string;
       lastName: string;
     };
+    ContractPreviewDto: {
+      /** Format: uuid */
+      employeeId: string;
+      employeeName: string;
+      unknownDates: string[];
+    };
+    TrackingStartDto: {
+      /** Format: date */
+      date: string;
+      /** Format: date */
+      monthEnd: string;
+      coverage: components['schemas']['ContractPreviewDto'][];
+    };
     WorkingTimeAbsenceSourceDto: {
       /** @enum {string} */
       source: 'Absence' | 'Request';
@@ -3642,6 +3687,12 @@ export interface components {
       netMinutes: number;
     };
     WorkingTimeReportDto: {
+      trackingStart?: components['schemas']['TrackingStartDto'];
+      /**
+       * Format: date
+       * @description First comparison day, or null if tracking has not begun. Booking detail retains the selected range.
+       */
+      comparisonFrom?: string | null;
       /** Format: date */
       from: string;
       /** Format: date */
@@ -3740,6 +3791,7 @@ export interface components {
       confirmation: string;
     };
     TimeEntryApprovalDto: {
+      hrDirect?: boolean;
       durationWarning?: components['schemas']['DurationWarningDto'];
       entry: components['schemas']['TimeEntryDto'];
       revision: number;
@@ -4383,6 +4435,7 @@ export interface components {
       adjustmentReason?: Record<string, never> | null;
     };
     RequestDto: {
+      hrDirect?: boolean;
       durationWarning?: components['schemas']['DurationWarningDto'];
       /** Format: uuid */
       targetTimeEntryId: string | null;
@@ -4458,6 +4511,7 @@ export interface components {
       nextCursor: string | null;
     };
     RequestEventDto: {
+      hrDirect?: boolean;
       /** Format: uuid */
       id: string;
       /** Format: uuid */
@@ -4695,6 +4749,7 @@ export interface components {
       isActive: boolean;
       /** @enum {string} */
       status:
+        | 'NotStarted'
         | 'Booked'
         | 'Missing'
         | 'NoCoreNow'
@@ -4714,6 +4769,7 @@ export interface components {
        */
       obligationReason:
         | 'CoreWindow'
+        | 'NotStarted'
         | 'OutsideCore'
         | 'Flexible'
         | 'Holiday'
@@ -4730,6 +4786,8 @@ export interface components {
       absences: components['schemas']['CockpitDayAbsenceDto'][];
     };
     TeamCockpitDto: {
+      hrDirect?: boolean;
+      trackingStart?: components['schemas']['TrackingStartDto'];
       /** Format: date-time */
       generatedAt: string;
       /** Format: date */
@@ -4743,6 +4801,13 @@ export interface components {
       /** @enum {string} */
       scope: 'Team' | 'Organisation';
       employees: components['schemas']['CockpitAttendanceDto'][];
+    };
+    TeamApprovalSettingsDto: {
+      hrDirect: boolean;
+    };
+    TeamTrackingDateDto: {
+      /** Format: date */
+      date: string | null;
     };
     CockpitEmployeeDto: {
       /** Format: uuid */
@@ -9002,6 +9067,52 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TeamCockpitDto'];
+        };
+      };
+    };
+  };
+  TeamCockpitController_setApproval: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TeamApprovalSettingsDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TeamApprovalSettingsDto'];
+        };
+      };
+    };
+  };
+  TeamCockpitController_setTrackingStart: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TeamTrackingDateDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TeamTrackingDateDto'];
         };
       };
     };
