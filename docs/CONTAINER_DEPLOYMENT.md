@@ -25,7 +25,8 @@ The base file publishes only `web`. On legacy startup the API waits for PostgreS
 pending Prisma migrations. The web container waits for the matching API version.
 With the new-installation runtime-role overlay or the PIN overlay, a separate `migrate` job applies migrations and
 sets permissions before the API starts with its restricted database role.
-For Portainer, keep the same project, volumes and ordered Compose files.
+For a new Portainer stack, follow [the staged procedure](#portainer-fresh-install)
+**before deploying**. For updates keep the same project, volumes and ordered Compose files.
 The owner URL alone does not enable an overlay. Match the files to the image
 release. See [migration ownership and recovery](MIGRATION_OWNERSHIP.md)
 before upgrading, especially after a role change or restore.
@@ -202,3 +203,85 @@ before serving traffic. For a host move, restore both the database and the
 attachment files, preserve the working timezone and secrets, and verify login,
 bookings and representative attachment downloads before switching traffic.
 See [UPGRADING.md](../UPGRADING.md) for backup, restore and rollback steps.
+
+## Portainer fresh install
+
+For a **new Docker Standalone installation only**. This stages ordinary
+Compose services, not an automatic activator. Portainer versions and
+endpoints differ: the native UI, Swarm and Synology have not been qualified.
+Use this path only if you can supply ordered files, honour profiles and run
+explicit one-off jobs with the stack's exact environment, network and
+mounts. Otherwise use a trusted operator with Compose access to that same
+engine for those steps (including the same project name with `-p`), or
+follow [the CLI installation](INSTALLATION.md) throughout. A console inside
+the database is **not** a substitute. There is no UI-only support claim.
+
+### 1. Stage and inspect
+
+1. Follow [installation](INSTALLATION.md) through image verification and
+   secret setup. Use a single release tag, dedicated project, distinct new
+   DB and attachments volumes and a private environment. Disable automatic
+   updates. For a Git stack set the Compose path to `docker-compose.prod.yml`,
+   add **one** role file (`docker-compose.terminal-pin.yml` for Team with
+   [PIN prerequisites](TERMINAL_AUTH_OPERATIONS.de.md), or
+   `docker-compose.runtime-role.yml` for Solo/Team QR), then add
+   `docker-compose.fresh-install.yml` **last**. Leave all profiles off,
+   including COMPOSE_PROFILES and wildcards. Do not mix owner and runtime
+   logins. Do not commit any environment file.
+2. Check the effective service list **before** the first deploy: exactly
+   `db`. Deploy, wait for a healthy database and confirm no other services
+   started. Check that neither volume nor database is shared, no external
+   client is writing and no old application can restart. A profile hides a
+   service from default startup; it does not stop existing containers.
+3. Run the jobs below individually, no dependencies, no restart. Keep the
+   image entrypoints; the security arguments follow its existing entrypoint,
+   migrate uses its overlay command unchanged. Read each exit code and
+   report before continuing. These are the exact Compose equivalents for
+   Team/PIN (replace the second file for QR/Solo and the project name with
+   your stack name; use the protected environment from step 1).
+
+```bash
+stack() {
+  docker compose -p my-new-stack --env-file .env.prod \
+    -f docker-compose.prod.yml -f docker-compose.terminal-pin.yml "$@"
+}
+stage() { stack -f docker-compose.fresh-install.yml "$@"; }
+stage config --services                  # before deploy: db only
+# After deploying the staged stack:
+stage run --rm --no-deps security preflight
+# Require source: empty, correct volumes and target. Activation blocked.
+stage run --rm --no-deps migrate         # owner, grants, no seed
+stage run --rm --no-deps security preflight
+# Require pending: [], currentRevision: 0 and checks.protectedRole: ready.
+```
+
+A fresh migrated schema is no longer blank. Check keys, PIN and the
+declared image pair; the read-only report alone is not writer or restore
+confirmation. Stop for unexpected tables, data, files or an active policy.
+
+### 2. Explicitly activate, then serve
+
+Recheck all writers are stopped, including other stacks, jobs and replicas.
+Only then run the following one-off job. The flag is your attestation,
+not a shutdown mechanism.
+
+```bash
+stage run --rm --no-deps security activate --empty-installation --writers-stopped
+```
+
+Require exit 0 and revision 1. Only then **remove just the fresh-install
+file** from the stack definition and redeploy in place. Keep the same two
+other files, project, secrets, volumes and verified image pair. Wait for
+migration success, healthy API and healthy web, verify `/api/health` through
+web and resume [installation step 4](INSTALLATION.md). Normal restarts and
+redeploys use these two files and **never** repeat fresh activation.
+
+**Failure or interruption:** leave the staged definition in place. On restart
+check isolation and preflight again. If migration already succeeded on this
+verified unused installation, resume at the second preflight. If activation
+may have succeeded, check the revision and profile before doing anything
+else. For an unhealthy API, stop all writers first; never assume a failed
+deployment was empty. Existing data, changed keys, a nonzero revision,
+unclear ownership or mismatched profiles require [security operations](SECURITY_OPERATIONS.md)
+or [migration recovery](MIGRATION_OWNERSHIP.md), not a fresh activation.
+Do not reset volumes, bypass guards, seed, or weaken security settings.

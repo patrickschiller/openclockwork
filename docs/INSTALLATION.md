@@ -128,6 +128,11 @@ oc build api web
 
 #### Both variants: initialise the empty database
 
+**Portainer / declarative Compose:** do **not** deploy the whole production
+stack first. Use the [two-phase Standalone procedure](CONTAINER_DEPLOYMENT.md#portainer-fresh-install)
+with the additional fresh-install file. It keeps the application stopped
+while you check the new volumes, migrate and explicitly activate security.
+
 First confirm both named volumes belong to this **new** installation.
 Run one command at a time; stop on any error or unexpected state. The first
 report must show `source: empty`, the intended volume names and the correct
