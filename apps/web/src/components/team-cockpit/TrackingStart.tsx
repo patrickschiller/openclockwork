@@ -13,7 +13,7 @@ export function TrackingDateForm({ date }: { date?: string }) {
     mutationFn: api.setTrackingStart,
     onSuccess: async () => {
       await Promise.all(
-        ['team-cockpit', 'working-time-report'].map((key) =>
+        ['team-cockpit', 'working-time-report', 'account'].map((key) =>
           cache.invalidateQueries({ queryKey: [key] }),
         ),
       );

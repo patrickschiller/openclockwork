@@ -1,10 +1,17 @@
-export interface AccountDto {
-  employeeId: string;
-  overtimeMinutes: number;
-  vacationDaysTotal: number;
-  vacationDaysUsed: number;
-  vacationDaysRemaining: number;
-  asOf: string;
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export class AccountDto {
+  @ApiProperty() employeeId!: string;
+  @ApiProperty() overtimeMinutes!: number;
+  @ApiPropertyOptional({
+    description:
+      'Before the configured Team account start, overtimeMinutes is the opening balance only.',
+  })
+  trackingNotStarted?: boolean;
+  @ApiProperty() vacationDaysTotal!: number;
+  @ApiProperty() vacationDaysUsed!: number;
+  @ApiProperty() vacationDaysRemaining!: number;
+  @ApiProperty({ format: 'date-time' }) asOf!: string;
 }
 
 export interface VacationBalanceDto {

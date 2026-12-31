@@ -27,6 +27,20 @@ Compose from managing their deletion, but this does not protect against manual
 volume removal, pruning unused volumes, Docker data loss or host failure. Do
 not replace a populated installation's volume with a new name during an upgrade.
 
+## Upgrading to 2.11.1
+
+From 2.11.0, back up and verify the installation as usual, keep the same
+project, volumes, profile and role overlay, and update both verified images
+to `2.11.1`. No new migration, activation, balance reset or historical import
+is required. For older versions, follow the skipped upgrade steps below.
+Check API and web health and refresh installed clients.
+
+If a [Team tracking start](docs/TEAM_MODE.md#team-settings) is set, compare
+the dashboard and the employee account in Team Cockpit. Before the start,
+both show the stored opening balance, not a deficit for untracked days.
+Review any manual offset previously entered to compensate for the deficit;
+the upgrade does not modify it. Without a start date nothing changes.
+
 ## Upgrading to 2.11.0
 
 From 2.10.2, stop all writers, back up database, attachments, roles, keys

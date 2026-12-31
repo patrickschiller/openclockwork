@@ -1,6 +1,6 @@
 # Solo mode
 
-Solo mode in OpenClockwork 2.11.0 is for one person managing their own work:
+Solo mode in OpenClockwork 2.11.1 is for one person managing their own work:
 freelancers, independent consultants, and owner-operated businesses. It provides
 time capture, customers, projects, service orders, personal calendar entries, and
 timesheets without manager approvals or a fictional HR department.
@@ -31,7 +31,7 @@ are **not implemented** in this release. See the [roadmap](../ROADMAP.md).
 
 Use the [container deployment guide](CONTAINER_DEPLOYMENT.md)
 for host requirements, independent secrets, TLS, persistent volumes, and backups.
-For 2.11.0 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
+For 2.11.1 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
 through step 4, including verification of both image digests, exact HTTPS
 origin, working timezone, separate database roles, read-only preflight,
 migration and explicit empty-installation activation. For an existing

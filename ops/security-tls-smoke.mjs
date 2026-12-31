@@ -275,7 +275,7 @@ async function contract(port, ca, secret, legacy) {
   assert.equal(profile.status, 200);
   assert.match(profile.cache, /no-store/);
   assert.equal(profile.cookies.length, 0);
-  assert.equal(profile.data.version, '2.11.0');
+  assert.equal(profile.data.version, '2.11.1');
   assert.equal(profile.data.protectedBrowser, true);
   assert.deepEqual(
     profile.data,

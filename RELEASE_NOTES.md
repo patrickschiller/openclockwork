@@ -1,3 +1,31 @@
+# OpenClockwork v2.11.1
+
+## Bug fixes
+
+- [#110](https://github.com/patrickschiller/openclockwork/issues/110):
+  The Team overtime account now respects the inclusive tracking start date.
+  Before tracking begins, the personal dashboard and HR account view show
+  the opening balance and a notice instead of deducting untracked days.
+  A later employment start still takes precedence.
+
+## Upgrade and compatibility
+
+Update API and web together. No new database migration from 2.11.0, no
+balance reset and no changes to stored history. Without a tracking date,
+the original calculation applies. The account response may now include
+`trackingNotStarted: true`.
+[Upgrade guide](https://github.com/patrickschiller/openclockwork/blob/v2.11.1/UPGRADING.md#upgrading-to-2111)
+
+## Known limits
+
+Accounts remain year-to-date. Earlier bookings are not automatically carried
+over. Check any manual opening balance used to offset the previous deficit.
+
+## Docker images
+
+- `ghcr.io/patrickschiller/openclockwork-api:2.11.1`
+- `ghcr.io/patrickschiller/openclockwork-web:2.11.1`
+
 # OpenClockwork v2.11.0
 
 ## Highlights

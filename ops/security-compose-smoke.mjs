@@ -260,7 +260,7 @@ for (const mode of ['solo', 'team', 'pin']) {
         exec('web', 'curl', '-fsS', 'http://127.0.0.1:8080/api/health'),
       );
     const version = probe().version;
-    assert.equal(version, '2.11.0');
+    assert.equal(version, '2.11.1');
     step = 'web profile relay and worker transition';
     const webAsset = (path) =>
       exec('web', 'curl', '-fsS', 'http://127.0.0.1:8080/' + path);
@@ -277,7 +277,7 @@ for (const mode of ['solo', 'team', 'pin']) {
       ['de', 'en', 'sv'],
     );
     const liveProfile = JSON.parse(webAsset('runtime-security.json'));
-    assert.equal(liveProfile.version, '2.11.0');
+    assert.equal(liveProfile.version, '2.11.1');
     assert.equal(liveProfile.protectedBrowser, true);
     step = 'role and bootstrap';
     exec(
@@ -488,7 +488,7 @@ for (const mode of ['solo', 'team', 'pin']) {
       'ready',
     );
     compose(['up', '-d', '--wait', '--wait-timeout', '125', '--pull', 'never']);
-    assert.equal(probe().version, '2.11.0');
+    assert.equal(probe().version, '2.11.1');
     assert.equal(sql('SELECT count(*) FROM "Employee"'), '1');
     compose(['logs', '--no-color', 'web', 'api', 'migrate']);
     console.log(

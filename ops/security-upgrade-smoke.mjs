@@ -143,7 +143,7 @@ async function run(profile) {
   const operator = {
     ...base,
     DATABASE_URL: source(),
-    OCW_WEB_VERSION: '2.11.0',
+    OCW_WEB_VERSION: '2.11.1',
     OCW_RUNTIME_ROLE: 'runtime',
   };
   const mounted = (name, readOnly = false) => [
@@ -384,7 +384,7 @@ async function run(profile) {
       ),
     );
     const health = await request('health');
-    assert.equal(health.version, images === legacy ? '2.9.0' : '2.11.0');
+    assert.equal(health.version, images === legacy ? '2.9.0' : '2.11.1');
     assert.ok((await fetch(origin + '/')).ok);
   }
   function halt() {
@@ -583,7 +583,7 @@ async function run(profile) {
       await oldTab.evaluate(
         async () => (await (await fetch('/api/health')).json()).version,
       ),
-      '2.11.0',
+      '2.11.1',
     );
     await oldTab.locator('#email').fill(email);
     await oldTab.locator('#password').fill(password);
@@ -612,7 +612,7 @@ async function run(profile) {
     await browser.close();
     browser = undefined;
     console.log(
-      'PASS team: unmodified 2.9.0 JavaScript retained through maintenance, 2.11.0 compatibility login, profile and logout',
+      'PASS team: unmodified 2.9.0 JavaScript retained through maintenance, 2.11.1 compatibility login, profile and logout',
     );
   }
   try {
@@ -911,7 +911,7 @@ const solo=process.env.LAB_SOLO==='true';
       ...env,
       DATABASE_URL: source(),
       OCW_RUNTIME_ROLE: 'runtime',
-      OCW_WEB_VERSION: '2.11.0',
+      OCW_WEB_VERSION: '2.11.1',
     });
     const flags = ['--writers-stopped', '--restore-tested'];
     security(operate(next), flags, 0, 'activate');

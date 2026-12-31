@@ -228,3 +228,43 @@ it('uses each completed day’s own shift mask and half-day target, not today’
   expect(result.sollMinutes).toBe(480 + 300 + 600);
   expect(result.excusedDays).toBe(0.5);
 });
+
+describe('Team overtime window', () => {
+  const base = {
+    startDate: utc(2025, 1, 1),
+    year: 2026,
+    weeklyHours: 40,
+    openingBalanceMinutes: -30,
+    netMinutesYtd: 90,
+    trackingStartDate: utc(2026, 7, 6),
+  };
+  it('counts completed time from the first day but only charges completed days', () => {
+    for (const [day, netMinutes, sollMinutes, overtimeMinutes] of [
+      [5, 0, 0, -30],
+      [6, 90, 0, 60],
+      [7, 90, 480, -420],
+    ]) {
+      expect(
+        calculateOvertimeMinutes({ ...base, now: utc(2026, 7, day) }),
+      ).toMatchObject({
+        sollFrom: base.trackingStartDate,
+        netMinutes,
+        sollMinutes,
+        overtimeMinutes,
+      });
+    }
+  });
+  it('uses the later hire date or the current year, never a prior year', () => {
+    const now = utc(2026, 7, 9);
+    expect(
+      calculateOvertimeMinutes({ ...base, now, startDate: utc(2026, 7, 8) }),
+    ).toMatchObject({ sollFrom: utc(2026, 7, 8), sollMinutes: 480 });
+    expect(
+      calculateOvertimeMinutes({
+        ...base,
+        now,
+        trackingStartDate: utc(2025, 7, 1),
+      }).sollFrom,
+    ).toEqual(utc(2026, 1, 1));
+  });
+});

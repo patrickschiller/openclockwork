@@ -13,7 +13,7 @@ employee, manager, kiosk, or approval setup has to be replaced by Solo. Choose
 ## Install and bootstrap
 
 Follow the [container deployment guide](CONTAINER_DEPLOYMENT.md).
-For 2.11.0 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
+For 2.11.1 use the [fresh HTTPS installation](INSTALLATION.md#production-installation-step-by-step)
 through step 4, including verification of both image digests, exact HTTPS
 origin, working timezone, separate database roles, read-only preflight,
 migration and explicit empty-installation activation. For an existing
@@ -317,7 +317,22 @@ private documents is granted.
   of future hours. This is not an employment start, a booking lock or a
   balance reset. The original booking detail and exports remain available.
   A date change cannot exclude already recorded time. Clear the date to
-  restore full-period comparisons.
+  restore full-period comparisons and the original account calculation.
+
+  From 2.11.1 the dashboard and the selected employee's time account also
+  use this date. The first eligible day is the latest of January 1 of the
+  current year, the employment start and the configured tracking date.
+  Before that day the account shows only the opening balance (including
+  zero or a negative balance) with a notice that tracking has not started.
+  Closed work counts from local midnight on that day; target hours accrue
+  through yesterday. Only eligible absences on completed days in that
+  window reduce the target. Leave entitlement is independent.
+
+  Earlier bookings are not converted into opening credit. For a booking
+  crossing the boundary, only the part after midnight counts, using recorded
+  terminal pauses where available or a proportional share of net time.
+  The account is calculated on read. No bookings, contracts, approved leave,
+  closed periods or stored opening balances are rewritten.
 - **Working time approval**: the default remains manager first, then HR
   where required. **Direct HR** routes new Team booking reviews and submitted
   time corrections directly to active HR administrators, even without an
