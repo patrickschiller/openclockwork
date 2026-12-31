@@ -6464,6 +6464,40 @@
         "tags": ["team-cockpit"]
       }
     },
+    "/api/team-cockpit/time-approval": {
+      "put": {
+        "operationId": "TeamCockpitController_setApproval",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamApprovalSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamApprovalSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["team-cockpit"]
+      }
+    },
     "/api/team-cockpit/tracking-start": {
       "put": {
         "operationId": "TeamCockpitController_setTrackingStart",
@@ -10756,6 +10790,9 @@
       "TimeEntryApprovalDto": {
         "type": "object",
         "properties": {
+          "hrDirect": {
+            "type": "boolean"
+          },
           "durationWarning": {
             "$ref": "#/components/schemas/DurationWarningDto"
           },
@@ -12502,6 +12539,9 @@
       "RequestDto": {
         "type": "object",
         "properties": {
+          "hrDirect": {
+            "type": "boolean"
+          },
           "durationWarning": {
             "$ref": "#/components/schemas/DurationWarningDto"
           },
@@ -12706,6 +12746,9 @@
       "RequestEventDto": {
         "type": "object",
         "properties": {
+          "hrDirect": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -13279,6 +13322,9 @@
       "TeamCockpitDto": {
         "type": "object",
         "properties": {
+          "hrDirect": {
+            "type": "boolean"
+          },
           "trackingStart": {
             "$ref": "#/components/schemas/TrackingStartDto"
           },
@@ -13317,6 +13363,15 @@
           "scope",
           "employees"
         ]
+      },
+      "TeamApprovalSettingsDto": {
+        "type": "object",
+        "properties": {
+          "hrDirect": {
+            "type": "boolean"
+          }
+        },
+        "required": ["hrDirect"]
       },
       "TeamTrackingDateDto": {
         "type": "object",

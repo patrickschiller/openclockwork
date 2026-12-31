@@ -2281,6 +2281,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/team-cockpit/time-approval': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['TeamCockpitController_setApproval'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/team-cockpit/tracking-start': {
     parameters: {
       query?: never;
@@ -3775,6 +3791,7 @@ export interface components {
       confirmation: string;
     };
     TimeEntryApprovalDto: {
+      hrDirect?: boolean;
       durationWarning?: components['schemas']['DurationWarningDto'];
       entry: components['schemas']['TimeEntryDto'];
       revision: number;
@@ -4418,6 +4435,7 @@ export interface components {
       adjustmentReason?: Record<string, never> | null;
     };
     RequestDto: {
+      hrDirect?: boolean;
       durationWarning?: components['schemas']['DurationWarningDto'];
       /** Format: uuid */
       targetTimeEntryId: string | null;
@@ -4493,6 +4511,7 @@ export interface components {
       nextCursor: string | null;
     };
     RequestEventDto: {
+      hrDirect?: boolean;
       /** Format: uuid */
       id: string;
       /** Format: uuid */
@@ -4767,6 +4786,7 @@ export interface components {
       absences: components['schemas']['CockpitDayAbsenceDto'][];
     };
     TeamCockpitDto: {
+      hrDirect?: boolean;
       trackingStart?: components['schemas']['TrackingStartDto'];
       /** Format: date-time */
       generatedAt: string;
@@ -4781,6 +4801,9 @@ export interface components {
       /** @enum {string} */
       scope: 'Team' | 'Organisation';
       employees: components['schemas']['CockpitAttendanceDto'][];
+    };
+    TeamApprovalSettingsDto: {
+      hrDirect: boolean;
     };
     TeamTrackingDateDto: {
       /** Format: date */
@@ -9044,6 +9067,29 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TeamCockpitDto'];
+        };
+      };
+    };
+  };
+  TeamCockpitController_setApproval: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TeamApprovalSettingsDto'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TeamApprovalSettingsDto'];
         };
       };
     };

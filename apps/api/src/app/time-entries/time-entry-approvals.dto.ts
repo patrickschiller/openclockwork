@@ -22,6 +22,7 @@ export const ENTRY_APPROVAL_STATES = [
 export type EntryApprovalState = (typeof ENTRY_APPROVAL_STATES)[number];
 
 export class TimeEntryApprovalDto {
+  @ApiPropertyOptional() hrDirect?: boolean;
   @ApiPropertyOptional({ type: DurationWarningDto })
   durationWarning?: DurationWarningDto;
 

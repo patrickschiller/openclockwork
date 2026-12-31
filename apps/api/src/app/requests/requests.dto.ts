@@ -363,6 +363,7 @@ export class VacationSearchQueryDto {
 }
 
 export class RequestDto {
+  @ApiPropertyOptional() hrDirect?: boolean;
   @ApiPropertyOptional({ type: DurationWarningDto })
   durationWarning?: DurationWarningDto;
 
@@ -465,6 +466,7 @@ export function toRequestDto(
     type: r.type,
     status: r.status,
     workflowState: r.workflowState,
+    ...(r.hrDirect ? { hrDirect: true } : {}),
     from: r.from.toISOString(),
     to: r.to.toISOString(),
     reason: r.reason,
@@ -490,6 +492,7 @@ export function toRequestDto(
 }
 
 export class RequestEventDto {
+  @ApiPropertyOptional() hrDirect?: boolean;
   @ApiProperty({ format: 'uuid' })
   id!: string;
   @ApiProperty({ format: 'uuid' })

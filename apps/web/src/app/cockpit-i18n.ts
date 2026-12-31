@@ -1,4 +1,14 @@
 export const cockpitDe: Record<string, string> = {
+  'direct.label': 'Freigabe von Arbeitszeiten',
+  'direct.hr': 'HR direkt',
+  'direct.standard': 'Vorgesetzte, bei Bedarf danach HR',
+  'direct.hint':
+    'Gilt nur für neue Freigaben von Buchungen und Zeitkorrekturen. Offene Vorgänge und Abwesenheiten behalten ihren Ablauf.',
+  'direct.review':
+    'HR entscheidet abschließend ohne vorherige Freigabe durch Vorgesetzte.',
+  'direct.error': 'Einstellung nicht gespeichert.',
+  'frameApproval.event.FrameHrDirectApproved': 'Direkt von HR genehmigt',
+  'frameApproval.event.FrameHrDirectRejected': 'Direkt von HR abgelehnt',
   'cockpit.status.NotStarted': 'Zeiterfassung noch nicht begonnen',
   'cockpit.expectation.NotStarted': 'Noch keine Buchungspflicht.',
   'tracking.label': 'Starttag der Zeiterfassung',
@@ -111,6 +121,16 @@ export const cockpitDe: Record<string, string> = {
   'cockpit.unknownCurrent': 'Aktueller Status nicht bestätigt',
 };
 export const cockpitEn: Record<string, string> = {
+  'direct.label': 'Working time approval',
+  'direct.hr': 'Direct HR',
+  'direct.standard': 'Manager, then HR if required',
+  'direct.hint':
+    'Applies only to new booking and time correction reviews. Pending reviews and absences keep their workflow.',
+  'direct.review':
+    'HR makes the final decision without prior manager approval.',
+  'direct.error': 'Could not save setting.',
+  'frameApproval.event.FrameHrDirectApproved': 'Approved directly by HR',
+  'frameApproval.event.FrameHrDirectRejected': 'Rejected directly by HR',
   'cockpit.status.NotStarted': 'Time tracking has not started',
   'cockpit.expectation.NotStarted': 'No booking required yet.',
   'tracking.label': 'Time tracking start date',
@@ -223,6 +243,15 @@ export const cockpitEn: Record<string, string> = {
 };
 
 export const cockpitSv: Record<string, string> = {
+  'direct.label': 'Godkännande av arbetstid',
+  'direct.hr': 'Direkt av HR',
+  'direct.standard': 'Chef, sedan HR vid behov',
+  'direct.hint':
+    'Gäller endast nya tidsregistreringar och tidskorrigeringar som ska godkännas. Pågående ärenden och frånvaro ändras inte.',
+  'direct.review': 'HR avgör direkt utan föregående chefsgodkännande.',
+  'direct.error': 'Inställningen kunde inte sparas.',
+  'frameApproval.event.FrameHrDirectApproved': 'Godkänd direkt av HR',
+  'frameApproval.event.FrameHrDirectRejected': 'Avslagen direkt av HR',
   'cockpit.status.NotStarted': 'Tidrapporteringen har inte börjat',
   'cockpit.expectation.NotStarted': 'Ingen registrering krävs ännu.',
   'tracking.label': 'Startdatum för tidrapportering',

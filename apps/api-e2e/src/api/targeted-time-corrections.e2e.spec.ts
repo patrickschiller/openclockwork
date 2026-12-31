@@ -1182,6 +1182,129 @@ describe('Targeted TimeAdjustment corrections (#43)', () => {
     });
   });
 
+  const directMode = (hrDirect: boolean) =>
+    ctx.http
+      .put('/api/team-cockpit/time-approval')
+      .set('Authorization', 'Bearer ' + hr.token)
+      .send({ hrDirect })
+      .expect(200);
+  const directBatch = (ids: string[]) =>
+    ctx.http
+      .post('/api/requests/bulk-approve')
+      .set('Authorization', 'Bearer ' + hr.token)
+      .send({ actorId: hr.id, ids })
+      .expect(201);
+
+  it('executes a mixed direct batch across employees only for eligible requests, never on the actor or a warning', async () => {
+    const legacy = (
+      await postRequest({
+        from: '2026-04-04T06:00:00Z',
+        to: '2026-04-04T14:00:00Z',
+      }).expect(201)
+    ).body;
+    await directMode(true);
+    expect(
+      (await ctx.prisma.request.findUniqueOrThrow({ where: { id: legacy.id } }))
+        .workflowState,
+    ).toBe('PendingManager');
+    await ctx.prisma.employee.update({
+      where: { id: owner.id },
+      data: { managerId: null },
+    });
+    const row = await entry();
+    const first = await correction(row, { from: EARLY });
+    expect(first).toMatchObject({
+      hrDirect: true,
+      currentApproverId: null,
+      workflowState: 'PendingHr',
+    });
+    const second = (await postRequest({}, other).expect(201)).body;
+    const own = (await postRequest({}, hr).expect(201)).body;
+    const warning = (
+      await postRequest({
+        from: '2026-06-02T06:00:00Z',
+        to: '2026-06-03T06:01:00Z',
+      }).expect(201)
+    ).body;
+    const staleTarget = await entry({ employeeId: manager.id });
+    const stale = (
+      await postRequest(
+        { targetTimeEntryId: staleTarget.id, expectedTargetRevision: 0 },
+        manager,
+      ).expect(201)
+    ).body;
+    await ctx.prisma.timeEntry.update({
+      where: { id: staleTarget.id },
+      data: { revision: { increment: 1 } },
+    });
+    await directMode(false);
+    await decide(first.id, 'hr-confirm', manager).expect(403);
+    await decide(first.id, 'hr-confirm', hr, {
+      expectedUpdatedAt: '2024-01-01T00:00:00.000Z',
+    }).expect(409);
+    const batch = await directBatch([
+      first.id,
+      second.id,
+      first.id,
+      own.id,
+      warning.id,
+      stale.id,
+    ]);
+    expect(batch.body.map((r: { ok: boolean }) => r.ok)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(
+      (await ctx.prisma.timeEntry.findUniqueOrThrow({ where: { id: row.id } }))
+        .revision,
+    ).toBe(1);
+    expect((await directBatch([first.id])).body[0].ok).toBe(false);
+    const events = await ctx.prisma.requestEvent.findMany({
+      where: { requestId: first.id },
+      orderBy: { occurredAt: 'asc' },
+    });
+    expect(events.map((e) => e.kind)).toEqual(['Submitted', 'HrConfirmed']);
+    expect(events[1]).toMatchObject({ hrDirect: true, actorId: hr.id });
+    await decide(warning.id, 'hr-confirm', hr, {
+      durationConfirmation: warning.durationWarning.confirmation,
+    }).expect(201);
+  });
+
+  it('serializes competing HR direct and bulk decisions and keeps rejection final without editing the target', async () => {
+    await directMode(true);
+    const row = await entry();
+    const change = await correction(row);
+    const [one, batch] = await Promise.all([
+      decide(change.id, 'hr-confirm', hr),
+      directBatch([change.id]),
+    ]);
+    expect(Number(one.status === 201) + Number(batch.body[0].ok)).toBe(1);
+    expect(
+      await ctx.prisma.timeEntryAudit.count({
+        where: { requestId: change.id },
+      }),
+    ).toBe(1);
+    expect(
+      await ctx.prisma.requestEvent.count({
+        where: { requestId: change.id, kind: 'HrConfirmed', hrDirect: true },
+      }),
+    ).toBe(1);
+    const rejection = (await postRequest({}, other).expect(201)).body;
+    await decide(rejection.id, 'hr-reject', hr).expect(201);
+    expect(
+      await ctx.prisma.timeEntry.count({ where: { employeeId: other.id } }),
+    ).toBe(0);
+    expect(
+      await ctx.prisma.requestEvent.count({
+        where: { requestId: rejection.id, kind: 'HrRejected', hrDirect: true },
+      }),
+    ).toBe(1);
+  });
+
   it('prevents bulk and legacy approval from bypassing the long interval check', async () => {
     const long = (await postRequest({ to: '2026-05-05T06:01:00Z' }).expect(201))
       .body;

@@ -1,4 +1,5 @@
 import { shiftCalendar } from '../work-schedules/shift-calendar';
+import { directTimeApproval } from '../installation/time-approval';
 import {
   BadRequestException,
   ForbiddenException,
@@ -508,6 +509,7 @@ export class ReportsService {
     );
     const employeeIds = employees.map((employee) => employee.id);
     const tracking = await trackingStart(tx, employees, query.from);
+    const hrDirect = await directTimeApproval(tx);
     const effective = comparisonStart(query.from, query.to, tracking?.date);
     const status: Prisma.TimeEntryWhereInput['status'] = {
       in: ['Pending', 'Approved'],
@@ -636,9 +638,10 @@ export class ReportsService {
         entry.employee.isActive &&
         entry.approvalMode !== 'Solo' &&
         entry.clockOut.getTime() <= now &&
-        manager?.isActive &&
-        manager.id !== entry.employeeId &&
-        isSupervisorRole(manager.role)
+        (hrDirect ||
+          (manager?.isActive &&
+            manager.id !== entry.employeeId &&
+            isSupervisorRole(manager.role)))
       ) {
         const pending = entry.correctionRequests.filter(
           (request) => request.expectedTargetRevision === entry.revision,

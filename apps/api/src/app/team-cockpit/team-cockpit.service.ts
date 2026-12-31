@@ -1,4 +1,5 @@
 import { shiftCalendar } from '../work-schedules/shift-calendar';
+import { directTimeApproval } from '../installation/time-approval';
 import {
   BadRequestException,
   ConflictException,
@@ -176,6 +177,19 @@ export class TeamCockpitService {
     });
   }
 
+  async setApproval(identity: JwtUser, hrDirect: boolean) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${INSTALLATION_LOCK})`;
+      const actor = await assertCockpitActor(tx, identity);
+      if (actor.role !== 'HRAdmin') throw new ForbiddenException();
+      await tx.installationSettings.upsert({
+        where: { id: 1 },
+        create: { id: 1, setupCompleted: true, hrDirect },
+        update: { hrDirect },
+      });
+      return { hrDirect };
+    });
+  }
   async overview(identity: JwtUser): Promise<TeamCockpitDto> {
     return this.prisma.$transaction(
       async (tx) => {
@@ -258,6 +272,9 @@ export class TeamCockpitService {
         );
         return {
           generatedAt: now.toISOString(),
+          ...(actor.role === 'HRAdmin'
+            ? { hrDirect: await directTimeApproval(tx) }
+            : {}),
           ...(tracking ? { trackingStart: tracking } : {}),
           today,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,

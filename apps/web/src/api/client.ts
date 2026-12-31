@@ -80,6 +80,7 @@ export interface CockpitAttendanceDto extends CockpitEmployeeDto {
   }[];
 }
 export interface TeamCockpitDto {
+  hrDirect?: boolean;
   trackingStart?: components['schemas']['TrackingStartDto'];
   generatedAt: string;
   today: string;
@@ -425,6 +426,7 @@ export type TimeEntryApprovalState =
 export type DurationWarningDto = components['schemas']['DurationWarningDto'];
 
 export interface TimeEntryApprovalDto {
+  hrDirect?: boolean;
   durationWarning?: DurationWarningDto;
   entry: TimeEntryDto;
   revision: number;
@@ -657,6 +659,7 @@ export interface AccountDto {
 }
 
 export interface RequestDto {
+  hrDirect?: boolean;
   durationWarning?: DurationWarningDto;
   targetTimeEntryId?: string | null;
   expectedTargetRevision?: number | null;
@@ -729,6 +732,7 @@ export interface LeaveAllowanceDto {
 }
 
 export interface RequestEventDto {
+  hrDirect?: boolean;
   id: string;
   requestId: string;
   at: string;
@@ -1341,6 +1345,11 @@ export async function downloadAuthenticated(
 
 export const api = {
   teamCockpit: () => request<TeamCockpitDto>('/api/team-cockpit'),
+  setTimeApproval: (hrDirect: boolean) =>
+    request<{ hrDirect: boolean }>('/api/team-cockpit/time-approval', {
+      method: 'PUT',
+      body: JSON.stringify({ hrDirect }),
+    }),
   setTrackingStart: (date: string | null) =>
     request<{ date: string | null }>('/api/team-cockpit/tracking-start', {
       method: 'PUT',

@@ -2,6 +2,7 @@ import { TrackingStartDto } from '../reports/tracking-start';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsInt,
+  IsBoolean,
   IsOptional,
   Matches,
   Max,
@@ -105,7 +106,13 @@ export class TeamTrackingDateDto {
   @Matches(/^[1-9]\d{3}-\d{2}-\d{2}$/)
   date!: string | null;
 }
+export class TeamApprovalSettingsDto {
+  @ApiProperty()
+  @IsBoolean()
+  hrDirect!: boolean;
+}
 export class TeamCockpitDto {
+  @ApiPropertyOptional({ type: Boolean }) hrDirect?: boolean;
   @ApiPropertyOptional({ type: TrackingStartDto })
   trackingStart?: TrackingStartDto;
   @ApiProperty({ format: 'date-time' }) generatedAt!: string;

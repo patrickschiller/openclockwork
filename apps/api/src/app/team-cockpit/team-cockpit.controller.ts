@@ -38,6 +38,7 @@ import {
   CockpitHistoryQueryDto,
   TeamCockpitDto,
   TeamTrackingDateDto,
+  TeamApprovalSettingsDto,
 } from './team-cockpit.dto';
 import { TeamCockpitService } from './team-cockpit.service';
 
@@ -57,6 +58,15 @@ export class TeamCockpitController {
   @ApiOkResponse({ type: TeamCockpitDto })
   overview(@CurrentUser() actor: JwtUser) {
     return this.cockpit.overview(actor);
+  }
+  @Put('time-approval')
+  @Roles('HRAdmin')
+  @ApiOkResponse({ type: TeamApprovalSettingsDto })
+  setApproval(
+    @CurrentUser() actor: JwtUser,
+    @Body() dto: TeamApprovalSettingsDto,
+  ) {
+    return this.cockpit.setApproval(actor, dto.hrDirect);
   }
   @Put('tracking-start')
   @Roles('HRAdmin')

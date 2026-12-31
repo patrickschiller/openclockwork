@@ -674,6 +674,72 @@ describe('Outside-frame TimeEntry approvals (#41)', () => {
     expect(again.body.second.status).toBe('Rejected');
   });
 
+  it('snapshots direct HR on clock-out, preserves old reviews and records only one final decision', async () => {
+    const change = (who: Person, hrDirect: boolean) =>
+      ctx.http
+        .put('/api/team-cockpit/time-approval')
+        .set('Authorization', 'Bearer ' + who.token)
+        .send({ hrDirect });
+    const legacy = await entry(other.id);
+    await change(manager, true).expect(403);
+    await change(hr, true).expect(200);
+    expect((await list(hr).expect(200)).body[0]).toMatchObject({
+      state: 'PendingManager',
+      canDecide: false,
+    });
+    await decide(legacy.id, hr, 0, 'HR').expect(409);
+    const schedule = await ctx.prisma.workSchedule.create({
+      data: { name: 'Direct', frameStart: '07:00', frameEnd: '08:00' },
+    });
+    await ctx.prisma.employee.update({
+      where: { id: owner.id },
+      data: { managerId: null, workScheduleId: schedule.id },
+    });
+    const open = await entry(owner.id, {
+      clockIn: new Date('2025-01-02T03:00:00Z'),
+      clockOut: null,
+      status: 'Open',
+    });
+    await ctx.app.get(TimeEntriesService).clockOut(owner.id);
+    await change(hr, false).expect(200);
+    const pending = (await list(hr).expect(200)).body.find(
+      (r: { entry: { id: string } }) => r.entry.id === open.id,
+    );
+    expect(pending).toMatchObject({
+      state: 'PendingHr',
+      hrDirect: true,
+      managerId: null,
+      canDecide: true,
+    });
+    await decide(open.id, manager, pending.revision, 'HR').expect(403);
+    await decide(open.id, hr, pending.revision, 'HR').expect(409);
+    const confirm = {
+      durationConfirmation: pending.durationWarning.confirmation,
+    };
+    const decisions = await Promise.all(
+      [hr, secondHr].map((who) =>
+        decide(open.id, who, pending.revision, 'HR', 'Approve', confirm),
+      ),
+    );
+    expect(decisions.map((r) => r.status).sort()).toEqual([201, 409]);
+    const events = (await history(open.id, owner).expect(200)).body;
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      action: 'FrameHrDirectApproved',
+      actorId: expect.any(String),
+      occurredAt: expect.any(String),
+    });
+    const own = await entry(hr.id, { hrDirect: true });
+    await decide(own.id, hr, 0, 'HR').expect(403);
+    await decide(own.id, secondHr, 0, 'HR', 'Reject').expect(400);
+    await decide(own.id, secondHr, 0, 'HR', 'Reject', {
+      note: 'Needs revision',
+    }).expect(201);
+    expect((await history(own.id, hr)).body[0].action).toBe(
+      'FrameHrDirectRejected',
+    );
+  });
+
   it('closed PWA booking computes actual frame and enters manager review', async () => {
     // Controlled clock-out via the service; production controller calls same method.
     const service = ctx.app.get(TimeEntriesService);

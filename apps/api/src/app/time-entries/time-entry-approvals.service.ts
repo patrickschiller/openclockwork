@@ -60,6 +60,7 @@ type ReviewStateInput = Pick<
   | 'employee'
   | 'employeeId'
   | 'frameApproverId'
+  | 'hrDirect'
   | 'frameApprovedRevision'
   | 'revision'
 >;
@@ -78,6 +79,7 @@ export function frameApprovalState(row: ReviewStateInput): EntryApprovalState {
   if (!row.clockOut || row.status === 'Open') return 'Open';
   if (row.status === 'Approved') return 'Approved';
   if (row.status === 'Rejected') return 'Rejected';
+  if (row.hrDirect) return 'PendingHr';
   if (!validManager(row)) return 'BlockedManager';
   return row.frameApprovedRevision === row.revision &&
     row.frameApproverId === row.employee.managerId
@@ -158,6 +160,7 @@ export class TimeEntryApprovalsService {
   ): TimeEntryApprovalDto {
     const view = this.reviewState(row, actor);
     return {
+      ...(row.hrDirect ? { hrDirect: true } : {}),
       durationWarning: durationWarning(
         row.id,
         row.revision,
@@ -375,8 +378,11 @@ export class TimeEntryApprovalsService {
         where: { id },
         include: APPROVAL_INCLUDE,
       });
-      const action =
-        dto.stage === 'Manager'
+      const action = row.hrDirect
+        ? dto.outcome === 'Approve'
+          ? 'FrameHrDirectApproved'
+          : 'FrameHrDirectRejected'
+        : dto.stage === 'Manager'
           ? dto.outcome === 'Approve'
             ? 'FrameManagerApproved'
             : 'FrameManagerRejected'
@@ -390,6 +396,7 @@ export class TimeEntryApprovalsService {
           action,
           reason: note,
           before: {
+            hrDirect: row.hrDirect,
             revision: row.revision,
             state: view.state,
             status: row.status,

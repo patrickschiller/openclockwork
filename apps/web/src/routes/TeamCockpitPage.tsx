@@ -3,6 +3,7 @@ import {
   TrackingPreview,
 } from '../components/team-cockpit/TrackingStart';
 import { useEffect, useState } from 'react';
+import { TimeApprovalSettings } from '../components/team-cockpit/TimeApprovalSettings';
 import { useQuery } from '@tanstack/react-query';
 import {
   api,
@@ -121,6 +122,12 @@ export function TeamCockpitPage() {
               key={data.trackingStart?.date ?? 'default'}
               date={data.trackingStart?.date}
             />
+            {data.hrDirect !== undefined && (
+              <TimeApprovalSettings
+                key={String(data.hrDirect)}
+                hrDirect={data.hrDirect}
+              />
+            )}
           </details>
         )}
         {data?.trackingStart &&
