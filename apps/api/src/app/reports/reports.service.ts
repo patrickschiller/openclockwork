@@ -27,7 +27,9 @@ import {
   type SoloReportRowDto,
 } from './reports.dto';
 import { renderWorkingTimePdf } from './working-time-pdf';
+import { trackingStart } from './tracking-start';
 import {
+  comparisonStart,
   compareWorkingTime,
   EXCESS_THRESHOLD_MINUTES,
 } from './working-time-comparison';
@@ -505,6 +507,8 @@ export class ReportsService {
       tx,
     );
     const employeeIds = employees.map((employee) => employee.id);
+    const tracking = await trackingStart(tx, employees, query.from);
+    const effective = comparisonStart(query.from, query.to, tracking?.date);
     const status: Prisma.TimeEntryWhereInput['status'] = {
       in: ['Pending', 'Approved'],
     };
@@ -748,6 +752,9 @@ export class ReportsService {
       { total: number; byDate: Map<string, number> }
     >();
     for (const row of rows) {
+      // Rows are already split at local midnight. Keep original booking
+      // detail/export available; clip only the contractual comparison.
+      if (!effective || row.date < effective) continue;
       let actual = actualByEmployee.get(row.employeeId);
       if (!actual) {
         actual = { total: 0, byDate: new Map() };
@@ -774,35 +781,44 @@ export class ReportsService {
           : [],
       ),
     ];
-    const shifts = await shiftCalendar(
-      tx,
-      employeeIds,
-      new Date(query.from),
-      new Date(query.to),
-    );
-    const comparisons = employees.map((employee) => {
-      const actual = actualByEmployee.get(employee.id);
-      return compareWorkingTime({
-        employeeId: employee.id,
-        employeeName: `${employee.firstName} ${employee.lastName}`,
-        from: query.from,
-        to: query.to,
-        shifts: shifts.get(employee.id),
-        snapshots: contracts.filter(
-          (period) => period.employeeId === employee.id,
-        ),
-        excused: excused.filter((range) => range.employeeId === employee.id),
-        actualMinutes: actual?.total ?? 0,
-        actualMinutesByDate: actual?.byDate ?? new Map(),
-        openEntryCount: openByEmployee.get(employee.id) ?? 0,
-      });
-    });
+    const shifts = effective
+      ? await shiftCalendar(
+          tx,
+          employeeIds,
+          new Date(effective),
+          new Date(query.to),
+        )
+      : new Map();
+    const comparisons = !effective
+      ? []
+      : employees.map((employee) => {
+          const actual = actualByEmployee.get(employee.id);
+          return compareWorkingTime({
+            employeeId: employee.id,
+            employeeName: `${employee.firstName} ${employee.lastName}`,
+            from: effective,
+            to: query.to,
+            shifts: shifts.get(employee.id),
+            snapshots: contracts.filter(
+              (period) => period.employeeId === employee.id,
+            ),
+            excused: excused.filter(
+              (range) => range.employeeId === employee.id,
+            ),
+            actualMinutes: actual?.total ?? 0,
+            actualMinutesByDate: actual?.byDate ?? new Map(),
+            openEntryCount: openByEmployee.get(employee.id) ?? 0,
+          });
+        });
 
     return {
       from: query.from,
       to: query.to,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       timeDefinition: 'net_working_time',
+      ...(tracking
+        ? { trackingStart: tracking, comparisonFrom: effective }
+        : {}),
       excessThresholdMinutes: EXCESS_THRESHOLD_MINUTES,
       comparisons,
       rows,

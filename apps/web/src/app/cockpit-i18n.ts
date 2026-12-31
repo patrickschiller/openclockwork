@@ -1,4 +1,17 @@
 export const cockpitDe: Record<string, string> = {
+  'cockpit.status.NotStarted': 'Zeiterfassung noch nicht begonnen',
+  'cockpit.expectation.NotStarted': 'Noch keine Buchungspflicht.',
+  'tracking.label': 'Starttag der Zeiterfassung',
+  'tracking.hint':
+    'Gilt für den Soll-Ist-Vergleich, nicht für Eintrittsdatum oder Salden. Leer lassen für die gesamte Historie.',
+  'tracking.save': 'Speichern',
+  'tracking.settings': 'Team-Einstellungen',
+  'tracking.failed':
+    'Nicht gespeichert. Prüfe das Datum: Erfasste Zeit darf nicht ausgeblendet werden.',
+  'tracking.start': 'Zeiterfassung beginnt am {date}',
+  'tracking.preview': 'Vertragsabdeckung bis {date}',
+  'tracking.gap': 'Vertragslücke',
+  'tracking.covered': 'Vollständige Abdeckung bestätigt',
   'cockpit.expectation.CoreWindow':
     'Buchung während einer belegten Kernzeitpflicht.',
   'cockpit.expectation.OutsideCore':
@@ -98,6 +111,19 @@ export const cockpitDe: Record<string, string> = {
   'cockpit.unknownCurrent': 'Aktueller Status nicht bestätigt',
 };
 export const cockpitEn: Record<string, string> = {
+  'cockpit.status.NotStarted': 'Time tracking has not started',
+  'cockpit.expectation.NotStarted': 'No booking required yet.',
+  'tracking.label': 'Time tracking start date',
+  'tracking.hint':
+    'Applies to target comparisons, not employment dates or balances. Leave blank for all history.',
+  'tracking.save': 'Save',
+  'tracking.settings': 'Team settings',
+  'tracking.failed':
+    'Not saved. Check the date: recorded time must not be hidden.',
+  'tracking.start': 'Time tracking starts on {date}',
+  'tracking.preview': 'Contract coverage through {date}',
+  'tracking.gap': 'Contract gap',
+  'tracking.covered': 'Full coverage confirmed',
   'cockpit.expectation.CoreWindow':
     'Booked during a known required core-time window.',
   'cockpit.expectation.OutsideCore':
@@ -197,6 +223,19 @@ export const cockpitEn: Record<string, string> = {
 };
 
 export const cockpitSv: Record<string, string> = {
+  'cockpit.status.NotStarted': 'Tidrapporteringen har inte börjat',
+  'cockpit.expectation.NotStarted': 'Ingen registrering krävs ännu.',
+  'tracking.label': 'Startdatum för tidrapportering',
+  'tracking.hint':
+    'Gäller jämförelsen, inte anställningsdatum eller saldon. Lämna tomt för hela historiken.',
+  'tracking.save': 'Spara',
+  'tracking.settings': 'Teaminställningar',
+  'tracking.failed':
+    'Inte sparat. Kontrollera datumet: registrerad tid får inte döljas.',
+  'tracking.start': 'Tidrapporteringen börjar {date}',
+  'tracking.preview': 'Avtalstäckning till och med {date}',
+  'tracking.gap': 'Avtalslucka',
+  'tracking.covered': 'Full täckning bekräftad',
   'cockpit.expectation.CoreWindow':
     'Tidsregistrering under ett känt obligatoriskt kärntidsfönster.',
   'cockpit.expectation.OutsideCore':

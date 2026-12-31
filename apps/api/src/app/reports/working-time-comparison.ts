@@ -35,6 +35,25 @@ function dateKey(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
+export function coversDay(
+  period: Pick<ContractSnapshot, 'effectiveFrom' | 'effectiveTo'>,
+  key: string,
+) {
+  return (
+    dateKey(period.effectiveFrom) <= key &&
+    (!period.effectiveTo || dateKey(period.effectiveTo) >= key)
+  );
+}
+
+export function comparisonStart(
+  from: string,
+  to: string,
+  start?: string,
+): string | null {
+  if (!start || start <= from) return from;
+  return start > to ? null : start;
+}
+
 function coverage(range: ExcusedRange, key: string): 0 | 0.5 | 1 {
   const from = dateKey(range.from);
   const to = dateKey(range.to);
@@ -74,11 +93,7 @@ export function compareWorkingTime(input: {
     day = new Date(day.getTime() + DAY_MS)
   ) {
     const key = dateKey(day);
-    const snapshot = input.snapshots.find(
-      (period) =>
-        dateKey(period.effectiveFrom) <= key &&
-        (!period.effectiveTo || dateKey(period.effectiveTo) >= key),
-    );
+    const snapshot = input.snapshots.find((period) => coversDay(period, key));
     // No inference from the current employee, even for weekends or prehire dates.
     if (!snapshot) {
       unknownDates.push(key);

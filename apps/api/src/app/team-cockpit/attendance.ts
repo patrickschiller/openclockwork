@@ -68,6 +68,7 @@ function scheduleBoundary(day: Date, value: string): Date | null {
 }
 
 export function attendanceForEmployee(input: {
+  trackingStartDate?: string;
   employee: Employee;
   contracts: EmployeeContractPeriod[];
   schedule: CockpitSchedule | null;
@@ -186,6 +187,8 @@ export function attendanceForEmployee(input: {
             ? 'PartialDayTimingUnknown'
             : status,
   });
+  if (input.trackingStartDate && today < input.trackingStartDate)
+    return set('NotStarted', 'NotRequiredNow');
   const excused = Math.max(
     0,
     ...absences

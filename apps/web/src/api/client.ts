@@ -28,6 +28,7 @@ export type RequestEventKind = components['schemas']['RequestEventDto']['kind'];
 
 /** Handwritten Team Cockpit contract; kept aligned with team-cockpit.dto.ts. */
 export type AttendanceStatus =
+  | 'NotStarted'
   | 'Booked'
   | 'Missing'
   | 'NoCoreNow'
@@ -49,6 +50,7 @@ export interface CockpitAttendanceDto extends CockpitEmployeeDto {
   status: AttendanceStatus;
   obligation: 'RequiredNow' | 'Excused' | 'NotRequiredNow' | 'Unknown';
   obligationReason?:
+    | 'NotStarted'
     | 'CoreWindow'
     | 'OutsideCore'
     | 'Flexible'
@@ -78,6 +80,7 @@ export interface CockpitAttendanceDto extends CockpitEmployeeDto {
   }[];
 }
 export interface TeamCockpitDto {
+  trackingStart?: components['schemas']['TrackingStartDto'];
   generatedAt: string;
   today: string;
   timeZone: string;
@@ -617,6 +620,8 @@ export interface WorkingTimeComparisonDto {
 }
 
 export interface WorkingTimeReportDto {
+  trackingStart?: components['schemas']['TrackingStartDto'];
+  comparisonFrom?: string | null;
   from: string;
   to: string;
   rows: WorkingTimeReportRowDto[];
@@ -1336,6 +1341,11 @@ export async function downloadAuthenticated(
 
 export const api = {
   teamCockpit: () => request<TeamCockpitDto>('/api/team-cockpit'),
+  setTrackingStart: (date: string | null) =>
+    request<{ date: string | null }>('/api/team-cockpit/tracking-start', {
+      method: 'PUT',
+      body: JSON.stringify({ date }),
+    }),
   teamCockpitApprovalRequests: () =>
     request<RequestDto[]>('/api/team-cockpit/approval-requests'),
   teamCockpitHistory: (

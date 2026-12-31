@@ -670,6 +670,7 @@ model EmployeeLeaveAllowance {
 
 /// One operating mode per installation; upgrades explicitly retain Team mode.
 model InstallationSettings {
+  trackingStartDate DateTime? @db.Date
   quantityCaptureEnabled Boolean @default(false)
   id              Int           @id @default(1)
   mode            OperatingMode @default(Team)

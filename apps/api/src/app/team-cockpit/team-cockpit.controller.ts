@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Put,
   Post,
   Query,
   UseGuards,
@@ -36,6 +37,7 @@ import {
   CockpitHistoryDto,
   CockpitHistoryQueryDto,
   TeamCockpitDto,
+  TeamTrackingDateDto,
 } from './team-cockpit.dto';
 import { TeamCockpitService } from './team-cockpit.service';
 
@@ -55,6 +57,15 @@ export class TeamCockpitController {
   @ApiOkResponse({ type: TeamCockpitDto })
   overview(@CurrentUser() actor: JwtUser) {
     return this.cockpit.overview(actor);
+  }
+  @Put('tracking-start')
+  @Roles('HRAdmin')
+  @ApiOkResponse({ type: TeamTrackingDateDto })
+  setTrackingStart(
+    @CurrentUser() actor: JwtUser,
+    @Body() dto: TeamTrackingDateDto,
+  ) {
+    return this.cockpit.setTrackingStart(actor, dto.date);
   }
   @Get('approval-requests')
   @ApiOkResponse({ type: RequestDto, isArray: true })

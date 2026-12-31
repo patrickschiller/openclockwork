@@ -160,6 +160,30 @@ describe('Team cockpit overview', () => {
       screen.queryByText('Keine Buchung während erforderlicher Kernzeit'),
     ).toBeNull();
   });
+  it('shows the scoped start preview instead of a missing-contract warning, without a manager setting', async () => {
+    const data = fixture({
+      trackingStart: {
+        date: '2027-01-01',
+        monthEnd: '2027-01-31',
+        coverage: [
+          {
+            employeeId: 'employee',
+            employeeName: 'Anna Example',
+            unknownDates: ['2027-01-05'],
+          },
+        ],
+      },
+    });
+    data.employees[0].status = 'NotStarted';
+    mocks.overview.mockResolvedValue(data);
+    renderWithProviders(<TeamCockpitPage />);
+    expect(await screen.findByText(/Zeiterfassung beginnt am/)).toBeTruthy();
+    expect(screen.getByText(/Vertragsabdeckung bis/).textContent).toContain(
+      'Vertragslücke',
+    );
+    expect(screen.queryByLabelText('Starttag der Zeiterfassung')).toBeNull();
+    expect(screen.queryByText(/Vertragsdaten fehlen/)).toBeNull();
+  });
   it('keeps an open booking fact separate from a known holiday without inventing a duty', async () => {
     const data = fixture();
     data.employees[0] = {

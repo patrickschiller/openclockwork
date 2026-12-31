@@ -1,5 +1,16 @@
 /// <reference types="jest" />
-import { compareWorkingTime } from './working-time-comparison';
+import { compareWorkingTime, comparisonStart } from './working-time-comparison';
+
+it('distinguishes no boundary, pre-start, inclusive start and a clipped month', () => {
+  expect(comparisonStart('2026-12-01', '2026-12-31')).toBe('2026-12-01');
+  expect(comparisonStart('2026-12-01', '2026-12-31', '2027-01-01')).toBeNull();
+  expect(comparisonStart('2027-01-01', '2027-01-01', '2027-01-01')).toBe(
+    '2027-01-01',
+  );
+  expect(comparisonStart('2027-01-01', '2027-01-31', '2027-01-12')).toBe(
+    '2027-01-12',
+  );
+});
 
 type ComparisonInput = Parameters<typeof compareWorkingTime>[0];
 

@@ -6464,6 +6464,40 @@
         "tags": ["team-cockpit"]
       }
     },
+    "/api/team-cockpit/tracking-start": {
+      "put": {
+        "operationId": "TeamCockpitController_setTrackingStart",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamTrackingDateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamTrackingDateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": ["team-cockpit"]
+      }
+    },
     "/api/team-cockpit/approval-requests": {
       "get": {
         "operationId": "TeamCockpitController_approvalRequests",
@@ -9920,6 +9954,45 @@
         },
         "required": ["id", "firstName", "lastName"]
       },
+      "ContractPreviewDto": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "unknownDates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["employeeId", "employeeName", "unknownDates"]
+      },
+      "TrackingStartDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "monthEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractPreviewDto"
+            }
+          }
+        },
+        "required": ["date", "monthEnd", "coverage"]
+      },
       "WorkingTimeAbsenceSourceDto": {
         "type": "object",
         "properties": {
@@ -10328,6 +10401,15 @@
       "WorkingTimeReportDto": {
         "type": "object",
         "properties": {
+          "trackingStart": {
+            "$ref": "#/components/schemas/TrackingStartDto"
+          },
+          "comparisonFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First comparison day, or null if tracking has not begun. Booking detail retains the selected range."
+          },
           "from": {
             "type": "string",
             "format": "date"
@@ -13115,6 +13197,7 @@
           "status": {
             "type": "string",
             "enum": [
+              "NotStarted",
               "Booked",
               "Missing",
               "NoCoreNow",
@@ -13136,6 +13219,7 @@
             "type": "string",
             "enum": [
               "CoreWindow",
+              "NotStarted",
               "OutsideCore",
               "Flexible",
               "Holiday",
@@ -13195,6 +13279,9 @@
       "TeamCockpitDto": {
         "type": "object",
         "properties": {
+          "trackingStart": {
+            "$ref": "#/components/schemas/TrackingStartDto"
+          },
           "generatedAt": {
             "type": "string",
             "format": "date-time"
@@ -13230,6 +13317,17 @@
           "scope",
           "employees"
         ]
+      },
+      "TeamTrackingDateDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "required": ["date"]
       },
       "CockpitEmployeeDto": {
         "type": "object",
