@@ -1,9 +1,15 @@
 # OpenClockwork Features
 
-OpenClockwork 2.10.2 provides **Solo** personal work tracking and **Team** time and
+OpenClockwork 2.11.0 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
 data, and configuration under the operator's control, with German, English,
 and Swedish UI.
+
+[New in 2.11.0](docs/TEAM_MODE.md#team-settings) — Team HR can set an
+inclusive reporting start date, preview confirmed contracts for the start
+month and enable direct HR decisions on new time reviews. A separate
+[fresh-install overlay](docs/CONTAINER_DEPLOYMENT.md#portainer-fresh-install)
+holds back writers during explicit Standalone security activation.
 
 [New in 2.10.1](docs/TEAM_MODE.md#void-an-approved-booking) — Team HR can void
 an approved booking with a reason and retained approval history. Reviews over

@@ -91,8 +91,8 @@ annotated tag on the exact merge commit and push it:
 ```bash
 git switch main
 git pull --ff-only
-git tag -a v2.10.2 -m "OpenClockwork v2.10.2"
-git push origin v2.10.2
+git tag -a v2.11.0 -m "OpenClockwork v2.11.0"
+git push origin v2.11.0
 ```
 
 Protect stable tags, release approvals and package write access. Authorize
@@ -119,7 +119,7 @@ pulled anonymously by self-hosted installations.
 ## Verify the published release
 
 ```bash
-version=2.10.2
+version=2.11.0
 revision=$(git rev-parse "v$version^{commit}")
 node ops/verify-release-images.mjs "$version" "$revision" > pair.json &&
   jq -r '.images[] | .image + "@" + .index' pair.json

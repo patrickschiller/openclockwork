@@ -1,6 +1,6 @@
 # [OpenClockwork](https://openclockwork.com/)
 
-[Website and demo guide](https://openclockwork.com/#demo) · [Install](docs/INSTALLATION.md) · [Upgrade](UPGRADING.md#upgrading-to-2102) · [Releases](https://github.com/patrickschiller/openclockwork/releases)
+[Website and demo guide](https://openclockwork.com/#demo) · [Install](docs/INSTALLATION.md) · [Upgrade](UPGRADING.md#upgrading-to-2110) · [Releases](https://github.com/patrickschiller/openclockwork/releases)
 
 <p align="center">
   <picture>
@@ -15,7 +15,14 @@ See the [website](https://openclockwork.com/) for the product tour,
 [FEATURES.md](FEATURES.md) for the feature inventory and
 [ROADMAP.md](ROADMAP.md) for planned work.
 
-## Upgrading to 2.10.2
+## Upgrading to 2.11.0
+
+Follow the [upgrade steps](UPGRADING.md#upgrading-to-2110) for two additive
+migrations. The [Team start date and direct HR review](docs/TEAM_MODE.md#team-settings)
+are opt-in. For **new** Standalone stacks, see the
+[database-only first deploy](docs/CONTAINER_DEPLOYMENT.md#portainer-fresh-install).
+
+### If upgrading from before 2.10.2
 
 Check [database ownership](docs/MIGRATION_OWNERSHIP.md) before deployment.
 Update both images and the matching Compose files together. See the
