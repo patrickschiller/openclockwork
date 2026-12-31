@@ -103,7 +103,7 @@ an earlier backup. Handle retention, incidents and disposal separately.
 
 This is a finite **maintenance job**, not an API feature or a cloud
 subscription. Use PostgreSQL **16** clients against PostgreSQL 16, restic
-**0.20.0**, and the matching 2.11.0 tools (also able to read a complete 2.9.0
+**0.20.0**, and the matching 2.11.1 tools (also able to read a complete 2.9.0
 database). `Dockerfile.backup` builds an optional helper from the independently
 verified 2.10 API digest plus pinned PostgreSQL/restic stages. Build with
 `--build-arg OCW_API_IMAGE=<verified-api-reference-with-digest>`. It is not a
@@ -140,7 +140,7 @@ and [restore](https://restic.readthedocs.io/en/stable/050_restore.html).
    `API_CORS_ORIGINS`, and the two terminal TTLs. The allowlisted public
    settings and profile are inside the encrypted manifest; private configuration
    is **not** bundled. Use only a local/private same-host DB or a fully verified
-   connection. Set `OCW_SOURCE_VERSION` to `2.9.0`, `2.10.0`, `2.10.1`, `2.10.2` or `2.11.0` and set
+   connection. Set `OCW_SOURCE_VERSION` to `2.9.0`, `2.10.0`, `2.10.1`, `2.10.2`, `2.11.0` or `2.11.1` and set
    `OCW_API_DIGEST`, `OCW_WEB_DIGEST`, `OCW_DB_DIGEST` to the actual verified
    original image digests, including `sha256:`. These are operator inputs,
    not a signature check. For audit events export and verify the current

@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
-  calculateNetMinutes,
-  parseBreakRules,
+  overtimeStart,
   calculateOvertimeMinutes,
   calculateVacationDays,
   calculateWorkingDays,
@@ -12,7 +11,10 @@ import { dateOnly, localDate } from '../installation/installation.service';
 import { EmployeesService } from '../employees/employees.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkSchedulesService } from '../work-schedules/work-schedules.service';
-import { loadCaptureSummaries } from '../time-entries/capture-summary';
+import {
+  loadCaptureSummaries,
+  terminalSummaryForRange,
+} from '../time-entries/capture-summary';
 import {
   effectiveEntryFilter,
   loadScheduledWorkdaySummaries,
@@ -37,6 +39,23 @@ export class AccountsService {
     const today = dateOnly(localDate(now));
     const year = today.getUTCFullYear();
     const yearStart = new Date(Date.UTC(year, 0, 1));
+    const settings = await this.prisma.installationSettings.findUnique({
+      where: { id: 1 },
+      select: { mode: true, trackingStartDate: true },
+    });
+    const trackingStartDate =
+      settings?.mode === 'Team' ? settings.trackingStartDate : null;
+    const window = { year, startDate: employee.startDate, trackingStartDate };
+    const sollFrom = overtimeStart(window);
+    const trackingNotStarted = !!trackingStartDate && today < sollFrom;
+    // Convert the date-only key to an instant only for timestamp queries.
+    const boundary = trackingStartDate
+      ? new Date(
+          sollFrom.getUTCFullYear(),
+          sollFrom.getUTCMonth(),
+          sollFrom.getUTCDate(),
+        )
+      : null;
     const {
       base: schedule,
       shifts,
@@ -44,85 +63,86 @@ export class AccountsService {
     } = await this.schedules.calendar(employeeId, yearStart, today);
 
     // Sum net minutes from completed time entries YTD.
-    const netMinutesYtd = await this.prisma.$transaction(
-      async (tx) => {
-        const entries = await tx.timeEntry.findMany({
-          where: {
-            employeeId,
-            ...effectiveEntryFilter,
-            clockIn: { gte: yearStart },
-            clockOut: { not: null },
+    const netMinutesYtd = trackingNotStarted
+      ? 0
+      : await this.prisma.$transaction(
+          async (tx) => {
+            const entries = await tx.timeEntry.findMany({
+              where: {
+                employeeId,
+                ...effectiveEntryFilter,
+                ...(boundary
+                  ? { clockOut: { gt: boundary, lte: now } }
+                  : { clockIn: { gte: yearStart }, clockOut: { not: null } }),
+              },
+              select: {
+                id: true,
+                employeeId: true,
+                clockIn: true,
+                clockOut: true,
+                approvalMode: true,
+                breakRules: true,
+                terminalCapture: true,
+                captureGroupId: true,
+                status: true,
+                voidedAt: true,
+              },
+            });
+            const scheduled = await loadScheduledWorkdaySummaries(tx, entries);
+            const summaries = await loadCaptureSummaries(
+              tx,
+              entries.filter((entry) => !scheduled.has(entry.id)),
+            );
+            return entries.reduce((minutes, entry) => {
+              if (
+                !entry.clockOut ||
+                entry.voidedAt ||
+                entry.status === 'Rejected'
+              )
+                return minutes;
+              // Scheduled days never span midnight; overnight rows use capture rules.
+              const day = scheduled.get(entry.id);
+              if (day) return minutes + day.netMinutes;
+              const summary = summaries.get(entry.id);
+              if (!summary) return minutes;
+              if (!boundary || entry.clockIn >= boundary)
+                return minutes + summary.netMinutes;
+
+              // Overnight entry: use actual terminal pause overlap where known.
+              // Otherwise apportion the already assessed net; never restart breaks.
+              const slice = terminalSummaryForRange(
+                entry,
+                summary,
+                +boundary,
+                +entry.clockOut,
+              );
+              const fraction =
+                (+entry.clockOut - +boundary) /
+                (+entry.clockOut - +entry.clockIn);
+              return (
+                minutes + (slice?.netMinutes ?? summary.netMinutes * fraction)
+              );
+            }, 0);
           },
-          select: {
-            id: true,
-            employeeId: true,
-            clockIn: true,
-            clockOut: true,
-            approvalMode: true,
-            breakRules: true,
-            terminalCapture: true,
-            captureGroupId: true,
-            status: true,
-            voidedAt: true,
-          },
-        });
-        const scheduled = await loadScheduledWorkdaySummaries(tx, entries);
-        const grouped = await loadCaptureSummaries(
-          tx,
-          entries.filter(
-            (entry) =>
-              !scheduled.has(entry.id) &&
-              (entry.captureGroupId || entry.terminalCapture),
-          ),
+          { isolationLevel: 'RepeatableRead' },
         );
-        return entries.reduce((minutes, entry) => {
-          if (!entry.clockOut || entry.voidedAt || entry.status === 'Rejected')
-            return minutes;
-          const daySummary = scheduled.get(entry.id);
-          if (daySummary) return minutes + daySummary.netMinutes;
-          if (entry.captureGroupId || entry.terminalCapture)
-            return minutes + (grouped.get(entry.id)?.netMinutes ?? 0);
-          const gross = Math.floor(
-            (entry.clockOut.getTime() - entry.clockIn.getTime()) / 60_000,
-          );
-          return (
-            minutes +
-            calculateNetMinutes(gross, parseBreakRules(entry.breakRules))
-          );
-        }, 0);
-      },
-      { isolationLevel: 'RepeatableRead' },
-    );
 
     // Soll-Befreiung: Vacation (approved) + Sickness + Training count as
     // excused working days — their absence on a workday is not a deficit.
     // Flextime/Gleittage are intentionally NOT excused: that's what makes
     // them drain the overtime account.
-    const sollFrom =
-      employee.startDate.getTime() > yearStart.getTime()
-        ? new Date(
-            Date.UTC(
-              employee.startDate.getUTCFullYear(),
-              employee.startDate.getUTCMonth(),
-              employee.startDate.getUTCDate(),
-            ),
-          )
-        : yearStart;
     const excusedByDay = new Map<string, number>();
     const excusedDays = await this.excusedWorkingDays(
       employeeId,
       sollFrom,
-      today,
+      trackingStartDate ? addDays(today, -1) : today,
       schedule.workingDays,
       schedule.holidayProvider,
       shifts?.size ? excusedByDay : undefined,
     );
 
-    // Soll counts from the employee's startDate using their working-day mask
-    // and configured holiday calendar.
     const overtime = calculateOvertimeMinutes({
-      startDate: employee.startDate,
-      year,
+      ...window,
       now: today,
       weeklyHours: Number(employee.weeklyHours),
       netMinutesYtd,
@@ -143,6 +163,7 @@ export class AccountsService {
     return {
       employeeId,
       overtimeMinutes: overtime.overtimeMinutes,
+      ...(trackingNotStarted ? { trackingNotStarted: true } : {}),
       vacationDaysTotal: balance.totalEntitlement,
       vacationDaysUsed: balance.approvedDays,
       vacationDaysRemaining: balance.remainingDays,

@@ -75,6 +75,11 @@ export function CockpitEmployeeAccounts({
           ))}
         </dl>
       )}
+      {accounts.data?.account.trackingNotStarted && (
+        <p className="text-sm text-muted-foreground">
+          {t('cockpit.status.NotStarted')}
+        </p>
+      )}
       {accounts.isSuccess && (
         <p className="text-sm text-muted-foreground">
           {t('cockpit.accountAsOf', {

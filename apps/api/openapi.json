@@ -5096,7 +5096,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6843,7 +6850,7 @@
   "info": {
     "title": "OpenClockwork API",
     "description": "Self-hostable working-time tracker — REST + WebSocket surface.",
-    "version": "2.11.0",
+    "version": "2.11.1",
     "contact": {}
   },
   "tags": [],
@@ -8084,7 +8091,7 @@
           },
           "version": {
             "type": "string",
-            "example": "2.11.0"
+            "example": "2.11.1"
           },
           "utcTimestamp": {
             "type": "string",
@@ -12535,6 +12542,42 @@
           }
         },
         "required": ["baseDays", "carryOverDays", "adjustmentDays"]
+      },
+      "AccountDto": {
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string"
+          },
+          "overtimeMinutes": {
+            "type": "number"
+          },
+          "trackingNotStarted": {
+            "type": "boolean",
+            "description": "Before the configured Team account start, overtimeMinutes is the opening balance only."
+          },
+          "vacationDaysTotal": {
+            "type": "number"
+          },
+          "vacationDaysUsed": {
+            "type": "number"
+          },
+          "vacationDaysRemaining": {
+            "type": "number"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "employeeId",
+          "overtimeMinutes",
+          "vacationDaysTotal",
+          "vacationDaysUsed",
+          "vacationDaysRemaining",
+          "asOf"
+        ]
       },
       "RequestDto": {
         "type": "object",

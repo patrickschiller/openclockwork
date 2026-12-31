@@ -651,6 +651,7 @@ export interface UpsertServiceOrderPayload {
 
 export interface AccountDto {
   employeeId: string;
+  trackingNotStarted?: boolean;
   overtimeMinutes: number;
   vacationDaysTotal: number;
   vacationDaysUsed: number;

@@ -5,13 +5,15 @@ import { calculateDailyTargetMinutes } from './daily-target.js';
 export interface OvertimeInput {
   /** Employee's first day under the system's bookkeeping. Soll-Stunden are counted from here. */
   startDate: Date;
+  /** Optional inclusive Team start, expressed as a calendar date. */
+  trackingStartDate?: Date | null;
   /** Year for which the YTD balance is being computed. */
   year: number;
   /** Current point in time within `year`. */
   now: Date;
   /** Contractual weekly hours (Vollzeit = 40, Teilzeit = 20, …). */
   weeklyHours: number;
-  /** Net minutes accumulated YTD (within `year`) — sum of approved time entries. */
+  /** Completed net minutes, already clipped to the configured account window. */
   netMinutesYtd: number;
   /** One-time carry-over from before the system started tracking this employee. */
   openingBalanceMinutes: number;
@@ -37,7 +39,7 @@ export interface OvertimeResult {
   sollMinutes: number;
   netMinutes: number;
   openingBalanceMinutes: number;
-  /** Effective lower bound of the Soll calculation (max of year-start and startDate). */
+  /** Effective lower bound of the Soll calculation (latest of January 1, hire and Team start). */
   sollFrom: Date;
   /** Working days excused from Soll (vacation + sickness + training). */
   excusedDays: number;
@@ -49,32 +51,38 @@ function utcMidnight(d: Date): Date {
   );
 }
 
-/**
- * Year-to-date overtime balance, fair to mid-year hires.
- *
- * Soll-Stunden are counted from `max(yearStart, startDate)` to `now`. The
- * one-time `openingBalanceMinutes` carry-over is added on top so that an
- * employee migrated from a prior system arrives with the correct balance
- * instead of starting at zero or accidentally underwater.
- */
+/** Date-only values are UTC calendar keys, not instants in the server zone. */
+export function overtimeStart(
+  input: Pick<OvertimeInput, 'year' | 'startDate' | 'trackingStartDate'>,
+): Date {
+  const january = Date.UTC(input.year, 0, 1);
+  return new Date(
+    Math.max(
+      january,
+      +utcMidnight(input.startDate),
+      input.trackingStartDate ? +utcMidnight(input.trackingStartDate) : january,
+    ),
+  );
+}
+
+/** YTD overtime: opening balance plus completed work less completed target days. */
 export function calculateOvertimeMinutes(input: OvertimeInput): OvertimeResult {
-  const yearStart = new Date(Date.UTC(input.year, 0, 1));
-  const sollFromCandidate =
-    utcMidnight(input.startDate).getTime() > yearStart.getTime()
-      ? utcMidnight(input.startDate)
-      : yearStart;
+  const sollFromCandidate = overtimeStart(input);
   // Soll only accrues for *completed* days. Today is in progress; counting
   // it would show every fresh hire as immediately one full day in deficit.
   const sollEnd = utcMidnight(input.now);
   sollEnd.setUTCDate(sollEnd.getUTCDate() - 1);
 
-  // If the employee hasn't started yet (future startDate), there is no Soll
-  // and the YTD balance reduces to the opening balance.
-  if (sollFromCandidate.getTime() > sollEnd.getTime()) {
+  // A configured first day can already contain closed work. Preserve the
+  // legacy first-day behaviour for installations without a tracking date.
+  if (sollFromCandidate > sollEnd) {
+    const started = sollFromCandidate <= utcMidnight(input.now);
+    const credited =
+      input.trackingStartDate && started ? input.netMinutesYtd : 0;
     return {
-      overtimeMinutes: input.openingBalanceMinutes,
+      overtimeMinutes: input.openingBalanceMinutes + credited,
       sollMinutes: 0,
-      netMinutes: input.netMinutesYtd,
+      netMinutes: input.trackingStartDate ? credited : input.netMinutesYtd,
       openingBalanceMinutes: input.openingBalanceMinutes,
       sollFrom: sollFromCandidate,
       excusedDays: 0,

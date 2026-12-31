@@ -1,9 +1,13 @@
 # OpenClockwork Features
 
-OpenClockwork 2.11.0 provides **Solo** personal work tracking and **Team** time and
+OpenClockwork 2.11.1 provides **Solo** personal work tracking and **Team** time and
 attendance in one responsive, self-hosted application. Both keep deployment,
 data, and configuration under the operator's control, with German, English,
 and Swedish UI.
+
+[Fixed in 2.11.1](docs/TEAM_MODE.md#team-settings) — Team overtime accounts
+respect the tracking start date. Until then, employees and HR see the opening
+balance and a notice that tracking has not started.
 
 [New in 2.11.0](docs/TEAM_MODE.md#team-settings) — Team HR can set an
 inclusive reporting start date, preview confirmed contracts for the start

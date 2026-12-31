@@ -7,14 +7,14 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { JwtUser } from '../auth/jwt.strategy';
 import { EmployeesService } from '../employees/employees.service';
 import { AccountsService } from './accounts.service';
 import { VacationBalanceService } from './vacation-balance.service';
-import type { AccountDto, VacationBalanceDto } from './accounts.dto';
+import { AccountDto, type VacationBalanceDto } from './accounts.dto';
 
 @ApiTags('accounts')
 @ApiBearerAuth()
@@ -28,6 +28,7 @@ export class AccountsController {
   ) {}
 
   @Get(':employeeId')
+  @ApiOkResponse({ type: AccountDto })
   account(
     @Param('employeeId', new ParseUUIDPipe()) employeeId: string,
     @CurrentUser() user: JwtUser,

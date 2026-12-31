@@ -13,7 +13,7 @@ export const cockpitDe: Record<string, string> = {
   'cockpit.expectation.NotStarted': 'Noch keine Buchungspflicht.',
   'tracking.label': 'Starttag der Zeiterfassung',
   'tracking.hint':
-    'Gilt für den Soll-Ist-Vergleich, nicht für Eintrittsdatum oder Salden. Leer lassen für die gesamte Historie.',
+    'Ab diesem Tag zählen Arbeitszeiten für den Soll-Ist-Vergleich und das Überstundenkonto. Eintrittsdatum und Eröffnungssaldo bleiben unverändert. Leer lassen für die bisherige Berechnung.',
   'tracking.save': 'Speichern',
   'tracking.settings': 'Team-Einstellungen',
   'tracking.failed':
@@ -135,7 +135,7 @@ export const cockpitEn: Record<string, string> = {
   'cockpit.expectation.NotStarted': 'No booking required yet.',
   'tracking.label': 'Time tracking start date',
   'tracking.hint':
-    'Applies to target comparisons, not employment dates or balances. Leave blank for all history.',
+    'Time counts towards target comparisons and overtime from this date. Employment dates and opening balances stay unchanged. Leave blank for the original calculation.',
   'tracking.save': 'Save',
   'tracking.settings': 'Team settings',
   'tracking.failed':
@@ -256,7 +256,7 @@ export const cockpitSv: Record<string, string> = {
   'cockpit.expectation.NotStarted': 'Ingen registrering krävs ännu.',
   'tracking.label': 'Startdatum för tidrapportering',
   'tracking.hint':
-    'Gäller jämförelsen, inte anställningsdatum eller saldon. Lämna tomt för hela historiken.',
+    'Arbetstid räknas med i jämförelsen och övertidskontot från detta datum. Anställningsdatum och ingående saldon ändras inte. Lämna tomt för den ursprungliga beräkningen.',
   'tracking.save': 'Spara',
   'tracking.settings': 'Teaminställningar',
   'tracking.failed':

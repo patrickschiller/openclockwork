@@ -2814,7 +2814,7 @@ export interface components {
       status: string;
       /** @example openclockwork-api */
       service: string;
-      /** @example 2.11.0 */
+      /** @example 2.11.1 */
       version: string;
       /** Format: date-time */
       utcTimestamp: string;
@@ -4433,6 +4433,17 @@ export interface components {
        */
       adjustmentDays: number;
       adjustmentReason?: Record<string, never> | null;
+    };
+    AccountDto: {
+      employeeId: string;
+      overtimeMinutes: number;
+      /** @description Before the configured Team account start, overtimeMinutes is the opening balance only. */
+      trackingNotStarted?: boolean;
+      vacationDaysTotal: number;
+      vacationDaysUsed: number;
+      vacationDaysRemaining: number;
+      /** Format: date-time */
+      asOf: string;
     };
     RequestDto: {
       hrDirect?: boolean;
@@ -8267,7 +8278,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['AccountDto'];
+        };
       };
     };
   };

@@ -88,9 +88,11 @@ export function DashboardPage() {
               : '—'
           }
           hint={
-            accountQuery.data
-              ? formatDateTime(accountQuery.data.asOf)
-              : t('common.loading')
+            accountQuery.data?.trackingNotStarted
+              ? t('cockpit.status.NotStarted')
+              : accountQuery.data
+                ? formatDateTime(accountQuery.data.asOf)
+                : t('common.loading')
           }
         />
         <KpiCard

@@ -95,6 +95,35 @@ describe('DashboardPage', () => {
     });
   });
 
+  it.each([
+    ['de', 0, '0h 00min', 'Zeiterfassung noch nicht begonnen'],
+    ['en', 125, '2h 05min', 'Time tracking has not started'],
+    ['sv', -75, '−1h 15min', 'Tidrapporteringen har inte börjat'],
+  ] as const)(
+    'shows the opening balance and pre-start notice in %s',
+    async (locale, overtimeMinutes, display, notice) => {
+      const storage = vi.spyOn(window, 'localStorage', 'get').mockReturnValue({
+        getItem: (key: string) =>
+          key === 'openclockwork.locale' ? locale : null,
+        setItem: vi.fn(),
+      } as unknown as Storage);
+      try {
+        accountMock.mockResolvedValueOnce({
+          employeeId: 'emp-1',
+          overtimeMinutes,
+          trackingNotStarted: true,
+          asOf: '2026-12-31T12:00:00Z',
+        });
+        const { DashboardPage } = await import('./DashboardPage');
+        renderWithProviders(<DashboardPage />);
+        expect(await screen.findByText(notice)).toBeDefined();
+        expect(screen.getByText(display)).toBeDefined();
+      } finally {
+        storage.mockRestore();
+      }
+    },
+  );
+
   it('shows seconds in the recorded time-account balance', async () => {
     accountMock.mockResolvedValueOnce({
       employeeId: 'emp-1',

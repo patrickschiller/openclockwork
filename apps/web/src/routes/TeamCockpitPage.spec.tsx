@@ -537,6 +537,27 @@ describe('employee-focused cockpit', () => {
     });
   });
 
+  it('shows HR the pre-start notice alongside the selected opening balance', async () => {
+    mocks.user.role = 'HRAdmin';
+    mocks.account.mockImplementation(async (id) => ({
+      employeeId: id,
+      overtimeMinutes: -75,
+      trackingNotStarted: true,
+      asOf: '2026-12-31T12:00:00Z',
+    }));
+    renderWithProviders(<TeamCockpitPage />);
+    fireEvent.change(
+      await screen.findByLabelText(
+        'Person für Details und Vertretungsaktionen',
+      ),
+      { target: { value: 'employee' } },
+    );
+    expect(
+      await screen.findByText('Zeiterfassung noch nicht begonnen'),
+    ).toBeTruthy();
+    expect(screen.getByText('−1h 15min')).toBeTruthy();
+  });
+
   it('offers HR the standard allowance and opening balance writes for the selected employee', async () => {
     mocks.user.role = 'HRAdmin';
     renderWithProviders(<TeamCockpitPage />);
